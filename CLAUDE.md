@@ -84,7 +84,8 @@ To ship a change:
   (`synced: false`, `deleted: true` tombstones) and retried on load, on `online`, and when the
   history opens. A nickname is not a secret — anyone typing it sees that history.
 - **Usage data.** Each saved entry carries a `usage` object (`makeUsage`: via, minutes, edits,
-  typed, undos, reviewed/models, loadedFrom, os, installed, app version; bump `USAGE_V` and
+  typed, undos, reviewed/models, loadedFrom, path of first-touched models, secs per section,
+  quick-nav jumps, maxScroll %, os, installed, app version; bump `USAGE_V` and
   `APP_VERSION` when it changes). The app also sends one `event`/`open` per load. `Code.gs` logs
   open/save/delete to an append-only **Eventos** tab; `sheets/Uso.gs` turns Datos + Eventos into an
   owner-only **Uso semanal** tab. Never expose that data through a public web-app action: nicknames

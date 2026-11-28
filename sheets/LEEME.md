@@ -66,7 +66,10 @@ Desde la versión de la app del 28/11/2026, cada conteo guardado lleva también 
 minutos que llevó, cuántos cambios, cuántos escritos a mano, cuántas veces se deshizo, cuántos
 modelos se marcaron como revisados, si siguió un conteo anterior, cómo se envió (Guardar,
 WhatsApp, Copiar, Imagen, Reiniciar), si la app está instalada en el móvil, el sistema (iPhone,
-Android…) y la versión. Esto sale en "Uso semanal" sin hacer nada más.
+Android…), la versión, y el **recorrido**: en qué orden tocó los modelos, cuántos segundos pasó en
+cada sección (Original, Vertuo, Otros), cuántas veces usó los accesos rápidos y hasta dónde bajó
+en la lista. "Uso semanal" añade una tabla de **patrones** por modelo: en qué % de conteos se toca,
+en qué posición y cuántas veces es el primero. Esto sale en "Uso semanal" sin hacer nada más.
 
 Para ver también **cuántas veces abren la app** (aunque no guarden) y **los borrados**, actualiza
 `Code.gs` con la versión nueva y vuelve a implementar (ver abajo, "Si cambias el script"). Se crea

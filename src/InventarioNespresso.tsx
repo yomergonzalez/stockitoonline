@@ -66,7 +66,9 @@ const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
 const APP_VERSION = "2026-11-28";
 const USAGE_V = 1;
-const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null });
+const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
+  path: [], secs: {}, jumps: 0, maxScroll: 0 });
+const PATH_MAX = 60;
 const deviceInfo = () => {
   try {
     const ua = navigator.userAgent || "";
@@ -307,6 +309,11 @@ export default function InventarioNespresso() {
       const sc = scrollRef.current;
       if (sc && sc.scrollTop > 0 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4) cur = "otros";
       setActiveSec(cur);
+      // hasta dónde baja (0-100 %), en pasos de 10 para no escribir en cada píxel
+      if (sc && sc.scrollHeight > sc.clientHeight) {
+        const pct = Math.min(100, Math.round(((sc.scrollTop + sc.clientHeight) / sc.scrollHeight) * 10) * 10);
+        if (pct > (usageRef.current.maxScroll || 0)) track("maxScroll", pct);
+      }
     };
     onScroll();
     // la lista tiene su propio scroll (ver .app-shell): así Safari no encoge su barra
@@ -316,6 +323,24 @@ export default function InventarioNespresso() {
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
   }, [loading]);
+
+  /* segundos en cada sección (original / vertuo / otros) mientras la pantalla está visible */
+  const secRef = useRef({ sec: "original", t: Date.now() });
+  useEffect(() => {
+    if (loading) return;
+    // al volver a la app no se cuenta el rato que estuvo en segundo plano
+    const flush = (count = true) => {
+      const { sec, t } = secRef.current;
+      const s = (Date.now() - t) / 1000;
+      // un solo tramo de más de 10 min es el móvil olvidado encima de la mesa: no cuenta
+      if (count && s >= 1 && s < 600) track("secs", { sec, s });
+      secRef.current = { sec: activeSec, t: Date.now() };
+    };
+    flush(document.visibilityState === "visible");
+    const onVis = () => flush(document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [activeSec, loading]);
 
   const persist = (nextCounts, nextExtras, nextReviewed = reviewed) => {
     setCounts(nextCounts);
@@ -336,6 +361,12 @@ export default function InventarioNespresso() {
   const track = (field, value) => {
     const u = { ...usageRef.current };
     if (field === "loadedFrom") u.loadedFrom = value;
+    else if (field === "path") {
+      // orden en que se tocan los modelos por primera vez ("original/Pop", "otros"…)
+      const path = Array.isArray(u.path) ? u.path : [];
+      if (!path.includes(value) && path.length < PATH_MAX) u.path = [...path, value];
+    } else if (field === "secs") u.secs = { ...(u.secs || {}), [value.sec]: Math.round(((u.secs || {})[value.sec] || 0) + value.s) };
+    else if (field === "maxScroll") { if (value > (u.maxScroll || 0)) u.maxScroll = value; else return; }
     else u[field] = (Number(u[field]) || 0) + 1;
     if (!u.startedAt && (field === "edits" || field === "loadedFrom")) u.startedAt = new Date().toISOString();
     usageRef.current = u;
@@ -467,7 +498,7 @@ export default function InventarioNespresso() {
     const v = Math.max(0, Math.floor(Number(value) || 0));
     if ((counts[catId][mName][bId][k] || 0) === v) return;
     remember(`${counterLabel(mName, bId, k)}: ${v}`);
-    track("edits");
+    track("edits"); track("path", `${catId}/${mName}`);
     const next = JSON.parse(JSON.stringify(counts));
     next[catId][mName][bId][k] = v;
     persist(next, extras);
@@ -484,7 +515,7 @@ export default function InventarioNespresso() {
     const cur = extras.find((e) => e.name === name);
     if (!cur || cur.qty + delta < 0) return;
     remember(`${name}: ${cur.qty + delta}`);
-    track("edits");
+    track("edits"); track("path", "otros");
     const next = extras.map((e) => (e.name === name ? { ...e, qty: e.qty + delta } : e));
     persist(counts, next);
     buzz();
@@ -494,13 +525,13 @@ export default function InventarioNespresso() {
     const cur = extras.find((e) => e.name === name);
     if (!cur || cur.qty === v) return;
     remember(`${name}: ${v}`);
-    track("edits");
+    track("edits"); track("path", "otros");
     persist(counts, extras.map((e) => (e.name === name ? { ...e, qty: v } : e)));
   };
   const addExtra = () => {
     const name = newName.trim();
     if (name && !extras.some((e) => e.name.toLowerCase() === name.toLowerCase())) {
-      track("edits");
+      track("edits"); track("path", "otros");
       persist(counts, [...extras, { name, qty: 0 }]);
     }
     setNewName(""); setAddingExtra(false);
@@ -545,6 +576,7 @@ export default function InventarioNespresso() {
       edits: u.edits, typed: u.typed, undos: u.undos,
       summaryOpens: u.summaryOpens, historyOpens: u.historyOpens,
       loadedFrom: u.loadedFrom,
+      path: u.path || [], secs: u.secs || {}, jumps: u.jumps || 0, maxScroll: u.maxScroll || 0,
       reviewed: reviewedCount, models,
       hideZeros: hideZeros === true,
       extrasNames: extras.filter((e) => e.qty > 0).length,
@@ -562,6 +594,10 @@ export default function InventarioNespresso() {
       edits: sum("edits"), typed: sum("typed"), undos: sum("undos"),
       summaryOpens: sum("summaryOpens"), historyOpens: sum("historyOpens"),
       loadedFrom: old.loadedFrom || fresh.loadedFrom,
+      path: [...(old.path || []), ...(fresh.path || []).filter((x) => !(old.path || []).includes(x))].slice(0, PATH_MAX),
+      secs: Object.fromEntries([...new Set([...Object.keys(old.secs || {}), ...Object.keys(fresh.secs || {})])]
+        .map((k) => [k, ((old.secs || {})[k] || 0) + ((fresh.secs || {})[k] || 0)])),
+      jumps: sum("jumps"), maxScroll: Math.max(old.maxScroll || 0, fresh.maxScroll || 0),
       minutes: startedAt ? Math.round((Date.now() - new Date(startedAt)) / 6000) / 10 : null,
     };
   };
@@ -930,6 +966,7 @@ export default function InventarioNespresso() {
   };
 
   const goTo = (id) => {
+    track("jumps");
     const el = document.getElementById(`sec-${id}`);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
