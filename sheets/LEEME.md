@@ -55,7 +55,9 @@ Para saber si alguien además de ti usa la app cada semana:
 3. Recarga la hoja. Aparece el menú **Stockito → Actualizar uso semanal**. La primera vez Google
    pedirá permiso otra vez.
 4. Se crea la pestaña **Uso semanal**: un resumen por apodo (primer y último conteo, semanas
-   activas, total, "¿Ha vuelto?") y una tabla de conteos por semana y apodo.
+   activas, total, "¿Ha vuelto?", días desde el último, unidades por conteo, día y hora
+   habituales), una tabla de conteos por semana y apodo, y los últimos 100 conteos uno a uno
+   (día, hora, unidades, productos distintos, unidades en "otros").
 5. Si quieres que se actualice sola cada lunes: en el editor elige la función
    `activarUsoSemanalAutomatico` y pulsa **Ejecutar** una vez.
 

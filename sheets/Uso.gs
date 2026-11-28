@@ -4,6 +4,7 @@
  * Lee la pestaña "Datos" y escribe una pestaña "Uso semanal" con:
  *   1. Un resumen por apodo: primer y último conteo, semanas activas, total y si ha vuelto.
  *   2. Una tabla semana × apodo con cuántos conteos guardó cada uno esa semana.
+ *   3. Los últimos conteos uno a uno: día, hora, unidades, productos distintos y "otros".
  *
  * No toca la aplicación web ni sus datos: no hace falta volver a implementar nada.
  * Se actualiza desde el menú "Stockito → Actualizar uso semanal" (aparece al abrir la hoja),
@@ -15,6 +16,7 @@
 
 const USO_SHEET = 'Uso semanal';
 const USO_DAY_MS = 24 * 60 * 60 * 1000;
+const USO_LAST_MAX = 100;
 
 function onOpen() {
   SpreadsheetApp.getUi()
@@ -27,8 +29,15 @@ function actualizarUsoSemanal() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const tz = ss.getSpreadsheetTimeZone();
   const data = ss.getSheetByName('Datos');
-  const rows = data && data.getLastRow() >= 2 ? data.getRange(2, 1, data.getLastRow() - 1, 4).getValues() : [];
-  const table = usoTable_(rows, tz, new Date());
+  const rows = data && data.getLastRow() >= 2 ? data.getRange(2, 1, data.getLastRow() - 1, 5).getValues() : [];
+  const conteos = ss.getSheetByName('Conteos');
+  const lines = {}; // ID -> filas de producto con cantidad > 0
+  if (conteos && conteos.getLastRow() >= 2) {
+    for (const r of conteos.getRange(2, 1, conteos.getLastRow() - 1, 8).getValues()) {
+      if (Number(r[7]) > 0) lines[String(r[0])] = (lines[String(r[0])] || 0) + 1;
+    }
+  }
+  const table = usoTable_(rows, tz, new Date(), lines);
 
   let sh = ss.getSheetByName(USO_SHEET);
   if (!sh) sh = ss.insertSheet(USO_SHEET);
@@ -50,16 +59,29 @@ function activarUsoSemanalAutomatico() {
 }
 
 /**
- * rows: filas de "Datos" [ID, Fecha, Apodo, Clave]. Devuelve una matriz lista para pegar.
+ * rows: filas de "Datos" [ID, Fecha, Apodo, Clave, JSON]; lines: ID -> nº de productos contados.
+ * Devuelve una matriz lista para pegar.
  * Separado de la hoja para poder probarlo fuera de Apps Script.
  */
-function usoTable_(rows, tz, now) {
+function usoTable_(rows, tz, now, lines) {
+  lines = lines || {};
+  const DAYS = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+  const counts = []; // un elemento por conteo, para la sección 3
   const byNick = {}; // clave -> { name, weeks: { lunes: n }, first, last, total }
   for (const r of rows) {
     const when = r[1] instanceof Date ? r[1] : new Date(r[1]);
     const key = String(r[3] || '').trim();
     if (!key || isNaN(when.getTime())) continue;
-    const n = byNick[key] || (byNick[key] = { name: String(r[2] || key).replace(/^'/, ''), weeks: {}, first: when, last: when, total: 0 });
+    const n = byNick[key] || (byNick[key] = { name: String(r[2] || key).replace(/^'/, ''), weeks: {}, first: when, last: when, total: 0, units: 0, days: {}, hours: {} });
+    let e = {};
+    try { e = JSON.parse(r[4] || '{}'); } catch (err) {}
+    const units = Number(e.total) || 0;
+    const day = Number(Utilities.formatDate(when, tz, 'u'));
+    const hour = Number(Utilities.formatDate(when, tz, 'HH'));
+    n.units += units;
+    n.days[day] = (n.days[day] || 0) + 1;
+    n.hours[hour] = (n.hours[hour] || 0) + 1;
+    counts.push({ when, key, units, products: lines[String(r[0])] || 0, extras: Number(e.extrasTotal) || 0, day });
     const wk = usoMonday_(when, tz);
     n.weeks[wk] = (n.weeks[wk] || 0) + 1;
     n.total++;
@@ -74,11 +96,16 @@ function usoTable_(rows, tz, now) {
 
   out.push(['Uso semanal de Stockito · actualizado ' + Utilities.formatDate(now, tz, 'dd/MM/yyyy HH:mm')]);
   out.push([]);
-  out.push(header(['Apodo', 'Primer conteo', 'Último conteo', 'Semanas activas', 'Conteos', '¿Ha vuelto?']));
+  out.push(header(['Apodo', 'Primer conteo', 'Último conteo', 'Semanas activas', 'Conteos', '¿Ha vuelto?',
+    'Días desde el último', 'Unidades por conteo', 'Día habitual', 'Hora habitual']));
+  const top = (o) => Object.keys(o).sort((a, b) => o[b] - o[a] || a - b)[0];
   for (const k of nicks) {
     const n = byNick[k];
     const weeks = Object.keys(n.weeks).length;
-    out.push([n.name, fmt(n.first), fmt(n.last), weeks, n.total, weeks >= 2 ? 'Sí' : 'No']);
+    const h = Number(top(n.hours));
+    out.push([n.name, fmt(n.first), fmt(n.last), weeks, n.total, weeks >= 2 ? 'Sí' : 'No',
+      Math.floor((now - n.last) / USO_DAY_MS), Math.round(n.units / n.total), DAYS[top(n.days)],
+      ('0' + h).slice(-2) + ':00–' + ('0' + ((h + 1) % 24)).slice(-2) + ':00']);
   }
   if (!nicks.length) out.push(['(todavía no hay conteos guardados)']);
 
@@ -92,6 +119,15 @@ function usoTable_(rows, tz, now) {
       const counts = nicks.map((k) => byNick[k].weeks[wk] || 0);
       const label = wk.split('-').reverse().join('/');
       out.push([label].concat(counts.map((c) => c || ''), [counts.filter((c) => c > 0).length]));
+    }
+  }
+  // 3. últimos conteos, del más reciente al más antiguo
+  if (counts.length) {
+    out.push([]);
+    out.push(header(['Últimos conteos', 'Apodo', 'Día', 'Hora', 'Unidades', 'Productos distintos', 'Unidades en "otros"']));
+    counts.sort((a, b) => b.when - a.when);
+    for (const c of counts.slice(0, USO_LAST_MAX)) {
+      out.push([fmt(c.when), byNick[c.key].name, DAYS[c.day], Utilities.formatDate(c.when, tz, 'HH:mm'), c.units, c.products, c.extras]);
     }
   }
   return out;
