@@ -46,6 +46,21 @@ Pega esa URL en `SHEETS_URL`, al principio de
 - **Datos:** una fila por conteo con todos los datos en formato técnico. La usa la app para
   mostrar el historial — **no la edites**.
 
+## Ver quién vuelve: pestaña "Uso semanal" (opcional)
+
+Para saber si alguien además de ti usa la app cada semana:
+
+1. En el editor de Apps Script, pulsa **＋ → Script** y llámalo `Uso`.
+2. Pega **todo** el contenido de [`Uso.gs`](Uso.gs) y guarda (💾). No hace falta volver a implementar.
+3. Recarga la hoja. Aparece el menú **Stockito → Actualizar uso semanal**. La primera vez Google
+   pedirá permiso otra vez.
+4. Se crea la pestaña **Uso semanal**: un resumen por apodo (primer y último conteo, semanas
+   activas, total, "¿Ha vuelto?") y una tabla de conteos por semana y apodo.
+5. Si quieres que se actualice sola cada lunes: en el editor elige la función
+   `activarUsoSemanalAutomatico` y pulsa **Ejecutar** una vez.
+
+Los conteos borrados desde la app no aparecen, porque se quitan de "Datos".
+
 ## Si cambias el script más adelante
 
 Después de editar `Code.gs`: **Implementar → Gestionar implementaciones → ✏️ (editar) →
