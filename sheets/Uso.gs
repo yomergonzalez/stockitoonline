@@ -4,14 +4,17 @@
  * Lee la pestaña "Datos" y escribe una pestaña "Uso semanal" con:
  *   1. Un resumen por apodo: primer y último conteo, semanas activas, total y si ha vuelto.
  *   2. Una tabla semana × apodo con cuántos conteos guardó cada uno esa semana.
- *   3. Los últimos conteos uno a uno: día, hora, unidades, productos distintos y "otros".
+ *   3. Los últimos conteos uno a uno: día, hora, unidades, productos y cómo se hizo
+ *      (minutos, cambios, deshacer, cómo se envió, móvil…). Lo de "cómo se hizo" solo existe
+ *      en conteos guardados con la versión de la app del 28/11/2026 o posterior.
+ * Si existe la pestaña "Eventos" (Code.gs nuevo), también cuenta aperturas y borrados.
  *
  * No toca la aplicación web ni sus datos: no hace falta volver a implementar nada.
  * Se actualiza desde el menú "Stockito → Actualizar uso semanal" (aparece al abrir la hoja),
  * o solo cada lunes si ejecutas una vez `activarUsoSemanalAutomatico`.
  * Pasos en sheets/LEEME.md.
  *
- * Ojo: un conteo borrado desde la app desaparece de "Datos", así que tampoco cuenta aquí.
+ * Ojo: un conteo borrado desde la app desaparece de "Datos"; solo queda su rastro en "Eventos".
  */
 
 const USO_SHEET = 'Uso semanal';
@@ -37,7 +40,9 @@ function actualizarUsoSemanal() {
       if (Number(r[7]) > 0) lines[String(r[0])] = (lines[String(r[0])] || 0) + 1;
     }
   }
-  const table = usoTable_(rows, tz, new Date(), lines);
+  const evSheet = ss.getSheetByName('Eventos');
+  const events = evSheet && evSheet.getLastRow() >= 2 ? evSheet.getRange(2, 1, evSheet.getLastRow() - 1, 4).getValues() : [];
+  const table = usoTable_(rows, tz, new Date(), lines, events);
 
   let sh = ss.getSheetByName(USO_SHEET);
   if (!sh) sh = ss.insertSheet(USO_SHEET);
@@ -59,12 +64,14 @@ function activarUsoSemanalAutomatico() {
 }
 
 /**
- * rows: filas de "Datos" [ID, Fecha, Apodo, Clave, JSON]; lines: ID -> nº de productos contados.
+ * rows: filas de "Datos" [ID, Fecha, Apodo, Clave, JSON]; lines: ID -> nº de productos contados;
+ * events: filas de "Eventos" [Fecha, Apodo, Clave, Tipo].
  * Devuelve una matriz lista para pegar.
  * Separado de la hoja para poder probarlo fuera de Apps Script.
  */
-function usoTable_(rows, tz, now, lines) {
+function usoTable_(rows, tz, now, lines, events) {
   lines = lines || {};
+  events = events || [];
   const DAYS = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
   const counts = []; // un elemento por conteo, para la sección 3
   const byNick = {}; // clave -> { name, weeks: { lunes: n }, first, last, total }
@@ -72,7 +79,7 @@ function usoTable_(rows, tz, now, lines) {
     const when = r[1] instanceof Date ? r[1] : new Date(r[1]);
     const key = String(r[3] || '').trim();
     if (!key || isNaN(when.getTime())) continue;
-    const n = byNick[key] || (byNick[key] = { name: String(r[2] || key).replace(/^'/, ''), weeks: {}, first: when, last: when, total: 0, units: 0, days: {}, hours: {} });
+    const n = byNick[key] || (byNick[key] = { name: String(r[2] || key).replace(/^'/, ''), weeks: {}, first: when, last: when, total: 0, units: 0, days: {}, hours: {}, minutes: [], vias: {}, os: {}, installed: 0, withUsage: 0, opens: 0, deletes: 0 });
     let e = {};
     try { e = JSON.parse(r[4] || '{}'); } catch (err) {}
     const units = Number(e.total) || 0;
@@ -81,12 +88,27 @@ function usoTable_(rows, tz, now, lines) {
     n.units += units;
     n.days[day] = (n.days[day] || 0) + 1;
     n.hours[hour] = (n.hours[hour] || 0) + 1;
-    counts.push({ when, key, units, products: lines[String(r[0])] || 0, extras: Number(e.extrasTotal) || 0, day });
+    const u = e.usage || null;
+    if (u) {
+      n.withUsage++;
+      if (u.minutes != null && u.minutes >= 0) n.minutes.push(Number(u.minutes));
+      for (const v of u.via || []) n.vias[v] = (n.vias[v] || 0) + 1;
+      if (u.os) n.os[u.os] = (n.os[u.os] || 0) + 1;
+      if (u.installed) n.installed++;
+    }
+    counts.push({ when, key, units, products: lines[String(r[0])] || 0, extras: Number(e.extrasTotal) || 0, day, u });
     const wk = usoMonday_(when, tz);
     n.weeks[wk] = (n.weeks[wk] || 0) + 1;
     n.total++;
     if (when < n.first) n.first = when;
     if (when > n.last) { n.last = when; n.name = String(r[2] || key).replace(/^'/, ''); }
+  }
+
+  for (const ev of events) {
+    const n = byNick[String(ev[2] || '').trim()];
+    if (!n) continue; // apodos que abren pero nunca guardaron: se ven en "Eventos"
+    if (ev[3] === 'open') n.opens++;
+    if (ev[3] === 'delete') n.deletes++;
   }
 
   const nicks = Object.keys(byNick).sort((a, b) => byNick[b].last - byNick[a].last);
@@ -97,7 +119,9 @@ function usoTable_(rows, tz, now, lines) {
   out.push(['Uso semanal de Stockito · actualizado ' + Utilities.formatDate(now, tz, 'dd/MM/yyyy HH:mm')]);
   out.push([]);
   out.push(header(['Apodo', 'Primer conteo', 'Último conteo', 'Semanas activas', 'Conteos', '¿Ha vuelto?',
-    'Días desde el último', 'Unidades por conteo', 'Día habitual', 'Hora habitual']));
+    'Días desde el último', 'Unidades por conteo', 'Día habitual', 'Hora habitual',
+    'Minutos por conteo (mediana)', 'Envío habitual', 'App instalada', 'Móvil', 'Aperturas', 'Borrados']));
+  const median = (a) => { if (!a.length) return ''; const b = a.slice().sort((x, y) => x - y); const m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
   const top = (o) => Object.keys(o).sort((a, b) => o[b] - o[a] || a - b)[0];
   for (const k of nicks) {
     const n = byNick[k];
@@ -105,7 +129,9 @@ function usoTable_(rows, tz, now, lines) {
     const h = Number(top(n.hours));
     out.push([n.name, fmt(n.first), fmt(n.last), weeks, n.total, weeks >= 2 ? 'Sí' : 'No',
       Math.floor((now - n.last) / USO_DAY_MS), Math.round(n.units / n.total), DAYS[top(n.days)],
-      ('0' + h).slice(-2) + ':00–' + ('0' + ((h + 1) % 24)).slice(-2) + ':00']);
+      ('0' + h).slice(-2) + ':00–' + ('0' + ((h + 1) % 24)).slice(-2) + ':00',
+      median(n.minutes), top(n.vias) || '', n.withUsage ? (n.installed === n.withUsage ? 'Sí' : n.installed ? 'A veces' : 'No') : '',
+      top(n.os) || '', n.opens || '', n.deletes || '']);
   }
   if (!nicks.length) out.push(['(todavía no hay conteos guardados)']);
 
@@ -124,10 +150,15 @@ function usoTable_(rows, tz, now, lines) {
   // 3. últimos conteos, del más reciente al más antiguo
   if (counts.length) {
     out.push([]);
-    out.push(header(['Últimos conteos', 'Apodo', 'Día', 'Hora', 'Unidades', 'Productos distintos', 'Unidades en "otros"']));
+    out.push(header(['Últimos conteos', 'Apodo', 'Día', 'Hora', 'Unidades', 'Productos distintos', 'Unidades en "otros"',
+      'Minutos', 'Cómo se envió', 'Cambios', 'Escritos a mano', 'Deshacer', 'Modelos revisados', 'Siguió un conteo anterior', 'Móvil', 'Instalada', 'Versión']));
     counts.sort((a, b) => b.when - a.when);
     for (const c of counts.slice(0, USO_LAST_MAX)) {
-      out.push([fmt(c.when), byNick[c.key].name, DAYS[c.day], Utilities.formatDate(c.when, tz, 'HH:mm'), c.units, c.products, c.extras]);
+      const u = c.u || {};
+      out.push([fmt(c.when), byNick[c.key].name, DAYS[c.day], Utilities.formatDate(c.when, tz, 'HH:mm'), c.units, c.products, c.extras].concat(c.u ? [
+        u.minutes == null ? '' : u.minutes, (u.via || []).join(' → '), u.edits || 0, u.typed || 0, u.undos || 0,
+        u.models ? (u.reviewed || 0) + '/' + u.models : '', u.loadedFrom ? 'Sí' : 'No', u.os || '', u.installed ? 'Sí' : 'No', u.app || '',
+      ] : []));
     }
   }
   return out;

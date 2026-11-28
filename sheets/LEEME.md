@@ -45,6 +45,7 @@ Pega esa URL en `SHEETS_URL`, al principio de
   categoría, modelo, marca, color y cantidad. Puedes filtrar por apodo o fecha.
 - **Datos:** una fila por conteo con todos los datos en formato técnico. La usa la app para
   mostrar el historial — **no la edites**.
+- **Eventos:** aperturas de la app, guardados y borrados, con fecha y apodo. Solo crece.
 
 ## Ver quién vuelve: pestaña "Uso semanal" (opcional)
 
@@ -61,7 +62,16 @@ Para saber si alguien además de ti usa la app cada semana:
 5. Si quieres que se actualice sola cada lunes: en el editor elige la función
    `activarUsoSemanalAutomatico` y pulsa **Ejecutar** una vez.
 
-Los conteos borrados desde la app no aparecen, porque se quitan de "Datos".
+Desde la versión de la app del 28/11/2026, cada conteo guardado lleva también **cómo se hizo**:
+minutos que llevó, cuántos cambios, cuántos escritos a mano, cuántas veces se deshizo, cuántos
+modelos se marcaron como revisados, si siguió un conteo anterior, cómo se envió (Guardar,
+WhatsApp, Copiar, Imagen, Reiniciar), si la app está instalada en el móvil, el sistema (iPhone,
+Android…) y la versión. Esto sale en "Uso semanal" sin hacer nada más.
+
+Para ver también **cuántas veces abren la app** (aunque no guarden) y **los borrados**, actualiza
+`Code.gs` con la versión nueva y vuelve a implementar (ver abajo, "Si cambias el script"). Se crea
+una pestaña **Eventos** que solo crece: una fila por apertura, guardado y borrado. No la edites.
+Si no lo actualizas, la app funciona igual; solo faltan esos dos datos.
 
 ## Si cambias el script más adelante
 

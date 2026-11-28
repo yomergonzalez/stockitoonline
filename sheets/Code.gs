@@ -5,6 +5,8 @@
  * recibe sus propios conteos. Pestañas que crea solo:
  *   - "Conteos": una fila por color/producto con cantidad > 0 (para leer y filtrar)
  *   - "Datos":   una fila por conteo con el JSON completo (lo usa la app; no editar)
+ *   - "Eventos": registro que solo crece (aperturas, guardados y borrados), para ver el uso.
+ *                Nunca se borra nada ahí y la app no lo lee.
  *
  * Despliegue: Implementar → Nueva implementación → Aplicación web,
  * "Ejecutar como: yo", "Quién tiene acceso: cualquier persona".
@@ -15,6 +17,9 @@ const DATA_SHEET = 'Datos';
 const ROWS_SHEET = 'Conteos';
 const DATA_HEADERS = ['ID', 'Fecha', 'Apodo', 'Clave', 'JSON'];
 const ROWS_HEADERS = ['ID', 'Fecha', 'Apodo', 'Categoría', 'Modelo', 'Marca', 'Color', 'Cantidad'];
+const EVENTS_SHEET = 'Eventos';
+const EVENTS_HEADERS = ['Fecha', 'Apodo', 'Clave', 'Tipo', 'ID', 'Detalle'];
+const EVENT_TYPES = ['open'];
 const LIST_MAX = 50;
 
 function doGet(e) {
@@ -41,9 +46,22 @@ function handle_(req) {
         const e = req.entry || {};
         const shown = nickKey_(e.nick) === key ? String(e.nick).trim() : String(req.nick).trim();
         save_(key, shown, e);
+        logEvent_(key, shown, 'save', String(e.id || ''), e.usage || {});
         return json_({ ok: true });
       }
-      if (req.action === 'delete') { remove_(key, String(req.id || '')); return json_({ ok: true }); }
+      if (req.action === 'delete') {
+        remove_(key, String(req.id || ''));
+        logEvent_(key, String(req.nick).trim(), 'delete', String(req.id || ''), {});
+        return json_({ ok: true });
+      }
+      if (req.action === 'event') {
+        const ev = req.event || {};
+        if (EVENT_TYPES.indexOf(ev.type) < 0) return json_({ ok: false, error: 'Evento desconocido' });
+        const detail = Object.assign({}, ev);
+        delete detail.type;
+        logEvent_(key, String(req.nick).trim(), ev.type, '', detail);
+        return json_({ ok: true });
+      }
     } finally {
       lock.releaseLock();
     }
@@ -83,6 +101,13 @@ function save_(key, nick, entry) {
     : [[id, when, safe_(nick), '(vacío)', '', '', '', 0]];
   const sh = sheet_(ROWS_SHEET, ROWS_HEADERS);
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, ROWS_HEADERS.length).setValues(rows);
+}
+
+/* añade una fila a "Eventos"; el detalle se recorta para que nadie llene la hoja */
+function logEvent_(key, nick, type, id, detail) {
+  let d = '';
+  try { d = JSON.stringify(detail || {}).slice(0, 2000); } catch (err) {}
+  sheet_(EVENTS_SHEET, EVENTS_HEADERS).appendRow([new Date(), safe_(nick), key, type, id, d]);
 }
 
 function remove_(key, id) {

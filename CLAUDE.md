@@ -73,7 +73,7 @@ To ship a change:
   `registry=https://registry.npmjs.org/`. Keep that file.
 - **`window.storage` is shimmed in [src/main.tsx](src/main.tsx).** The component was authored for
   an "artifacts" sandbox that provides `window.storage`; in a real browser it's `undefined`, so
-  `main.tsx` backs it with `localStorage` (keys `conteo-actual` for the live count + reviewed models, `conteo-historial` for up to 30 saved past counts). **Do not rewrite the component to
+  `main.tsx` backs it with `localStorage` (keys `conteo-actual` for the live count + reviewed models, `conteo-historial` for up to 30 saved past counts, `conteo-uso` for how the current count is being done). **Do not rewrite the component to
   call `localStorage` directly** — the shim keeps the component portable and untouched.
 - **The build intentionally skips type-checking.** `npm run build` is just `vite build` (esbuild).
   The component is plain untyped JS inside a `.tsx`, so a `tsc` typecheck would fail on implicit
@@ -83,5 +83,11 @@ To ship a change:
   Sheets web app per nickname (case-insensitive). Unsynced saves and deletes are kept locally
   (`synced: false`, `deleted: true` tombstones) and retried on load, on `online`, and when the
   history opens. A nickname is not a secret — anyone typing it sees that history.
+- **Usage data.** Each saved entry carries a `usage` object (`makeUsage`: via, minutes, edits,
+  typed, undos, reviewed/models, loadedFrom, os, installed, app version; bump `USAGE_V` and
+  `APP_VERSION` when it changes). The app also sends one `event`/`open` per load. `Code.gs` logs
+  open/save/delete to an append-only **Eventos** tab; `sheets/Uso.gs` turns Datos + Eventos into an
+  owner-only **Uso semanal** tab. Never expose that data through a public web-app action: nicknames
+  are access keys.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps
   its own counts.
