@@ -163,8 +163,8 @@ const modelTotalIn = (c, catId, model) =>
   }, 0);
 const catTotalIn = (c, cat) => cat.models.reduce((s, m) => s + modelTotalIn(c, cat.id, m), 0);
 
-/* zonas del recuento: primero se cuenta fuera del POS y luego dentro; el resumen las suma */
-const ZONES = [["fuera", "Fuera"], ["dentro", "Dentro"]];
+/* zonas del recuento: primero el mostrador (fuera del POS) y luego el depósito (dentro); el resumen las suma */
+const ZONES = [["fuera", "Mostrador"], ["dentro", "Depósito"]]; // ids internos: fuera = mostrador, dentro = depósito
 const zoneName = (z) => (ZONES.find(([id]) => id === z) || [z, z])[1];
 const emptyZone = () => ({ counts: buildCounts(), extras: [], reviewed: {} });
 const addCounts = (a, b) => {
@@ -951,8 +951,8 @@ export default function InventarioNespresso() {
   const modelBrands = (model) => BRANDS.filter((b) => Array.isArray(model[b.id]));
   const allSingle = (model) => modelBrands(model).every((b) => model[b.id].length === 0);
 
-  /* zona en el texto: «Zona: Fuera» si se envía una sola, «Fuera 12 · Dentro 5» si van las dos */
-  const zoneTextLine = () => (vScope !== "todo" ? `Solo ${zoneName(vScope).toLowerCase()} del POS` : bothZones ? ZONES.map(([z, n]) => `${n} ${zoneSum(z)}`).join(" · ") + " máquinas" : null);
+  /* zona en el texto: «Solo mostrador» si se envía una sola, «Mostrador 12 · Depósito 5» si van las dos */
+  const zoneTextLine = () => (vScope !== "todo" ? `Solo ${zoneName(vScope).toLowerCase()}` : bothZones ? ZONES.map(([z, n]) => `${n} ${zoneSum(z)}`).join(" · ") + " máquinas" : null);
   const buildPlainText = () => {
     const L = [`INVENTARIO POS — ${today}`, ...(nickRef.current ? [`Contado por: ${nickRef.current}`] : []), ...(zoneTextLine() ? [zoneTextLine()] : []), ""];
     for (const cat of CATEGORIES) {
@@ -1536,13 +1536,13 @@ export default function InventarioNespresso() {
           <div className="text-xs st-num" style={{ color: MUTED, marginTop: 6 }}>{shortToday}{savedTime ? ` · guardado ${savedTime}` : ""}{prevZone ? ` · comparado con el ${prevDay}` : ""}</div>
         </div>
 
-        {/* Barra fija: zona (Fuera / Dentro, con lo contado en cada una) + revisados de esa zona */}
+        {/* Barra fija: zona (Mostrador / Depósito, con lo contado en cada una) + revisados de esa zona */}
         <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: STICKY_H + 6, background: PAPER, padding: "0 16px" }}>
           <div role="group" aria-label="Zona que estás contando" className="flex rounded-full flex-shrink-0" style={{ padding: 3, background: LINE }}>
             {ZONES.map(([id, name]) => {
               const on = zone === id;
               return (
-                <button key={id} onClick={() => switchZone(id)} aria-pressed={on} aria-label={`Contar ${name.toLowerCase()} del POS: ${zoneSum(id)} máquinas`}
+                <button key={id} onClick={() => switchZone(id)} aria-pressed={on} aria-label={`Contar ${name.toLowerCase()}: ${zoneSum(id)} máquinas`}
                   className="linkbtn rounded-full flex items-center gap-1.5"
                   style={{ height: 32, padding: "0 12px", fontSize: 13.5, fontWeight: 650, background: on ? INK : "transparent", color: on ? SURFACE : "#4A4347", transition: "background .15s ease" }}>
                   {name}<span className="st-num" style={{ fontWeight: 600, opacity: on ? 0.7 : 0.75 }}>{zoneSum(id)}</span>

@@ -32,7 +32,7 @@ Live at **https://stockito.online**.
 - On launch a ~1.5 s plum splash (`Splash` + `sp-*` keyframes in `SHELL_CSS`) counts the tally
   1-4, the slash makes 5, then Contar slides up. Skipped with prefers-reduced-motion.
 - Reviewed models collapse into one line with their total; tap to reopen.
-- **Zones Fuera / Dentro** (29 Nov 2026, from Carlos: he counts outside the POS, then inside). `counts`/`extras`/`reviewed`
+- **Zones Mostrador / Depósito** (29 Nov 2026, from Carlos: he counts outside the POS, then inside; internal ids `fuera` / `dentro`). `counts`/`extras`/`reviewed`
   are the active zone; the other zone waits in `parked` (stored as `zone` + `other` in `conteo-actual`). History entries keep
   `counts`/`extras` as the sum of both (Sheet stays compatible) plus `zones` and `zoneTotals`. The summary can send
   «Todo» or one zone (`scope`); row +N/−N compares with the same zone of the last count.
