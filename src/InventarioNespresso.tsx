@@ -719,7 +719,7 @@ export default function InventarioNespresso() {
     setCollapsed(rv);
     setUndo(null); setReviewNag(null); setEditing(null);
     track("zoneSwitches");
-    if (scrollRef.current) scrollRef.current.scrollTo({ top: 0 });
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
     buzz();
   };
 
