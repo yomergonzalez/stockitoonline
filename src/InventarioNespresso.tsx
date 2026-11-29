@@ -1427,12 +1427,14 @@ export default function InventarioNespresso() {
                       <span className="truncate" style={{ fontSize: open ? 16 : 15, fontWeight: 650, letterSpacing: "-0.01em" }}>{model.name}</span>
                     </button>
                     <span className="st-num" style={{ fontSize: 19, fontWeight: 600, color: t ? INK : "var(--st-faint)" }}>{t}</span>
-                    <button onClick={() => toggleReviewed(cat.id, model.name)}
-                      role="checkbox" aria-checked={isReviewed} aria-label={`${model.name} revisado`}
-                      className="tapbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
-                      style={{ height: 34, padding: "0 12px 0 8px", fontSize: 13, fontWeight: 600, border: `1px solid ${isReviewed ? INK : LINE}`, background: isReviewed ? INK : "transparent", color: isReviewed ? SURFACE : MUTED }}>
-                      <Check size={14} strokeWidth={3} /> Revisado
-                    </button>
+                    {isReviewed && (
+                      <button onClick={() => toggleReviewed(cat.id, model.name)}
+                        role="checkbox" aria-checked="true" aria-label={`Quitar revisado de ${model.name}`}
+                        className="tapbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
+                        style={{ height: 30, padding: "0 11px 0 8px", fontSize: 12.5, fontWeight: 600, border: `1px solid ${INK}`, background: INK, color: SURFACE }}>
+                        <Check size={13} strokeWidth={3} /> Revisado
+                      </button>
+                    )}
                   </div>
                   {open && (single ? (
                     <div style={{ borderBottom: "1px solid var(--st-row-line)" }}>
@@ -1446,15 +1448,20 @@ export default function InventarioNespresso() {
                       {keysFor(model, b.id).map((k) => renderCounter(cat.id, model, b.id, k))}
                     </div>
                   )))}
-                  {open && !isReviewed && (
-                    <div style={{ padding: 10 }}>
-                      <button onClick={() => toggleReviewed(cat.id, model.name)}
-                        className="linkbtn w-full rounded-full flex items-center justify-center gap-2"
-                        style={{ height: 44, fontSize: 14, fontWeight: 600, background: "var(--st-band)", border: `1px solid ${LINE}`, color: INK }}>
-                        <Check size={16} strokeWidth={2.6} /> Listo, marcar como revisado
-                      </button>
-                    </div>
-                  )}
+                  {open && !isReviewed && (() => {
+                    const hasNext = MODEL_COUNT - reviewedCount > 1;
+                    return (
+                      <div className="flex items-center gap-3" style={{ height: 52, padding: "0 8px 0 16px", background: "var(--st-band)" }}>
+                        <span className="flex-1 truncate" style={{ fontSize: 13, color: MUTED }}>¿Todo contado?</span>
+                        <button onClick={() => toggleReviewed(cat.id, model.name)}
+                          role="checkbox" aria-checked="false" aria-label={`Marcar ${model.name} como revisado${hasNext ? " e ir al siguiente" : ""}`}
+                          className="tapbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
+                          style={{ height: 36, padding: hasNext ? "0 12px 0 11px" : "0 14px 0 11px", fontSize: 13.5, fontWeight: 650, background: INK, color: SURFACE }}>
+                          <Check size={15} strokeWidth={3} /> Revisado{hasNext && <><span style={{ opacity: 0.55, margin: "0 1px" }}>·</span>siguiente <ArrowRight size={15} /></>}
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </section>
               );
             })}
@@ -1589,7 +1596,7 @@ export default function InventarioNespresso() {
               <div aria-hidden="true" className="grid" style={{ gridTemplateColumns: `repeat(${MODEL_COUNT}, minmax(0, 1fr))`, gap: 4 }}>
                 {allModels.map(({ key }) => <span key={key} className="rounded-full" style={{ height: 5, background: reviewed[key] ? INK : LINE }} />)}
               </div>
-              <p style={{ margin: 0, fontSize: 14, color: MUTED }}>Toca un modelo para ir a contarlo. «✓ Revisado» lo da por terminado sin salir de aquí.</p>
+              <p style={{ margin: 0, fontSize: 14, color: MUTED }}>Toca un modelo para ir a contarlo. Se marca como revisado al final de cada modelo.</p>
             </div>
             <div className="flex-1 overflow-y-auto flex flex-col gap-3" style={{ padding: "4px 12px 12px" }}>
               {pending.length > 0 && (
@@ -1597,21 +1604,14 @@ export default function InventarioNespresso() {
                   <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: ACCENT }}>FALTAN</span>
                   <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", overflow: "hidden" }}>
                     {pending.map(({ cat, m, key }, i) => (
-                      <div key={key} className="flex items-center gap-2" style={{ minHeight: 60, padding: "0 10px 0 0", borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
-                        <button onClick={() => goToModel(cat.id, m.name)} aria-label={`Ir a contar ${m.name}`}
-                          className="linkbtn flex-1 min-w-0 self-stretch flex items-center gap-2 text-left" style={{ background: "transparent", color: INK, padding: "0 4px 0 16px" }}>
-                          <span className="flex-1 min-w-0 flex flex-col">
-                            <span className="truncate" style={{ fontSize: 16, fontWeight: 600 }}>{m.name}</span>
-                            <span style={{ fontSize: 13, color: MUTED }}>{cat.name} · <span className="st-num">{modelTotal(cat.id, m)}</span> contadas · <span style={{ color: INK, fontWeight: 600 }}>Ir a contar</span></span>
-                          </span>
-                          <ChevronRight size={18} style={{ color: MUTED, flexShrink: 0 }} />
-                        </button>
-                        <button role="checkbox" aria-checked="false" aria-label={`Marcar ${m.name} como revisado`} onClick={() => toggleReviewed(cat.id, m.name)}
-                          className="tapbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
-                          style={{ height: 36, padding: "0 12px 0 9px", fontSize: 13, fontWeight: 600, border: `1px solid ${LINE}`, background: "transparent", color: MUTED }}>
-                          <Check size={14} strokeWidth={3} /> Revisado
-                        </button>
-                      </div>
+                      <button key={key} onClick={() => goToModel(cat.id, m.name)} aria-label={`Ir a contar ${m.name}`}
+                        className="linkbtn w-full flex items-center gap-3 text-left" style={{ minHeight: 60, padding: "0 12px 0 16px", background: "transparent", color: INK, borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
+                        <span className="flex-1 min-w-0 flex flex-col">
+                          <span className="truncate" style={{ fontSize: 16, fontWeight: 600 }}>{m.name}</span>
+                          <span style={{ fontSize: 13, color: MUTED }}>{cat.name} · <span className="st-num">{modelTotal(cat.id, m)}</span> contadas</span>
+                        </span>
+                        <span className="flex items-center gap-1 flex-shrink-0" style={{ fontSize: 14, fontWeight: 600 }}>Ir a contar <ChevronRight size={17} style={{ color: MUTED }} /></span>
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -1621,18 +1621,13 @@ export default function InventarioNespresso() {
                   <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>REVISADOS</span>
                   <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", overflow: "hidden" }}>
                     {done.map(({ cat, m, key }, i) => (
-                      <div key={key} className="flex items-center gap-2" style={{ minHeight: 52, padding: "0 10px 0 0", borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
-                        <button onClick={() => goToModel(cat.id, m.name)} aria-label={`Ir a ${m.name}`}
-                          className="linkbtn flex-1 min-w-0 self-stretch flex items-center gap-2 text-left" style={{ background: "transparent", color: INK, padding: "0 4px 0 16px" }}>
-                          <span className="flex-1 truncate" style={{ fontSize: 15 }}>{m.name}</span>
-                          <span className="st-num" style={{ fontSize: 15, fontWeight: 600 }}>{modelTotal(cat.id, m)}</span>
-                        </button>
-                        <button role="checkbox" aria-checked="true" aria-label={`Quitar revisado de ${m.name}`} onClick={() => toggleReviewed(cat.id, m.name)}
-                          className="tapbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
-                          style={{ height: 36, padding: "0 12px 0 9px", fontSize: 13, fontWeight: 600, border: `1px solid ${INK}`, background: INK, color: SURFACE }}>
-                          <Check size={14} strokeWidth={3} /> Revisado
-                        </button>
-                      </div>
+                      <button key={key} onClick={() => goToModel(cat.id, m.name)} aria-label={`Ir a ${m.name}`}
+                        className="linkbtn w-full flex items-center gap-3 text-left" style={{ minHeight: 50, padding: "0 12px 0 16px", background: "transparent", color: INK, borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
+                        <span className="rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 20, height: 20, background: INK, color: SURFACE }}><Check size={12} strokeWidth={3.2} /></span>
+                        <span className="flex-1 truncate" style={{ fontSize: 15 }}>{m.name}</span>
+                        <span className="st-num" style={{ fontSize: 15, fontWeight: 600 }}>{modelTotal(cat.id, m)}</span>
+                        <ChevronRight size={17} style={{ color: MUTED, flexShrink: 0 }} />
+                      </button>
                     ))}
                   </div>
                 </div>
