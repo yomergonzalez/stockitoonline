@@ -58,6 +58,25 @@ const HISTORY_KEY = "conteo-historial";
 const HISTORY_MAX = 50;
 const NICK_KEY = "conteo-apodo";
 const OFFER_KEY = "conteo-oferta-vista"; // último conteo que ya se ofreció cargar (o se reinició)
+const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver blankUsage)
+
+/* ── Datos de uso (para mejorar la app) ──────────────────────────────
+   Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
+   JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
+   más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
+const APP_VERSION = "2026-11-28";
+const USAGE_V = 1;
+const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
+  path: [], secs: {}, jumps: 0, maxScroll: 0 });
+const PATH_MAX = 60;
+const deviceInfo = () => {
+  try {
+    const ua = navigator.userAgent || "";
+    const os = /iPhone|iPad|iPod/.test(ua) ? "ios" : /Android/.test(ua) ? "android" : /Mac|Windows|Linux/.test(ua) ? "desktop" : "other";
+    const installed = !!((window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone);
+    return { os, installed, width: window.innerWidth || 0, app: APP_VERSION };
+  } catch (e) { return { app: APP_VERSION }; }
+};
 
 // URL de la aplicación web de Google Apps Script (ver sheets/LEEME.md).
 // Vacía = el historial se queda solo en este teléfono.
@@ -236,6 +255,8 @@ export default function InventarioNespresso() {
   const syncAgainRef = useRef(false);
   const headerRef = useRef(null);
   const scrollRef = useRef(null);
+  const usageRef = useRef(blankUsage());
+  const openPingRef = useRef(false);
 
   useEffect(() => {
     (async () => {
@@ -260,6 +281,8 @@ export default function InventarioNespresso() {
               setHistory(norm);
             }
           }
+          const u = await window.storage.get(USAGE_KEY);
+          if (u && u.value) usageRef.current = { ...blankUsage(), ...JSON.parse(u.value) };
           const seen = await window.storage.get(OFFER_KEY);
           if (seen && seen.value) dismissedRef.current = String(seen.value);
           const n = await window.storage.get(NICK_KEY);
@@ -286,6 +309,11 @@ export default function InventarioNespresso() {
       const sc = scrollRef.current;
       if (sc && sc.scrollTop > 0 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4) cur = "otros";
       setActiveSec(cur);
+      // hasta dónde baja (0-100 %), en pasos de 10 para no escribir en cada píxel
+      if (sc && sc.scrollHeight > sc.clientHeight) {
+        const pct = Math.min(100, Math.round(((sc.scrollTop + sc.clientHeight) / sc.scrollHeight) * 10) * 10);
+        if (pct > (usageRef.current.maxScroll || 0)) track("maxScroll", pct);
+      }
     };
     onScroll();
     // la lista tiene su propio scroll (ver .app-shell): así Safari no encoge su barra
@@ -295,6 +323,24 @@ export default function InventarioNespresso() {
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
   }, [loading]);
+
+  /* segundos en cada sección (original / vertuo / otros) mientras la pantalla está visible */
+  const secRef = useRef({ sec: "original", t: Date.now() });
+  useEffect(() => {
+    if (loading) return;
+    // al volver a la app no se cuenta el rato que estuvo en segundo plano
+    const flush = (count = true) => {
+      const { sec, t } = secRef.current;
+      const s = (Date.now() - t) / 1000;
+      // un solo tramo de más de 10 min es el móvil olvidado encima de la mesa: no cuenta
+      if (count && s >= 1 && s < 600) track("secs", { sec, s });
+      secRef.current = { sec: activeSec, t: Date.now() };
+    };
+    flush(document.visibilityState === "visible");
+    const onVis = () => flush(document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [activeSec, loading]);
 
   const persist = (nextCounts, nextExtras, nextReviewed = reviewed) => {
     setCounts(nextCounts);
@@ -308,6 +354,30 @@ export default function InventarioNespresso() {
           await window.storage.set(STORAGE_KEY, JSON.stringify({ counts: nextCounts, extras: nextExtras, reviewed: nextReviewed, savedAt: stamp }));
         }
       } catch (e) {}
+    })();
+  };
+
+  /* apunta cómo se está usando el conteo actual (se adjunta al guardarlo) */
+  const track = (field, value) => {
+    const u = { ...usageRef.current };
+    if (field === "loadedFrom") u.loadedFrom = value;
+    else if (field === "path") {
+      // orden en que se tocan los modelos por primera vez ("original/Pop", "otros"…)
+      const path = Array.isArray(u.path) ? u.path : [];
+      if (!path.includes(value) && path.length < PATH_MAX) u.path = [...path, value];
+    } else if (field === "secs") u.secs = { ...(u.secs || {}), [value.sec]: Math.round(((u.secs || {})[value.sec] || 0) + value.s) };
+    else if (field === "maxScroll") { if (value > (u.maxScroll || 0)) u.maxScroll = value; else return; }
+    else u[field] = (Number(u[field]) || 0) + 1;
+    if (!u.startedAt && (field === "edits" || field === "loadedFrom")) u.startedAt = new Date().toISOString();
+    usageRef.current = u;
+    (async () => {
+      try { if (window.storage) await window.storage.set(USAGE_KEY, JSON.stringify(u)); } catch (e) {}
+    })();
+  };
+  const resetUsage = () => {
+    usageRef.current = blankUsage();
+    (async () => {
+      try { if (window.storage) await window.storage.set(USAGE_KEY, JSON.stringify(usageRef.current)); } catch (e) {}
     })();
   };
 
@@ -358,6 +428,13 @@ export default function InventarioNespresso() {
     }
   };
 
+  /* una señal por apertura de la app ("¿la abre aunque no guarde?"); si falla, se pierde */
+  useEffect(() => {
+    if (loading || !SHEETS_URL || !nick || openPingRef.current) return;
+    openPingRef.current = true;
+    sheetsCall({ action: "event", nick, event: { type: "open", at: new Date().toISOString(), ...deviceInfo() } }).catch(() => {});
+  }, [loading, nick]);
+
   useEffect(() => {
     if (loading) return;
     syncNow();
@@ -392,6 +469,7 @@ export default function InventarioNespresso() {
   };
   const doUndo = () => {
     if (!undo) return;
+    track("undos");
     const { snap } = undo;
     persist(snap.counts, snap.extras, snap.reviewed);
     if (snap.history !== history) {
@@ -420,6 +498,7 @@ export default function InventarioNespresso() {
     const v = Math.max(0, Math.floor(Number(value) || 0));
     if ((counts[catId][mName][bId][k] || 0) === v) return;
     remember(`${counterLabel(mName, bId, k)}: ${v}`);
+    track("edits"); track("path", `${catId}/${mName}`);
     const next = JSON.parse(JSON.stringify(counts));
     next[catId][mName][bId][k] = v;
     persist(next, extras);
@@ -436,6 +515,7 @@ export default function InventarioNespresso() {
     const cur = extras.find((e) => e.name === name);
     if (!cur || cur.qty + delta < 0) return;
     remember(`${name}: ${cur.qty + delta}`);
+    track("edits"); track("path", "otros");
     const next = extras.map((e) => (e.name === name ? { ...e, qty: e.qty + delta } : e));
     persist(counts, next);
     buzz();
@@ -445,11 +525,13 @@ export default function InventarioNespresso() {
     const cur = extras.find((e) => e.name === name);
     if (!cur || cur.qty === v) return;
     remember(`${name}: ${v}`);
+    track("edits"); track("path", "otros");
     persist(counts, extras.map((e) => (e.name === name ? { ...e, qty: v } : e)));
   };
   const addExtra = () => {
     const name = newName.trim();
     if (name && !extras.some((e) => e.name.toLowerCase() === name.toLowerCase())) {
+      track("edits"); track("path", "otros");
       persist(counts, [...extras, { name, qty: 0 }]);
     }
     setNewName(""); setAddingExtra(false);
@@ -483,6 +565,43 @@ export default function InventarioNespresso() {
     setCollapsed((c) => ({ ...c, [key]: !c[key] }));
   };
 
+  const makeUsage = (via, at) => {
+    const u = usageRef.current;
+    const models = CATEGORIES.reduce((n, c) => n + c.models.length, 0);
+    return {
+      v: USAGE_V,
+      via: [via], // guardar | whatsapp | copiar | imagen | reinicio (en orden)
+      startedAt: u.startedAt,
+      minutes: u.startedAt ? Math.round((new Date(at) - new Date(u.startedAt)) / 6000) / 10 : null,
+      edits: u.edits, typed: u.typed, undos: u.undos,
+      summaryOpens: u.summaryOpens, historyOpens: u.historyOpens,
+      loadedFrom: u.loadedFrom,
+      path: u.path || [], secs: u.secs || {}, jumps: u.jumps || 0, maxScroll: u.maxScroll || 0,
+      reviewed: reviewedCount, models,
+      hideZeros: hideZeros === true,
+      extrasNames: extras.filter((e) => e.qty > 0).length,
+      ...deviceInfo(),
+    };
+  };
+  /* junta lo de un conteo que se actualiza (guardado de nuevo en menos de 15 min) */
+  const mergeUsage = (old, fresh) => {
+    if (!old) return fresh;
+    const sum = (k) => (Number(old[k]) || 0) + (Number(fresh[k]) || 0);
+    const startedAt = [old.startedAt, fresh.startedAt].filter(Boolean).sort()[0] || null;
+    return {
+      ...fresh, startedAt,
+      via: [...(old.via || []), ...fresh.via].slice(-10),
+      edits: sum("edits"), typed: sum("typed"), undos: sum("undos"),
+      summaryOpens: sum("summaryOpens"), historyOpens: sum("historyOpens"),
+      loadedFrom: old.loadedFrom || fresh.loadedFrom,
+      path: [...(old.path || []), ...(fresh.path || []).filter((x) => !(old.path || []).includes(x))].slice(0, PATH_MAX),
+      secs: Object.fromEntries([...new Set([...Object.keys(old.secs || {}), ...Object.keys(fresh.secs || {})])]
+        .map((k) => [k, ((old.secs || {})[k] || 0) + ((fresh.secs || {})[k] || 0)])),
+      jumps: sum("jumps"), maxScroll: Math.max(old.maxScroll || 0, fresh.maxScroll || 0),
+      minutes: startedAt ? Math.round((Date.now() - new Date(startedAt)) / 6000) / 10 : null,
+    };
+  };
+
   const makeHistoryEntry = () => ({
     id: String(Date.now()),
     at: new Date().toISOString(),
@@ -494,6 +613,7 @@ export default function InventarioNespresso() {
     cats: Object.fromEntries(CATEGORIES.map((c) => [c.id, catTotal(c)])),
     extrasTotal,
   });
+  const withUsage = (entry, via) => ({ ...entry, usage: makeUsage(via, entry.at) });
   const markSeen = (id) => {
     dismissedRef.current = String(id || "");
     (async () => {
@@ -507,21 +627,32 @@ export default function InventarioNespresso() {
     persist(buildCounts(entry.counts || {}), (entry.extras || []).map((e) => ({ name: e.name, qty: Number(e.qty) || 0 })), {});
     setCollapsed({});
     markSeen(entry.id);
+    track("loadedFrom", entry.id);
   };
 
   const MERGE_MS = 15 * 60 * 1000;
   /* añade el conteo al historial: si no cambió nada no duplica, y si el último
      es de hace menos de 15 min lo actualiza en vez de crear otro.
      Devuelve el id del conteo nuevo (null si no se creó ninguno). */
-  const recordHistory = () => {
+  const recordHistory = (via = "guardar") => {
     const key = nickKey(nickRef.current);
     const mine = historyRef.current.filter((h) => !h.deleted && nickKey(h.nick) === key);
     const last = mine.reduce((m, h) => (!m || String(h.at) > String(m.at) ? h : m), null);
     const same = last && JSON.stringify(linesOf(last.counts, last.extras)) === JSON.stringify(linesOf(counts, extras));
-    if (same) { markSeen(last.id); return null; }
-    const fresh = makeHistoryEntry();
+    if (same) {
+      // mismo conteo (p. ej. Guardar y luego WhatsApp): solo se apunta cómo se envió
+      if (last.usage) {
+        const usage = { ...last.usage, via: [...(last.usage.via || []), via].slice(-10) };
+        persistHistory(historyRef.current.map((h) => (h === last ? { ...h, usage, synced: false } : h)));
+        syncNow();
+      }
+      markSeen(last.id);
+      return null;
+    }
+    const fresh = withUsage(makeHistoryEntry(), via);
+    resetUsage();
     if (last && Date.now() - new Date(last.at).getTime() < MERGE_MS) {
-      persistHistory(historyRef.current.map((h) => (h === last ? { ...fresh, id: last.id } : h)));
+      persistHistory(historyRef.current.map((h) => (h === last ? { ...fresh, id: last.id, usage: mergeUsage(last.usage, fresh.usage) } : h)));
       markSeen(last.id);
       syncNow();
       return null;
@@ -532,9 +663,9 @@ export default function InventarioNespresso() {
     return fresh.id;
   };
 
-  const saveToHistory = () => {
+  const saveToHistory = (via = "guardar") => {
     remember("Conteo guardado en el historial");
-    const created = recordHistory();
+    const created = recordHistory(via);
     setUndo((u) => (u ? { ...u, createdId: created } : u));
     // al guardar se empieza una nueva ronda de revisión
     persist(counts, extras, {});
@@ -551,7 +682,7 @@ export default function InventarioNespresso() {
   const doReset = () => {
     remember("Conteo reiniciado");
     // el id del conteo creado se pasa a "Deshacer" para borrarlo también de la hoja
-    const created = grandTotal + extrasTotal > 0 ? recordHistory() : null;
+    const created = grandTotal + extrasTotal > 0 ? recordHistory("reinicio") : null;
     setUndo((u) => (u ? { ...u, createdId: created } : u));
     // tras reiniciar no se ofrece volver a cargar lo que se acaba de cerrar
     if (!(grandTotal + extrasTotal > 0)) markSeen(lastEntry ? lastEntry.id : "");
@@ -786,7 +917,7 @@ export default function InventarioNespresso() {
   };
 
   const shareImage = async () => {
-    saveToHistory();
+    saveToHistory("imagen");
     const blob = await makeInventoryImage();
     if (!blob) return;
     const filename = `inventario-${new Date().toISOString().slice(0, 10)}.png`;
@@ -810,7 +941,7 @@ export default function InventarioNespresso() {
   const waUrl = `https://wa.me/?text=${encodeURIComponent(buildWhatsAppText())}`;
 
   const copySummary = async () => {
-    saveToHistory();
+    saveToHistory("copiar");
     try {
       await navigator.clipboard.writeText(buildPlainText());
       setCopied(true);
@@ -830,11 +961,12 @@ export default function InventarioNespresso() {
 
   const startEdit = (id, value) => { setEditing(id); setEditValue(String(value)); };
   const commitEdit = (apply) => {
-    if (editing !== null && editValue.trim() !== "") apply(editValue);
+    if (editing !== null && editValue.trim() !== "") { track("typed"); apply(editValue); }
     setEditing(null);
   };
 
   const goTo = (id) => {
+    track("jumps");
     const el = document.getElementById(`sec-${id}`);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -1273,10 +1405,10 @@ export default function InventarioNespresso() {
       {/* Barra inferior */}
       <div className="flex-shrink-0 z-20" style={{ background: PAPER, borderTop: `1px solid ${LINE}`, paddingBottom: SAFE_BOTTOM }}>
         <div className="max-w-md mx-auto px-4 py-3 flex gap-3">
-          <button onClick={() => { setUndo(null); setShowSummary(true); }} className="linkbtn flex-1 rounded-xl py-3 font-semibold text-sm flex items-center justify-center gap-2 shadow-sm" style={{ background: INK, color: "#fff" }}>
+          <button onClick={() => { setUndo(null); setShowSummary(true); track("summaryOpens"); }} className="linkbtn flex-1 rounded-xl py-3 font-semibold text-sm flex items-center justify-center gap-2 shadow-sm" style={{ background: INK, color: "#fff" }}>
             <ClipboardList size={17} /> Resumen para GESIMO
           </button>
-          <button onClick={() => { setUndo(null); setShowHistory(true); syncNow(); }} aria-label="Historial de conteos" className="linkbtn rounded-xl px-2 flex flex-col items-center justify-center gap-0.5" style={{ background: "#fff", border: `1px solid ${LINE}`, color: INK, minWidth: 66 }}>
+          <button onClick={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} aria-label="Historial de conteos" className="linkbtn rounded-xl px-2 flex flex-col items-center justify-center gap-0.5" style={{ background: "#fff", border: `1px solid ${LINE}`, color: INK, minWidth: 66 }}>
             <History size={18} /><span className="text-[10px] font-semibold">Historial</span>
           </button>
           <button onClick={() => setShowReset(true)} aria-label="Reiniciar conteo" className="linkbtn rounded-xl px-2 flex flex-col items-center justify-center gap-0.5" style={{ background: "transparent", color: "#C42E63", minWidth: 66 }}>
@@ -1304,13 +1436,13 @@ export default function InventarioNespresso() {
 
             {/* Acciones siempre a mano */}
             <div className="flex-shrink-0 px-4 pt-3" style={{ borderTop: `1px solid ${LINE}`, background: PAPER, paddingBottom: `calc(12px + ${SAFE_BOTTOM})` }}>
-              <button onClick={saveToHistory}
+              <button onClick={() => saveToHistory("guardar")}
                 className="linkbtn w-full rounded-xl py-3 font-semibold text-sm flex items-center justify-center gap-2 shadow-sm"
                 style={{ background: INK, color: "#fff" }}>
                 {histDone ? <><Check size={18} /> Guardado</> : <><Save size={18} /> Guardar</>}
               </button>
               <div className="grid grid-cols-3 gap-2 mt-2">
-                <a href={waUrl} target="_blank" rel="noopener noreferrer" onClick={saveToHistory}
+                <a href={waUrl} target="_blank" rel="noopener noreferrer" onClick={() => saveToHistory("whatsapp")}
                   className="linkbtn rounded-xl py-2 text-xs font-semibold flex items-center justify-center gap-1.5"
                   style={{ background: "#fff", border: `1px solid ${LINE}`, color: INK, textDecoration: "none" }}>
                   <Send size={18} style={{ color: "#1FAF55" }} /> WhatsApp

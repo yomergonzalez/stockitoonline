@@ -45,6 +45,36 @@ Pega esa URL en `SHEETS_URL`, al principio de
   categoría, modelo, marca, color y cantidad. Puedes filtrar por apodo o fecha.
 - **Datos:** una fila por conteo con todos los datos en formato técnico. La usa la app para
   mostrar el historial — **no la edites**.
+- **Eventos:** aperturas de la app, guardados y borrados, con fecha y apodo. Solo crece.
+
+## Ver quién vuelve: pestaña "Uso semanal" (opcional)
+
+Para saber si alguien además de ti usa la app cada semana:
+
+1. En el editor de Apps Script, pulsa **＋ → Script** y llámalo `Uso`.
+2. Pega **todo** el contenido de [`Uso.gs`](Uso.gs) y guarda (💾). No hace falta volver a implementar.
+3. Recarga la hoja. Aparece el menú **Stockito → Actualizar uso semanal**. La primera vez Google
+   pedirá permiso otra vez.
+4. Se crea la pestaña **Uso semanal**: un resumen por apodo (primer y último conteo, semanas
+   activas, total, "¿Ha vuelto?", días desde el último, unidades por conteo, día y hora
+   habituales), una tabla de conteos por semana y apodo, y los últimos 100 conteos uno a uno
+   (día, hora, unidades, productos distintos, unidades en "otros").
+5. Si quieres que se actualice sola cada lunes: en el editor elige la función
+   `activarUsoSemanalAutomatico` y pulsa **Ejecutar** una vez.
+
+Desde la versión de la app del 28/11/2026, cada conteo guardado lleva también **cómo se hizo**:
+minutos que llevó, cuántos cambios, cuántos escritos a mano, cuántas veces se deshizo, cuántos
+modelos se marcaron como revisados, si siguió un conteo anterior, cómo se envió (Guardar,
+WhatsApp, Copiar, Imagen, Reiniciar), si la app está instalada en el móvil, el sistema (iPhone,
+Android…), la versión, y el **recorrido**: en qué orden tocó los modelos, cuántos segundos pasó en
+cada sección (Original, Vertuo, Otros), cuántas veces usó los accesos rápidos y hasta dónde bajó
+en la lista. "Uso semanal" añade una tabla de **patrones** por modelo: en qué % de conteos se toca,
+en qué posición y cuántas veces es el primero. Esto sale en "Uso semanal" sin hacer nada más.
+
+Para ver también **cuántas veces abren la app** (aunque no guarden) y **los borrados**, actualiza
+`Code.gs` con la versión nueva y vuelve a implementar (ver abajo, "Si cambias el script"). Se crea
+una pestaña **Eventos** que solo crece: una fila por apertura, guardado y borrado. No la edites.
+Si no lo actualizas, la app funciona igual; solo faltan esos dos datos.
 
 ## Si cambias el script más adelante
 
