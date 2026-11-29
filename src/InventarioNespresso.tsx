@@ -905,8 +905,10 @@ export default function InventarioNespresso() {
   const dayKey = (d) => { const x = new Date(d); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); };
   const todayKey = dayKey(Date.now());
   const prevEntry = visibleHistory.find((h) => h.counts && dayKey(h.at) < todayKey) || null;
-  /* cada fila se compara con la misma zona del último conteo (los conteos sin zonas no se comparan) */
-  const prevZone = prevEntry && prevEntry.zones && prevEntry.zones[zone] ? prevEntry.zones[zone] : null;
+  /* cada fila se compara con la misma zona del último conteo. Los conteos de antes de las zonas
+     eran una sola lista (la zona por defecto, mostrador): se comparan solo con el mostrador. */
+  const zoneIn = (entry, z) => (!entry ? null : entry.zones ? entry.zones[z] || null : z === "fuera" ? entry : null);
+  const prevZone = zoneIn(prevEntry, zone);
   const prevDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : "";
 
   /* al abrir otro día: si lo que hay en el contador ya está guardado, se empieza un conteo nuevo
@@ -1809,7 +1811,7 @@ export default function InventarioNespresso() {
       {/* Resumen */}
       {showSummary && (() => {
         // se compara con el último conteo de otro día (no con el que se acaba de guardar hoy)
-        const base = !prevEntry ? null : vScope === "todo" ? prevEntry : prevEntry.zones && prevEntry.zones[vScope] ? prevEntry.zones[vScope] : null;
+        const base = vScope === "todo" ? prevEntry : zoneIn(prevEntry, vScope);
         const changes = changesVs(vC, base);
         const baseDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }).toUpperCase() : "";
         return (

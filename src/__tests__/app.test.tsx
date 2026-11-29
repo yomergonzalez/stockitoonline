@@ -232,3 +232,39 @@ describe("diferencia con el último conteo", () => {
     expect(row("Pop · Krups Blanca").textContent).toContain("+1");
   });
 });
+
+describe("zonas mostrador y depósito", () => {
+  test("cada zona cuenta aparte, el resumen las suma y se puede enviar una sola", async () => {
+    await start();
+    plus("Pop · Krups Blanca", 2);
+    fireEvent.click(btn(/^Contar depósito/));
+    expect(shown("Pop · Krups Blanca")).toBe(0);
+    plus("Pop · Krups Blanca", 3);
+    expect(btn(/^Contar mostrador: 2 máquinas/)).toBeTruthy();
+    expect(btn(/^Contar depósito: 3 máquinas/)).toBeTruthy();
+    // el resumen suma las dos zonas
+    const sheet = await openSummary();
+    const wa = () => decodeURIComponent(within(sheet).getByRole("link", { name: "WhatsApp" }).getAttribute("href")!.split("?text=")[1]);
+    expect(wa()).toContain("Mostrador 2 · Depósito 3 máquinas");
+    expect(wa()).toContain("Krups: Blanca 5");
+    // o solo una zona
+    fireEvent.click(within(within(sheet).getByRole("group", { name: "Qué enviar" })).getByRole("button", { name: /^Mostrador/ }));
+    expect(wa()).toContain("Solo mostrador");
+    expect(wa()).toContain("Krups: Blanca 2");
+  });
+
+  test("el historial guarda la suma y cada zona", async () => {
+    seed({ nick: "Carlos" });
+    await start();
+    plus("Pop · Krups Blanca", 2);
+    fireEvent.click(btn(/^Contar depósito/));
+    plus("Pop · Krups Blanca");
+    const sheet = await openSummary();
+    fireEvent.click(within(sheet).getByText("Guardar conteo"));
+    await waitFor(() => expect(saved("conteo-historial")).toHaveLength(1));
+    const h = saved("conteo-historial")[0];
+    expect(h.counts.vertuo.Pop.krups.Blanca).toBe(3);
+    expect(h.zoneTotals).toEqual({ fuera: 2, dentro: 1 });
+    expect(h.zones.dentro.counts.vertuo.Pop.krups.Blanca).toBe(1);
+  });
+});
