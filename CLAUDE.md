@@ -4,7 +4,7 @@
 
 A single-page **Nespresso POS inventory counter** ("Inventario POS") — a mobile-first React app
 for counting coffee machines by **category → model → brand → color**, plus free-form "other
-products", with **WhatsApp / clipboard / PDF** export of a summary. The whole app is one
+products", with **WhatsApp / clipboard / image (PNG)** export of a summary. The whole app is one
 component, [src/InventarioNespresso.tsx](src/InventarioNespresso.tsx). UI text is in Spanish.
 
 Live at **https://stockito.online**.
@@ -15,14 +15,27 @@ Live at **https://stockito.online**.
 - **Tailwind CSS v4** via the `@tailwindcss/vite` plugin — there is **no `tailwind.config`**;
   styling is `@import "tailwindcss"` in [src/index.css](src/index.css) plus inline `style={}` objects.
 - **lucide-react** icons.
-- No backend, no router, no Redux. Persistence is `localStorage`. The PDF is built by hand with
-  no dependency (`makeInventoryPdf`).
+- No backend, no router, no Redux. Persistence is `localStorage`. The shared summary image is
+  drawn by hand on a canvas (`makeInventoryImage`), always in the light theme.
+- **Geist** + **Geist Mono** (numbers) via `@fontsource-variable/*`, imported in `src/index.css`.
+
+## Look ("Ciruela")
+
+- Colours are CSS variables (`--st-*`) defined once in `THEME_CSS` in the component; the JS
+  constants `INK`, `PAPER`, `SURFACE`, `LINE`, `MUTED`, `ACCENT` point at them. Warm stone greys,
+  one deep plum accent (`#5E2750`) used only for the main action and the logo's slash; machine
+  colour dots are the only other colour.
+- **Light only for now** (Yomer, 28 Nov 2026). Dark values exist in the mock canvas; to bring dark
+  mode back, add a `prefers-color-scheme: dark` block to `THEME_CSS`.
+- On launch a ~1.5 s plum splash (`Splash` + `sp-*` keyframes in `SHELL_CSS`) counts the tally
+  1-4, the slash makes 5, then Contar slides up. Skipped with prefers-reduced-motion.
+- Reviewed models collapse into one line with their total; tap to reopen.
 
 ## Layout
 
 - [src/InventarioNespresso.tsx](src/InventarioNespresso.tsx) — the entire app: data model
-  (`CATEGORIES` → models → brands → color keys), counters, the GESIMO summary modal, and the
-  WhatsApp/clipboard/PDF export builders.
+  (`CATEGORIES` → models → brands → color keys), counters, the GESIMO summary sheet, and the
+  WhatsApp/clipboard/image export builders.
 - [src/main.tsx](src/main.tsx) — entry point. Mounts the component and installs the
   `window.storage` → `localStorage` shim (see Gotchas).
 - [src/index.css](src/index.css) — Tailwind import + base styles.
