@@ -1531,7 +1531,7 @@ export default function InventarioNespresso() {
         <div className="max-w-md mx-auto flex gap-2.5" style={{ padding: "12px 16px" }}>
           <button onClick={() => openSummary()}
             className="linkbtn flex-1 flex items-center justify-center gap-2.5" style={primaryBtn}>
-            Resumen para GESIMO <ArrowRight size={18} />
+            Resumen <ArrowRight size={18} />
           </button>
           <button onClick={() => setShowMenu(true)} aria-label="Más: historial, revisión, apodo, reiniciar"
             className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
@@ -1643,11 +1643,11 @@ export default function InventarioNespresso() {
         const changes = changesVs(counts, lastEntry);
         const baseDay = lastEntry ? new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }).toUpperCase() : "";
         return (
-          <Sheet label="Resumen para GESIMO" full onClose={() => setShowSummary(false)}>
+          <Sheet label="Resumen" full onClose={() => setShowSummary(false)}>
             <div className="flex-shrink-0 flex flex-col gap-3" style={{ padding: "8px 16px 14px 20px" }}>
               <div className="flex items-center gap-2.5">
                 <TallyMark size={26} />
-                <span className="flex-1" style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", color: MUTED }}>RESUMEN PARA GESIMO · {shortToday.toUpperCase()}</span>
+                <span className="flex-1" style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", color: MUTED }}>RESUMEN · {shortToday.toUpperCase()}</span>
                 <button onClick={() => setShowSummary(false)} aria-label="Cerrar" className="linkbtn rounded-full flex items-center justify-center"
                   style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><X size={20} /></button>
               </div>
