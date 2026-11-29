@@ -41,6 +41,10 @@ Live at **https://stockito.online**.
 - [src/main.tsx](src/main.tsx) — entry point. Mounts the component and installs the
   `window.storage` → `localStorage` shim (see Gotchas).
 - [src/index.css](src/index.css) — Tailwind import + base styles.
+- [src/__tests__/](src/__tests__/) — Vitest + Testing Library (jsdom). `counting.test.ts` tests the pure helpers
+  (exported at the bottom of the component); `app.test.tsx` renders the whole app with an in-memory
+  `window.storage` and offline `fetch`. CI: [.github/workflows/test.yml](.github/workflows/test.yml) runs on every PR.
+  If you change the WhatsApp text on purpose, update the exact expected text in `app.test.tsx`.
 - [src/global.d.ts](src/global.d.ts) — declares `window.storage` so editors don't flag it.
 - [index.html](index.html) — Vite HTML shell.
 - [sheets/](sheets/) — optional Google Sheets backend (`Code.gs`, an Apps Script web app) and its
@@ -55,6 +59,7 @@ npm install        # installs from the public npm registry (see Gotchas)
 npm run dev        # dev server -> http://localhost:5173
 npm run build      # production build -> dist/
 npm run preview    # serve the production build locally
+npm test           # Vitest: counting, WhatsApp summary, history, new count, diff (~6 s)
 ```
 
 ## Deploy
