@@ -310,6 +310,9 @@ export default function InventarioNespresso() {
   const [undo, setUndo] = useState(null);
   // aviso al pedir el resumen con modelos sin revisar: { missing }
   const [reviewNag, setReviewNag] = useState(null);
+  // conteo que se cerró solo al abrir la app otro día (para el aviso «Conteo nuevo»)
+  const [freshFrom, setFreshFrom] = useState(null);
+  const autoNewRef = useRef(false);
   const nagTimer = useRef(null);
   const [activeSec, setActiveSec] = useState("original");
   const [scrolled, setScrolled] = useState(false);
@@ -782,6 +785,27 @@ export default function InventarioNespresso() {
   /* cada apodo ve solo sus conteos (los antiguos sin apodo se ven siempre) */
   const visibleHistory = history.filter((h) => !h.deleted && (!h.nick || nickKey(h.nick) === nickKey(nick)));
   const lastEntry = visibleHistory[0] || null;
+  /* el último conteo de un día anterior: es con el que se compara («últ.») */
+  const dayKey = (d) => { const x = new Date(d); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); };
+  const todayKey = dayKey(Date.now());
+  const prevEntry = visibleHistory.find((h) => h.counts && dayKey(h.at) < todayKey) || null;
+  const prevDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : "";
+
+  /* al abrir otro día: si lo que hay en el contador ya está guardado, se empieza un conteo nuevo
+     en 0 (sin pulsar Reiniciar). Lo que no está guardado nunca se borra. */
+  useEffect(() => {
+    if (loading || autoNewRef.current || !nick) return;
+    autoNewRef.current = true;
+    if (!lastEntry || grandTotal + extrasTotal === 0) return;
+    if (dayKey(lastEntry.at) >= todayKey) return;
+    const same = JSON.stringify(linesOf(lastEntry.counts, lastEntry.extras)) === JSON.stringify(linesOf(counts, extras));
+    if (!same) return;
+    markSeen(lastEntry.id); // no ofrecer «¿Seguir con el último conteo?» justo después
+    persist(buildCounts(), extras.map((e) => ({ ...e, qty: 0 })), {});
+    setCollapsed({});
+    resetUsage();
+    setFreshFrom(lastEntry);
+  }, [loading, nick, lastEntry && lastEntry.id]);
 
   /* mismo apodo en otro teléfono (o tras cambiar de apodo): ofrecer seguir con su último conteo */
   useEffect(() => {
@@ -1164,7 +1188,7 @@ export default function InventarioNespresso() {
     );
 
   /* fila de contador: tocar la fila suma 1; + siempre visible; − discreto */
-  const renderRow = ({ id, value, label, text, swatch, onMinus, onPlus, apply, onRemove }) => (
+  const renderRow = ({ id, value, label, text, swatch, onMinus, onPlus, apply, onRemove, last }) => (
     <div key={id} className="flex items-center" style={{ height: 52, paddingRight: 6 }}>
       {onRemove && (
         <button aria-label={`Quitar ${label}`} onClick={onRemove} className="linkbtn flex items-center justify-center flex-shrink-0" style={{ width: 40, height: 44, color: MUTED }}>
@@ -1176,6 +1200,12 @@ export default function InventarioNespresso() {
         style={{ padding: onRemove ? "0 8px 0 0" : "0 8px 0 16px", color: INK, background: "transparent" }}>
         {swatch !== false && <Swatch name={swatch || ""} />}
         <span className="truncate" style={{ fontSize: 16, fontWeight: value ? 600 : 400 }}>{text}</span>
+        {last != null && (last > 0 || value > 0) && (
+          <span className="st-num flex-shrink-0" aria-label={`la última vez ${last}`}
+            style={{ marginLeft: "auto", fontSize: 12, color: value === last ? "var(--st-faint)" : MUTED, whiteSpace: "nowrap" }}>
+            últ. {last}
+          </span>
+        )}
       </button>
       <button aria-label={`Restar 1 a ${label}`} onClick={onMinus} disabled={!value}
         className="tapbtn flex items-center justify-center flex-shrink-0"
@@ -1203,6 +1233,7 @@ export default function InventarioNespresso() {
       onMinus: () => bump(catId, mName, bId, k, -1),
       onPlus: () => bump(catId, mName, bId, k, 1),
       apply: (v) => setCount(catId, mName, bId, k, v),
+      last: prevEntry ? valIn(prevEntry.counts, catId, mName, bId, k) : null,
     });
   };
 
@@ -1374,7 +1405,7 @@ export default function InventarioNespresso() {
               {reviewedCount}/{MODEL_COUNT} revisados <ChevronRight size={14} />
             </button>
           </div>
-          <div className="text-xs st-num" style={{ color: MUTED, marginTop: 6 }}>{shortToday}{savedTime ? ` · guardado ${savedTime}` : ""}</div>
+          <div className="text-xs st-num" style={{ color: MUTED, marginTop: 6 }}>{shortToday}{savedTime ? ` · guardado ${savedTime}` : ""}{prevEntry ? ` · «últ.» = ${prevDay}` : ""}</div>
         </div>
 
         {/* Revisados + accesos rápidos (fijos arriba) */}
@@ -1406,6 +1437,18 @@ export default function InventarioNespresso() {
 
         {/* Categorías */}
         <div style={{ padding: "0 10px" }}>
+        {freshFrom && grandTotal + extrasTotal === 0 && (
+          <div role="status" className="flex items-center gap-3" style={{ marginTop: 14, padding: "12px 8px 12px 14px", background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
+            <span className="rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 30, height: 30, background: "var(--st-band)", color: INK }}><RotateCcw size={15} /></span>
+            <span className="flex-1 min-w-0 flex flex-col">
+              <span style={{ fontSize: 14.5, fontWeight: 650 }}>Conteo nuevo, empieza en 0</span>
+              <span style={{ fontSize: 13, color: MUTED }}>El del {new Date(freshFrom.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} (<span className="st-num">{freshFrom.total}</span> máq.) está en el historial.</span>
+            </span>
+            <button onClick={() => { setShowHistory(true); setOpenEntry(freshFrom.id); setFreshFrom(null); }} className="linkbtn rounded-full flex-shrink-0"
+              style={{ height: 34, padding: "0 12px", fontSize: 13, fontWeight: 600, border: `1px solid ${LINE}`, color: INK, background: "transparent" }}>Ver</button>
+            <button onClick={() => setFreshFrom(null)} aria-label="Cerrar aviso" className="linkbtn rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 34, height: 34, color: MUTED, background: "transparent" }}><X size={16} /></button>
+          </div>
+        )}
         {CATEGORIES.map((cat) => (
           <div key={cat.id} id={`sec-${cat.id}`} style={{ paddingTop: 18, scrollMarginTop: 96 }}>
             <SectionLabel right={`${catTotal(cat)} máq.`}>{cat.name.toUpperCase()}</SectionLabel>
