@@ -806,7 +806,7 @@ export default function InventarioNespresso() {
   /* cada apodo ve solo sus conteos (los antiguos sin apodo se ven siempre) */
   const visibleHistory = history.filter((h) => !h.deleted && (!h.nick || nickKey(h.nick) === nickKey(nick)));
   const lastEntry = visibleHistory[0] || null;
-  /* el último conteo de un día anterior: es con el que se compara («últ.») */
+  /* el último conteo de un día anterior: es con el que se compara («antes») */
   const dayKey = (d) => { const x = new Date(d); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); };
   const todayKey = dayKey(Date.now());
   const prevEntry = visibleHistory.find((h) => h.counts && dayKey(h.at) < todayKey) || null;
@@ -1222,10 +1222,10 @@ export default function InventarioNespresso() {
         style={{ padding: onRemove ? "0 8px 0 0" : "0 8px 0 16px", color: INK, background: "transparent" }}>
         {swatch !== false && <Swatch name={swatch || ""} />}
         <span className="truncate" style={{ fontSize: 16, fontWeight: value ? 600 : 400 }}>{text}</span>
-        {last != null && (last > 0 || value > 0) && (
-          <span className="st-num flex-shrink-0" aria-label={`la última vez ${last}`}
-            style={{ marginLeft: "auto", fontSize: 12, color: value === last ? "var(--st-faint)" : MUTED, whiteSpace: "nowrap" }}>
-            últ. {last}
+        {last != null && last !== value && (
+          <span className="st-num flex-shrink-0" aria-label={`antes ${last}`}
+            style={{ marginLeft: "auto", fontSize: 12.5, color: MUTED, whiteSpace: "nowrap" }}>
+            antes {last}
           </span>
         )}
       </button>
@@ -1430,7 +1430,7 @@ export default function InventarioNespresso() {
               {reviewedCount}/{MODEL_COUNT} revisados <ChevronRight size={14} />
             </button>
           </div>
-          <div className="text-xs st-num" style={{ color: MUTED, marginTop: 6 }}>{shortToday}{savedTime ? ` · guardado ${savedTime}` : ""}{prevEntry ? ` · «últ.» = ${prevDay}` : ""}</div>
+          <div className="text-xs st-num" style={{ color: MUTED, marginTop: 6 }}>{shortToday}{savedTime ? ` · guardado ${savedTime}` : ""}{prevEntry ? ` · «antes» es el ${prevDay}` : ""}</div>
         </div>
 
         {/* Barra fija: revisados + total compacto al bajar (las secciones llevan su propio título fijo) */}
