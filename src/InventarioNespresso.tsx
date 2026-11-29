@@ -378,7 +378,6 @@ export default function InventarioNespresso() {
           const savedNick = n && n.value ? String(n.value) : "";
           nickRef.current = savedNick;
           setNick(savedNick);
-          if (!savedNick) setShowNick(true);
         }
       } catch (e) {} finally { setLoading(false); }
     })();
@@ -532,6 +531,16 @@ export default function InventarioNespresso() {
     return () => window.removeEventListener("online", onOnline);
   }, [loading]);
 
+  /* el nombre se pide solo la primera vez que se guarda o se envía un conteo */
+  const pendingRef = useRef(null);
+  const skippedNameRef = useRef(false);
+  const withName = (fn) => (e) => {
+    if (nickRef.current || skippedNameRef.current) return fn(e);
+    if (e && e.preventDefault) e.preventDefault();
+    pendingRef.current = fn;
+    setNickDraft("");
+    setShowNick(true);
+  };
   const applyNick = () => {
     const n = nickDraft.trim().slice(0, 30);
     if (n.length < 2) return;
@@ -548,6 +557,10 @@ export default function InventarioNespresso() {
     setOpenEntry(null);
     setShowNick(false);
     syncNow();
+    // seguir con lo que se estaba haciendo (guardar, WhatsApp, copiar, imagen) en el mismo toque
+    const next = pendingRef.current;
+    pendingRef.current = null;
+    if (next) next();
   };
 
   /* guarda el estado anterior para poder deshacer el último cambio */
@@ -842,7 +855,7 @@ export default function InventarioNespresso() {
   const allSingle = (model) => modelBrands(model).every((b) => model[b.id].length === 0);
 
   const buildPlainText = () => {
-    const L = [`INVENTARIO POS — ${today}`, ...(nick ? [`Contado por: ${nick}`] : []), ""];
+    const L = [`INVENTARIO POS — ${today}`, ...(nickRef.current ? [`Contado por: ${nickRef.current}`] : []), ""];
     for (const cat of CATEGORIES) {
       L.push(`${cat.name.toUpperCase()} (${catTotal(cat)} máquinas)`);
       for (const model of cat.models) {
@@ -862,7 +875,7 @@ export default function InventarioNespresso() {
   };
 
   const buildWhatsAppText = () => {
-    const L = [`*INVENTARIO POS* — ${today}`, ...(nick ? [`Contado por: ${nick}`] : []), ""];
+    const L = [`*INVENTARIO POS* — ${today}`, ...(nickRef.current ? [`Contado por: ${nickRef.current}`] : []), ""];
     for (const cat of CATEGORIES) {
       L.push(`*${cat.name.toUpperCase()}* (${catTotal(cat)} máquinas)`);
       for (const model of cat.models) {
@@ -927,7 +940,7 @@ export default function InventarioNespresso() {
       }
       T("stockito", X0 + 70, y + 12, `600 46px ${S}`, C.ink);
       y += 66;
-      for (const [l, r, mono] of [["Inventario POS", dateStr, true], ...(nick ? [["Contado por", nick, false]] : [])]) {
+      for (const [l, r, mono] of [["Inventario POS", dateStr, true], ...(nickRef.current ? [["Contado por", nickRef.current, false]] : [])]) {
         T(l, X0, y, `400 26px ${F}`, C.muted);
         T(r, X1, y, mono ? `500 26px ${M}` : `600 26px ${F}`, C.ink, "right");
         y += 38;
@@ -1407,12 +1420,6 @@ export default function InventarioNespresso() {
               <TallyMark size={28} />
               <span style={{ ...serif(22, 600), letterSpacing: "-0.02em" }}>stockito</span>
             </div>
-            <button onClick={() => { setNickDraft(nick); setShowNick(true); }} aria-label={nick ? `Apodo: ${nick}. Cambiar` : "Elegir apodo"}
-              className="linkbtn rounded-full flex items-center gap-1.5 min-w-0"
-              style={{ height: 34, padding: "0 12px", border: `1px solid ${LINE}`, background: "var(--st-chip)", color: INK, fontSize: 13, fontWeight: 600, maxWidth: "55%" }}>
-              {syncDot && <span aria-hidden="true" className="rounded-full flex-shrink-0" style={{ width: 7, height: 7, background: syncDot }} />}
-              <span className="truncate">{nick || "Elegir apodo"}</span>
-            </button>
           </div>
           <div className="flex items-end justify-between" style={{ marginTop: 14 }}>
             <div className="flex items-baseline gap-2">
@@ -1605,7 +1612,7 @@ export default function InventarioNespresso() {
                 { icon: <History size={22} />, title: "Historial", sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{visibleHistory.length} conteos · {syncText}</>,
                   onClick: () => { setShowMenu(false); setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); } },
                 { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${MODEL_COUNT}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
-                { icon: <User size={22} />, title: "Apodo", sub: nick || "Sin apodo", right: "Cambiar", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
+                { icon: <User size={22} />, title: "Tu nombre", sub: nick || "Se pide al guardar el primer conteo", right: nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
               ].map((it, i) => (
                 <button key={it.title} onClick={it.onClick} className="linkbtn flex items-center gap-3.5 text-left"
                   style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
@@ -1690,8 +1697,9 @@ export default function InventarioNespresso() {
 
       {/* Resumen */}
       {showSummary && (() => {
-        const changes = changesVs(counts, lastEntry);
-        const baseDay = lastEntry ? new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }).toUpperCase() : "";
+        // se compara con el último conteo de otro día (no con el que se acaba de guardar hoy)
+        const changes = changesVs(counts, prevEntry);
+        const baseDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }).toUpperCase() : "";
         return (
           <Sheet label="Resumen" full onClose={() => setShowSummary(false)}>
             <div className="flex-shrink-0 flex flex-col gap-3" style={{ padding: "8px 16px 14px 20px" }}>
@@ -1716,7 +1724,7 @@ export default function InventarioNespresso() {
             </div>
 
             <div className="flex-1 overflow-y-auto flex flex-col gap-3" style={{ padding: "0 16px 16px" }}>
-              {lastEntry && (
+              {prevEntry && (
                 <div className="flex flex-col gap-2" style={{ background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 16, padding: "12px 16px" }}>
                   <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.1em", color: MUTED }}>QUÉ HA CAMBIADO DESDE EL {baseDay}</span>
                   {changes.length === 0 ? (
@@ -1742,15 +1750,16 @@ export default function InventarioNespresso() {
             </div>
 
             <div className="flex-shrink-0 flex flex-col gap-2.5" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}`, background: PAPER }}>
-              <button onClick={() => saveToHistory("guardar")} className="linkbtn w-full flex items-center justify-center gap-2" style={primaryBtn}>
+              <button onClick={withName(() => saveToHistory("guardar"))} className="linkbtn w-full flex items-center justify-center gap-2" style={primaryBtn}>
                 {histDone ? <><Check size={18} /> Guardado</> : "Guardar conteo"}
               </button>
               <div className="grid grid-cols-3 gap-2">
-                <a href={waUrl} target="_blank" rel="noopener noreferrer" onClick={() => saveToHistory("whatsapp")}
+                <a href={waUrl} target="_blank" rel="noopener noreferrer"
+                  onClick={(e) => { if (nickRef.current) { saveToHistory("whatsapp"); return; } withName(() => { saveToHistory("whatsapp"); window.open(`https://wa.me/?text=${encodeURIComponent(buildWhatsAppText())}`, "_blank", "noopener"); })(e); }}
                   className="linkbtn flex items-center justify-center" style={{ ...ghostBtn, height: 46, fontSize: 15, textDecoration: "none" }}>WhatsApp</a>
                 {[
-                  { onClick: copySummary, done: copied, label: "Copiar", doneLabel: "Copiado" },
-                  { onClick: shareImage, done: imgDone, label: "Imagen", doneLabel: "Lista" },
+                  { onClick: withName(() => copySummary()), done: copied, label: "Copiar", doneLabel: "Copiado" },
+                  { onClick: withName(() => shareImage()), done: imgDone, label: "Imagen", doneLabel: "Lista" },
                 ].map((a) => (
                   <button key={a.label} onClick={a.onClick} className="linkbtn flex items-center justify-center gap-1.5" style={{ ...ghostBtn, height: 46, fontSize: 15 }}>
                     {a.done && <Check size={16} />}{a.done ? a.doneLabel : a.label}
@@ -1852,7 +1861,7 @@ export default function InventarioNespresso() {
                     );
                   })}
                   {visibleHistory.length > 0 && nick && (
-                    <p style={{ margin: "6px 8px 0", fontSize: 13, color: MUTED }}>Los conteos se guardan solos al guardar el resumen o al reiniciar. Quien use el apodo «{nick}» ve esta misma lista.</p>
+                    <p style={{ margin: "6px 8px 0", fontSize: 13, color: MUTED }}>Los conteos se guardan solos al guardar el resumen o al reiniciar. Con el nombre «{nick}» ves esta lista en cualquier móvil.</p>
                   )}
                 </div>
               </>
@@ -1900,35 +1909,43 @@ export default function InventarioNespresso() {
         </Sheet>
       )}
 
-      {/* Apodo */}
-      {showNick && (
-        <Sheet label="¿Quién cuenta?" z={50} onClose={() => { if (nick) setShowNick(false); }}>
-          <div className="flex flex-col gap-3.5" style={{ padding: "14px 20px", paddingBottom: `calc(24px + ${SAFE_BOTTOM})` }}>
-            <TallyMark size={40} />
-            <h2 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em" }}>¿Quién cuenta?</h2>
-            <label htmlFor="st-apodo" style={{ fontSize: 14, color: MUTED }}>Escribe tu apodo. Tus conteos guardados se separan por apodo: cada uno ve solo los suyos.</label>
-            <input
-              id="st-apodo"
-              autoFocus
-              value={nickDraft}
-              onChange={(e) => setNickDraft(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") applyNick(); }}
-              placeholder="Ej.: Carlos, Tienda Centro…"
-              maxLength={30}
-              className="inp w-full rounded-full"
-              style={{ height: 52, padding: "0 18px", border: `1.5px solid ${INK}`, background: SURFACE, color: INK, fontSize: 17 }}
-            />
-            <p style={{ margin: 0, fontSize: 13, color: MUTED }}>Quien use el mismo apodo verá los mismos conteos, así que elige uno propio.</p>
-            <div className="flex gap-2.5">
-              {nick && <button onClick={() => setShowNick(false)} className="linkbtn flex-1" style={ghostBtn}>Cancelar</button>}
-              <button onClick={applyNick} disabled={nickDraft.trim().length < 2} className="linkbtn flex-1"
-                style={{ ...primaryBtn, opacity: nickDraft.trim().length < 2 ? 0.5 : 1 }}>
-                {nick ? "Guardar" : "Empezar"}
-              </button>
+      {/* Nombre: se pide al guardar el primer conteo (o desde «Más») */}
+      {showNick && (() => {
+        const signing = !nick && !!pendingRef.current;
+        const close = () => { pendingRef.current = null; setShowNick(false); };
+        // «Ahora no»: se hace lo que se estaba haciendo, sin nombre, y no se vuelve a preguntar hoy
+        const skip = () => { const next = pendingRef.current; skippedNameRef.current = true; close(); if (next) next(); };
+        const ok = nickDraft.trim().length >= 2;
+        return (
+          <Sheet label={signing ? "¿Quién firma el conteo?" : "Tu nombre"} z={50} onClose={close}>
+            <div className="flex flex-col gap-3.5" style={{ padding: "14px 20px", paddingBottom: `calc(24px + ${SAFE_BOTTOM})` }}>
+              <h2 style={{ margin: 0, ...serif(26, 600), letterSpacing: "-0.01em" }}>{signing ? "¿Quién firma el conteo?" : "Tu nombre"}</h2>
+              <label htmlFor="st-apodo" style={{ fontSize: 15, color: MUTED, lineHeight: 1.45 }}>
+                {signing ? "Sale en el resumen como «Contado por» y guarda tus conteos juntos. Solo se pregunta una vez." : "Sale en el resumen como «Contado por»."}
+              </label>
+              <input
+                id="st-apodo"
+                autoFocus
+                value={nickDraft}
+                onChange={(e) => setNickDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && ok) applyNick(); }}
+                placeholder="Tu nombre"
+                autoComplete="given-name"
+                maxLength={30}
+                className="inp w-full rounded-full"
+                style={{ height: 52, padding: "0 18px", border: `1.5px solid ${INK}`, background: SURFACE, color: INK, fontSize: 17 }}
+              />
+              <p style={{ margin: 0, fontSize: 13, color: MUTED, lineHeight: 1.45 }}>Si cambias de móvil, escribe el mismo nombre y verás tus conteos guardados.</p>
+              <div className="flex gap-2.5">
+                <button onClick={signing ? skip : close} className="linkbtn flex-1" style={ghostBtn}>{signing ? "Ahora no" : "Cancelar"}</button>
+                <button onClick={applyNick} disabled={!ok} className="linkbtn flex-1" style={{ ...primaryBtn, opacity: ok ? 1 : 0.5 }}>
+                  {signing ? "Guardar" : "Listo"}
+                </button>
+              </div>
             </div>
-          </div>
-        </Sheet>
-      )}
+          </Sheet>
+        );
+      })()}
 
       {/* Reiniciar */}
       {showReset && (
