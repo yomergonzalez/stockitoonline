@@ -308,6 +308,9 @@ export default function InventarioNespresso() {
   const [editing, setEditing] = useState(null);
   const [editValue, setEditValue] = useState("");
   const [undo, setUndo] = useState(null);
+  // aviso al pedir el resumen con modelos sin revisar: { missing }
+  const [reviewNag, setReviewNag] = useState(null);
+  const nagTimer = useRef(null);
   const [activeSec, setActiveSec] = useState("original");
   const [scrolled, setScrolled] = useState(false);
   const [nick, setNick] = useState("");
@@ -1114,6 +1117,26 @@ export default function InventarioNespresso() {
     }, 60);
   };
 
+  /* el resumen se abre cuando todo está revisado; si falta algo, baja al primero sin revisar.
+     Un segundo toque (o «Ver resumen igual») lo abre de todos modos. */
+  const openSummary = (force = false) => {
+    setUndo(null);
+    const missing = CATEGORIES.flatMap((c) => c.models.filter((m) => !reviewed[reviewKey(c.id, m.name)]).map((m) => [c.id, m.name]));
+    if (missing.length && !force && !reviewNag) {
+      const [catId, mName] = missing[0];
+      goToModel(catId, mName);
+      setReviewNag({ missing: missing.length });
+      clearTimeout(nagTimer.current);
+      nagTimer.current = setTimeout(() => setReviewNag(null), 6000);
+      buzz();
+      return;
+    }
+    clearTimeout(nagTimer.current);
+    setReviewNag(null);
+    setShowSummary(true);
+    track("summaryOpens");
+  };
+
   /* número del contador: se puede tocar para escribir la cantidad */
   const renderValue = (id, value, apply, label) =>
     editing === id ? (
@@ -1423,6 +1446,15 @@ export default function InventarioNespresso() {
                       {keysFor(model, b.id).map((k) => renderCounter(cat.id, model, b.id, k))}
                     </div>
                   )))}
+                  {open && !isReviewed && (
+                    <div style={{ padding: 10 }}>
+                      <button onClick={() => toggleReviewed(cat.id, model.name)}
+                        className="linkbtn w-full rounded-full flex items-center justify-center gap-2"
+                        style={{ height: 44, fontSize: 14, fontWeight: 600, background: "var(--st-band)", border: `1px solid ${LINE}`, color: INK }}>
+                        <Check size={16} strokeWidth={2.6} /> Listo, marcar como revisado
+                      </button>
+                    </div>
+                  )}
                 </section>
               );
             })}
@@ -1480,10 +1512,24 @@ export default function InventarioNespresso() {
         </div>
       )}
 
+      {/* Aviso: faltan modelos por revisar */}
+      {reviewNag && !undo && !showSummary && (
+        <div className="fixed left-0 right-0 px-4 pointer-events-none" style={{ zIndex: 60, bottom: `calc(88px + ${SAFE_BOTTOM})` }}>
+          <div role="status" className="toast pointer-events-auto max-w-md mx-auto rounded-full flex items-center gap-2.5"
+            style={{ height: 46, padding: "0 6px 0 18px", background: "var(--st-toast)", color: "var(--st-on-toast)", boxShadow: "0 6px 20px rgba(0,0,0,.25)" }}>
+            <span className="text-sm flex-1 truncate">{reviewNag.missing === 1 ? "Falta 1 por revisar" : `Faltan ${reviewNag.missing} por revisar`}</span>
+            <button onClick={() => openSummary(true)} className="linkbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
+              style={{ height: 36, padding: "0 14px", fontSize: 14, fontWeight: 700, background: "var(--st-toast-btn)", color: "var(--st-ink)" }}>
+              Ver resumen igual
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Barra inferior */}
       <div className="flex-shrink-0 z-20" style={{ background: PAPER, borderTop: `1px solid ${LINE}`, paddingBottom: SAFE_BOTTOM }}>
         <div className="max-w-md mx-auto flex gap-2.5" style={{ padding: "12px 16px" }}>
-          <button onClick={() => { setUndo(null); setShowSummary(true); track("summaryOpens"); }}
+          <button onClick={() => openSummary()}
             className="linkbtn flex-1 flex items-center justify-center gap-2.5" style={primaryBtn}>
             Resumen para GESIMO <ArrowRight size={18} />
           </button>
