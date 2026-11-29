@@ -1,0 +1,234 @@
+// La app entera en un navegador simulado: lo que hace quien cuenta un sábado.
+import { describe, expect, test, vi } from "vitest";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import App from "../InventarioNespresso";
+import { store } from "./setup";
+
+// sábado 28 nov 2026, 10:00 (hora local); el conteo anterior es del sábado 21
+const NOW = new Date(2026, 10, 28, 10, 0);
+const LAST_WEEK = new Date(2026, 10, 21, 10, 0).toISOString();
+const freezeClock = () => vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+
+const start = async () => {
+  render(<App />);
+  await screen.findByRole("button", { name: "Sumar 1 a Pop · Krups Blanca" });
+};
+const btn = (name: string | RegExp) => screen.getByRole("button", { name });
+const plus = (label: string, times = 1) => { for (let i = 0; i < times; i++) fireEvent.click(btn(`Sumar ${label}`)); };
+const minus = (label: string) => fireEvent.click(btn(`Restar 1 a ${label}`));
+const shown = (label: string) => Number(btn(`Escribir cantidad de ${label}`).textContent);
+const saved = (key: string) => (store.has(key) ? JSON.parse(store.get(key)!) : null);
+const openSummary = async () => {
+  const r = screen.getByText("Resumen").closest("button")!;
+  fireEvent.click(r); // primer toque: baja al primer modelo sin revisar
+  fireEvent.click(r); // segundo toque: lo abre igual
+  return screen.findByRole("dialog", { name: "Resumen" });
+};
+const whatsAppText = async () => {
+  const sheet = await openSummary();
+  const href = within(sheet).getByRole("link", { name: "WhatsApp" }).getAttribute("href")!;
+  return decodeURIComponent(href.split("?text=")[1]);
+};
+
+/* un conteo guardado en el historial, como lo deja la app */
+const entry = (id: string, at: string, counts: any, nick = "Carlos") => ({
+  id, at, nick, synced: false, counts, extras: [], total: 0, cats: {}, extrasTotal: 0,
+});
+const seed = ({ current, history, nick }: { current?: any; history?: any[]; nick?: string }) => {
+  if (current) store.set("conteo-actual", JSON.stringify({ counts: current, extras: [], reviewed: {} }));
+  if (history) store.set("conteo-historial", JSON.stringify(history));
+  if (nick) store.set("conteo-apodo", nick);
+};
+
+describe("contar", () => {
+  test("+ y − cambian el número y el total del modelo", async () => {
+    await start();
+    plus("Pop · Krups Blanca", 3);
+    plus("Pop · De'Longhi Mango");
+    minus("Pop · Krups Blanca");
+    expect(shown("Pop · Krups Blanca")).toBe(2);
+    expect(shown("Pop · De'Longhi Mango")).toBe(1);
+    expect(btn(/^Pop: 3 máquinas/)).toBeTruthy();
+    expect(btn(/^Next: 0 máquinas/)).toBeTruthy();
+  });
+
+  test("no baja de 0", async () => {
+    await start();
+    expect(btn("Restar 1 a Pixie · Krups")).toHaveProperty("disabled", true);
+    minus("Pixie · Krups");
+    expect(shown("Pixie · Krups")).toBe(0);
+  });
+
+  test("tocar el número permite escribir la cantidad", async () => {
+    await start();
+    fireEvent.click(btn("Escribir cantidad de Next · Krups Roja"));
+    const input = screen.getByRole("textbox", { name: "Cantidad de Next · Krups Roja" });
+    fireEvent.change(input, { target: { value: "12" } });
+    fireEvent.blur(input);
+    expect(shown("Next · Krups Roja")).toBe(12);
+    expect(btn(/^Next: 12 máquinas/)).toBeTruthy();
+  });
+
+  test("el conteo se guarda en el teléfono y sigue ahí al volver a abrir", async () => {
+    const first = render(<App />);
+    await screen.findByRole("button", { name: "Sumar 1 a Pop · Krups Blanca" });
+    plus("Inissia · De'Longhi Crema", 2);
+    await waitFor(() => expect(saved("conteo-actual").counts.original.Inissia.delonghi.Crema).toBe(2));
+    first.unmount();
+    await start();
+    expect(shown("Inissia · De'Longhi Crema")).toBe(2);
+  });
+});
+
+describe("resumen de WhatsApp", () => {
+  test("lleva todos los modelos en el orden de GESIMO, con todos los ceros", async () => {
+    freezeClock();
+    await start();
+    plus("Essenza Mini · Krups Blanca", 2);
+    plus("Pixie · De'Longhi");
+    plus("Pop · Krups Mint", 3);
+    plus("Vertuo Up · Nespresso BLK");
+    expect(await whatsAppText()).toBe([
+      "*INVENTARIO POS* — 28 de noviembre de 2026",
+      "",
+      "*ORIGINAL* (3 máquinas)",
+      "• *Essenza Mini* (2)",
+      "   Krups: Blanca 2 · Negra 0 · Gris 0",
+      "   De'Longhi: Negra 0 · Lima 0 · Roja 0",
+      "• *Inissia* (0)",
+      "   Krups: Blanca 0 · Roja 0",
+      "   De'Longhi: Crema 0 · Negra 0",
+      "• Pixie: Krups 0 · De'Longhi 1",
+      "• CitiZ: Krups 0 · De'Longhi 0",
+      "• Lattissima Touch: De'Longhi 0",
+      "• Lattissima One: De'Longhi 0",
+      "",
+      "*VERTUO* (4 máquinas)",
+      "• *Pop* (3)",
+      "   Krups: Blanca 0 · Roja 0 · Mint 3",
+      "   De'Longhi: Negra 0 · Azul 0 · Mango 0",
+      "• *Next* (0)",
+      "   Krups: Roja 0 · Premium Negro 0 · Gris claro 0 · Negro mate 0",
+      "   De'Longhi: Gris oscuro 0 · Blanca 0 · Negro mate 0 · Premium Marrón 0",
+      "• *Plus* (0)",
+      "   Krups: Blanca 0 · Negra 0",
+      "   De'Longhi: Roja 0 · Negra 0",
+      "• *Lattissima* (0)",
+      "   De'Longhi: Blanca 0 · Negra 0",
+      "• *Bundle Pop + Travel Mug* (0)",
+      "   Nespresso: Blanca 0 · Negra 0",
+      "• *Vertuo Up* (1)",
+      "   Nespresso: BLK 1 · Blue 0 · White 0 · Gris 0",
+      "",
+      "*Total máquinas: 7*",
+    ].join("\n"));
+  });
+
+  test("con nombre lleva «Contado por» y los otros productos al final", async () => {
+    seed({ nick: "Carlos" });
+    store.set("conteo-actual", JSON.stringify({ counts: {}, extras: [{ name: "Aeroccino", qty: 2 }, { name: "Descalcificador", qty: 0 }], reviewed: {} }));
+    await start();
+    const text = await whatsAppText();
+    expect(text.split("\n")[1]).toBe("Contado por: Carlos");
+    expect(text.endsWith("*Total máquinas: 0*\n\n*OTROS PRODUCTOS*\n• Aeroccino: 2\n• Descalcificador: 0")).toBe(true);
+  });
+});
+
+describe("historial", () => {
+  test("Guardar pide el nombre la primera vez y guarda el conteo", async () => {
+    await start();
+    plus("Plus · Krups Negra", 2);
+    const sheet = await openSummary();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
+    const ask = await screen.findByRole("dialog", { name: "¿Quién firma el conteo?" });
+    fireEvent.change(within(ask).getByRole("textbox"), { target: { value: "Carlos" } });
+    fireEvent.click(within(ask).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(saved("conteo-historial")).toHaveLength(1));
+    const [h] = saved("conteo-historial");
+    expect(h).toMatchObject({ nick: "Carlos", total: 2, cats: { original: 0, vertuo: 2 } });
+    expect(h.counts.vertuo.Plus.krups.Negra).toBe(2);
+    expect(store.get("conteo-apodo")).toBe("Carlos");
+    // guardar no borra lo contado
+    expect(shown("Plus · Krups Negra")).toBe(2);
+  });
+
+  test("guardar dos veces lo mismo no duplica el conteo", async () => {
+    seed({ nick: "Carlos" });
+    await start();
+    plus("Plus · Krups Negra");
+    const sheet = await openSummary();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
+    await waitFor(() => expect(saved("conteo-historial")).toHaveLength(1));
+    fireEvent.click(within(sheet).getByRole("button", { name: /Guardar|Guardado/ }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(saved("conteo-historial")).toHaveLength(1);
+  });
+
+  test("eliminar pide dos toques y lo quita del historial", async () => {
+    seed({
+      nick: "Carlos",
+      history: [entry("1", LAST_WEEK, { vertuo: { Pop: { krups: { Blanca: 1 } } } })],
+      current: { vertuo: { Pop: { krups: { Blanca: 4 } } } },
+    });
+    await start();
+    fireEvent.click(btn(/^Más:/));
+    fireEvent.click(screen.getByText("Historial").closest("button")!);
+    const hist = await screen.findByRole("dialog", { name: "Historial" });
+    fireEvent.click(within(hist).getByRole("button", { name: /^Eliminar conteo del/ }));
+    expect(saved("conteo-historial")).toHaveLength(1); // el primer toque solo pregunta
+    fireEvent.click(within(hist).getByRole("button", { name: /^Confirmar: eliminar/ }));
+    await waitFor(() => expect(saved("conteo-historial")).toHaveLength(0));
+  });
+});
+
+describe("conteo nuevo otro día", () => {
+  const counts = { vertuo: { Pop: { krups: { Blanca: 3 } } } };
+
+  test("si lo de la semana pasada ya está guardado, empieza en 0", async () => {
+    freezeClock();
+    seed({ nick: "Carlos", current: counts, history: [entry("1", LAST_WEEK, counts)] });
+    await start();
+    await screen.findByText("Conteo nuevo, empieza en 0");
+    expect(shown("Pop · Krups Blanca")).toBe(0);
+    expect(saved("conteo-historial")).toHaveLength(1); // el guardado sigue en el historial
+  });
+
+  test("si no está guardado, no borra nada", async () => {
+    freezeClock();
+    const unsaved = { vertuo: { Pop: { krups: { Blanca: 5 } } } };
+    seed({ nick: "Carlos", current: unsaved, history: [entry("1", LAST_WEEK, counts)] });
+    await start();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText("Conteo nuevo, empieza en 0")).toBeNull();
+    expect(shown("Pop · Krups Blanca")).toBe(5);
+  });
+
+  test("el mismo día no empieza de nuevo", async () => {
+    freezeClock();
+    seed({ nick: "Carlos", current: counts, history: [entry("1", new Date(2026, 10, 28, 9, 0).toISOString(), counts)] });
+    await start();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText("Conteo nuevo, empieza en 0")).toBeNull();
+    expect(shown("Pop · Krups Blanca")).toBe(3);
+  });
+});
+
+describe("diferencia con el último conteo", () => {
+  test("muestra +N / −N solo donde cambió", async () => {
+    freezeClock();
+    seed({
+      nick: "Carlos",
+      history: [entry("1", LAST_WEEK, { vertuo: { Pop: { krups: { Blanca: 3, Roja: 2, Mint: 1 } } } })],
+      current: { vertuo: { Pop: { krups: { Blanca: 5, Roja: 2, Mint: 0 } } } },
+    });
+    await start();
+    const row = (label: string) => btn(`Sumar 1 a ${label}`);
+    expect(row("Pop · Krups Blanca").textContent).toContain("+2");
+    expect(within(row("Pop · Krups Blanca")).getByLabelText("más que el último conteo (3)")).toBeTruthy();
+    expect(within(row("Pop · Krups Mint")).getByLabelText("menos que el último conteo (1)").textContent).toBe("−1");
+    expect(within(row("Pop · Krups Roja")).queryByLabelText(/último conteo/)).toBeNull();
+    // al contar, la diferencia se actualiza
+    minus("Pop · Krups Blanca");
+    expect(row("Pop · Krups Blanca").textContent).toContain("+1");
+  });
+});
