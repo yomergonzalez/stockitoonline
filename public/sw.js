@@ -1,7 +1,7 @@
 // Service worker mínimo para que la app funcione sin internet.
 // Red primero (así siempre se ve la última versión si hay conexión);
 // si no hay red, se sirve lo último guardado en caché.
-const CACHE = "stockito-v1";
+const CACHE = "stockito-v2";
 
 self.addEventListener("install", () => self.skipWaiting());
 
