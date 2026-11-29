@@ -64,8 +64,8 @@ const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
    JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
-const APP_VERSION = "2026-11-28-ciruela";
-const USAGE_V = 1;
+const APP_VERSION = "2026-11-29-zonas";
+const USAGE_V = 2;
 const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
   path: [], secs: {}, jumps: 0, maxScroll: 0 });
 const PATH_MAX = 60;
@@ -162,6 +162,28 @@ const modelTotalIn = (c, catId, model) =>
     return s + keys.reduce((t, k) => t + (Number(c?.[catId]?.[model.name]?.[b.id]?.[k]) || 0), 0);
   }, 0);
 const catTotalIn = (c, cat) => cat.models.reduce((s, m) => s + modelTotalIn(c, cat.id, m), 0);
+
+/* zonas del recuento: primero se cuenta fuera del POS y luego dentro; el resumen las suma */
+const ZONES = [["fuera", "Fuera"], ["dentro", "Dentro"]];
+const zoneName = (z) => (ZONES.find(([id]) => id === z) || [z, z])[1];
+const emptyZone = () => ({ counts: buildCounts(), extras: [], reviewed: {} });
+const addCounts = (a, b) => {
+  const c = buildCounts(a);
+  for (const cat of CATEGORIES) for (const m of cat.models) for (const br of BRANDS) {
+    const keys = keysFor(m, br.id);
+    if (!keys) continue;
+    for (const k of keys) c[cat.id][m.name][br.id][k] += Number(b?.[cat.id]?.[m.name]?.[br.id]?.[k]) || 0;
+  }
+  return c;
+};
+const mergeExtras = (a, b) => {
+  const out = (a || []).map((e) => ({ name: e.name, qty: Number(e.qty) || 0 }));
+  for (const e of b || []) {
+    const f = out.find((x) => x.name.toLowerCase() === e.name.toLowerCase());
+    if (f) f.qty += Number(e.qty) || 0; else out.push({ name: e.name, qty: Number(e.qty) || 0 });
+  }
+  return out;
+};
 
 /* filas legibles para la pestaña "Conteos" de la hoja: solo lo que tiene unidades */
 const linesOf = (c, ex) => {
@@ -299,6 +321,10 @@ export default function InventarioNespresso() {
   const [counts, setCounts] = useState(() => buildCounts());
   const [extras, setExtras] = useState([]);
   const [reviewed, setReviewed] = useState({});
+  // counts/extras/reviewed son los de la zona activa; la otra zona espera en `parked`
+  const [zone, setZone] = useState("fuera");
+  const [parked, setParked] = useState(null);
+  const [scope, setScope] = useState("todo"); // qué se envía en el resumen: todo | fuera | dentro
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [savedAt, setSavedAt] = useState(null);
@@ -360,6 +386,14 @@ export default function InventarioNespresso() {
             const rv = p.reviewed && typeof p.reviewed === "object" ? p.reviewed : {};
             setReviewed(rv);
             setCollapsed(rv);
+            if (p.zone === "fuera" || p.zone === "dentro") setZone(p.zone);
+            if (p.other && typeof p.other === "object") {
+              setParked({
+                counts: buildCounts(p.other.counts || {}),
+                extras: Array.isArray(p.other.extras) ? p.other.extras : [],
+                reviewed: p.other.reviewed && typeof p.other.reviewed === "object" ? p.other.reviewed : {},
+              });
+            }
             if (p.savedAt) setSavedAt(p.savedAt);
           }
           const h = await window.storage.get(HISTORY_KEY);
@@ -431,16 +465,18 @@ export default function InventarioNespresso() {
     return () => document.removeEventListener("visibilitychange", onVis);
   }, [activeSec, loading]);
 
-  const persist = (nextCounts, nextExtras, nextReviewed = reviewed) => {
+  const persist = (nextCounts, nextExtras, nextReviewed = reviewed, nextZone = zone, nextParked = parked) => {
     setCounts(nextCounts);
     setExtras(nextExtras);
     setReviewed(nextReviewed);
+    setZone(nextZone);
+    setParked(nextParked);
     const stamp = new Date().toISOString();
     setSavedAt(stamp);
     (async () => {
       try {
         if (typeof window !== "undefined" && window.storage) {
-          await window.storage.set(STORAGE_KEY, JSON.stringify({ counts: nextCounts, extras: nextExtras, reviewed: nextReviewed, savedAt: stamp }));
+          await window.storage.set(STORAGE_KEY, JSON.stringify({ counts: nextCounts, extras: nextExtras, reviewed: nextReviewed, savedAt: stamp, zone: nextZone, other: nextParked }));
         }
       } catch (e) {}
     })();
@@ -566,7 +602,7 @@ export default function InventarioNespresso() {
 
   /* guarda el estado anterior para poder deshacer el último cambio */
   const remember = (label, createdId = null) => {
-    setUndo({ label, createdId, snap: { counts, extras, reviewed, history, collapsed } });
+    setUndo({ label, createdId, snap: { counts, extras, reviewed, history, collapsed, zone, parked } });
     if (undoTimer.current) clearTimeout(undoTimer.current);
     undoTimer.current = setTimeout(() => setUndo(null), 3000);
   };
@@ -574,7 +610,7 @@ export default function InventarioNespresso() {
     if (!undo) return;
     track("undos");
     const { snap } = undo;
-    persist(snap.counts, snap.extras, snap.reviewed);
+    persist(snap.counts, snap.extras, snap.reviewed, snap.zone, snap.parked);
     if (snap.history !== history) {
       // lo que cambió vuelve a subirse; lo creado por la acción deshecha se borra también en la hoja
       const cur = historyRef.current;
@@ -641,7 +677,8 @@ export default function InventarioNespresso() {
   };
   const removeExtra = (name) => {
     remember(`"${name}" quitado`);
-    persist(counts, extras.filter((e) => e.name !== name));
+    const pk = parked ? { ...parked, extras: parked.extras.filter((e) => e.name !== name || e.qty) } : parked;
+    persist(counts, extras.filter((e) => e.name !== name), reviewed, zone, pk);
     setRemoveExtraName(null);
   };
 
@@ -668,6 +705,24 @@ export default function InventarioNespresso() {
     setCollapsed((c) => ({ ...c, [key]: !c[key] }));
   };
 
+  /* cambiar de zona: lo de la zona actual se aparca y se trae la otra (con sus revisados).
+     Los productos de «Otros» se comparten de nombre entre las dos zonas. */
+  const switchZone = (z) => {
+    if (z === zone) return;
+    const tgt = parked || emptyZone();
+    const has = (list) => new Set(list.map((e) => e.name.toLowerCase()));
+    const inTgt = has(tgt.extras), inCur = has(extras);
+    const tExtras = [...tgt.extras, ...extras.filter((e) => !inTgt.has(e.name.toLowerCase())).map((e) => ({ name: e.name, qty: 0 }))];
+    const cExtras = [...extras, ...tgt.extras.filter((e) => !inCur.has(e.name.toLowerCase())).map((e) => ({ name: e.name, qty: 0 }))];
+    const rv = tgt.reviewed || {};
+    persist(buildCounts(tgt.counts), tExtras, rv, z, { counts, extras: cExtras, reviewed });
+    setCollapsed(rv);
+    setUndo(null); setReviewNag(null); setEditing(null);
+    track("zoneSwitches");
+    if (scrollRef.current) scrollRef.current.scrollTo({ top: 0 });
+    buzz();
+  };
+
   const makeUsage = (via, at) => {
     const u = usageRef.current;
     const models = CATEGORIES.reduce((n, c) => n + c.models.length, 0);
@@ -682,7 +737,9 @@ export default function InventarioNespresso() {
       path: u.path || [], secs: u.secs || {}, jumps: u.jumps || 0, maxScroll: u.maxScroll || 0,
       reviewed: reviewedCount, models,
       hideZeros: hideZeros === true,
-      extrasNames: extras.filter((e) => e.qty > 0).length,
+      extrasNames: allExtras.filter((e) => e.qty > 0).length,
+      zoneSwitches: u.zoneSwitches || 0,
+      zones: ZONES.map(([z]) => z).filter((z) => zoneSum(z) + zoneOf(z).extras.reduce((s, e) => s + (e.qty || 0), 0) > 0),
       ...deviceInfo(),
     };
   };
@@ -700,7 +757,7 @@ export default function InventarioNespresso() {
       path: [...(old.path || []), ...(fresh.path || []).filter((x) => !(old.path || []).includes(x))].slice(0, PATH_MAX),
       secs: Object.fromEntries([...new Set([...Object.keys(old.secs || {}), ...Object.keys(fresh.secs || {})])]
         .map((k) => [k, ((old.secs || {})[k] || 0) + ((fresh.secs || {})[k] || 0)])),
-      jumps: sum("jumps"), maxScroll: Math.max(old.maxScroll || 0, fresh.maxScroll || 0),
+      jumps: sum("jumps"), zoneSwitches: sum("zoneSwitches"), maxScroll: Math.max(old.maxScroll || 0, fresh.maxScroll || 0),
       minutes: startedAt ? Math.round((Date.now() - new Date(startedAt)) / 6000) / 10 : null,
     };
   };
@@ -710,11 +767,13 @@ export default function InventarioNespresso() {
     at: new Date().toISOString(),
     nick: nickRef.current || "",
     synced: false,
-    counts,
-    extras,
+    counts: allCounts,
+    extras: allExtras,
     total: grandTotal,
-    cats: Object.fromEntries(CATEGORIES.map((c) => [c.id, catTotal(c)])),
+    cats: Object.fromEntries(CATEGORIES.map((c) => [c.id, catTotalIn(allCounts, c)])),
     extrasTotal,
+    zones: Object.fromEntries(ZONES.map(([z]) => [z, { counts: zoneOf(z).counts, extras: zoneOf(z).extras }])),
+    zoneTotals: Object.fromEntries(ZONES.map(([z]) => [z, zoneSum(z)])),
   });
   const withUsage = (entry, via) => ({ ...entry, usage: makeUsage(via, entry.at) });
   const markSeen = (id) => {
@@ -727,7 +786,10 @@ export default function InventarioNespresso() {
   /* pone en el contador un conteo guardado (se puede deshacer) */
   const loadEntry = (entry) => {
     remember(`Cargado el conteo de las ${fmtTime(entry.at)}`);
-    persist(buildCounts(entry.counts || {}), (entry.extras || []).map((e) => ({ name: e.name, qty: Number(e.qty) || 0 })), {});
+    const exOf = (x) => (x || []).map((e) => ({ name: e.name, qty: Number(e.qty) || 0 }));
+    const zf = entry.zones && entry.zones.fuera, zd = entry.zones && entry.zones.dentro;
+    if (zf) persist(buildCounts(zf.counts || {}), exOf(zf.extras), {}, "fuera", zd ? { counts: buildCounts(zd.counts || {}), extras: exOf(zd.extras), reviewed: {} } : null);
+    else persist(buildCounts(entry.counts || {}), exOf(entry.extras), {}, "fuera", null);
     setCollapsed({});
     markSeen(entry.id);
     track("loadedFrom", entry.id);
@@ -741,7 +803,7 @@ export default function InventarioNespresso() {
     const key = nickKey(nickRef.current);
     const mine = historyRef.current.filter((h) => !h.deleted && nickKey(h.nick) === key);
     const last = mine.reduce((m, h) => (!m || String(h.at) > String(m.at) ? h : m), null);
-    const same = last && JSON.stringify(linesOf(last.counts, last.extras)) === JSON.stringify(linesOf(counts, extras));
+    const same = last && JSON.stringify(linesOf(last.counts, last.extras)) === JSON.stringify(linesOf(allCounts, allExtras));
     if (same) {
       // mismo conteo (p. ej. Guardar y luego WhatsApp): solo se apunta cómo se envió
       if (last.usage) {
@@ -804,7 +866,7 @@ export default function InventarioNespresso() {
     setUndo((u) => (u ? { ...u, createdId: created } : u));
     // tras reiniciar no se ofrece volver a cargar lo que se acaba de cerrar
     if (!(grandTotal + extrasTotal > 0)) markSeen(lastEntry ? lastEntry.id : "");
-    persist(buildCounts(), extras.map((e) => ({ ...e, qty: 0 })), {});
+    persist(buildCounts(), allExtras.map((e) => ({ ...e, qty: 0 })), {}, "fuera", null);
     setCollapsed({});
     setShowReset(false);
   };
@@ -816,8 +878,25 @@ export default function InventarioNespresso() {
   };
   const modelTotal = (catId, model) => modelTotalIn(counts, catId, model);
   const catTotal = (cat) => catTotalIn(counts, cat);
-  const grandTotal = CATEGORIES.reduce((s, c) => s + catTotal(c), 0);
-  const extrasTotal = extras.reduce((s, e) => s + e.qty, 0);
+  /* zona activa */
+  const zoneExtrasTotal = extras.reduce((s, e) => s + e.qty, 0);
+  /* las dos zonas juntas: es lo que se guarda en el historial y se compara */
+  const other = parked || emptyZone();
+  const zoneOf = (z) => (z === zone ? { counts, extras, reviewed } : other);
+  const zoneSum = (z) => CATEGORIES.reduce((s, c) => s + catTotalIn(zoneOf(z).counts, c), 0);
+  const allCounts = addCounts(counts, other.counts);
+  const allExtras = mergeExtras(extras, other.extras);
+  const grandTotal = CATEGORIES.reduce((s, c) => s + catTotalIn(allCounts, c), 0);
+  const extrasTotal = allExtras.reduce((s, e) => s + e.qty, 0);
+  /* lo que enseña y envía el resumen: todo junto o una zona sola */
+  const bothZones = ZONES.every(([z]) => zoneSum(z) + zoneOf(z).extras.reduce((t, e) => t + (e.qty || 0), 0) > 0);
+  const vScope = bothZones ? scope : "todo";
+  const view = vScope === "todo" ? { counts: allCounts, extras: allExtras } : zoneOf(vScope);
+  const vC = view.counts, vX = view.extras;
+  const vCat = (cat) => catTotalIn(vC, cat);
+  const vModel = (catId, model) => modelTotalIn(vC, catId, model);
+  const vTotal = CATEGORIES.reduce((s, c) => s + vCat(c), 0);
+  const vXTotal = vX.reduce((s, e) => s + (e.qty || 0), 0);
   const reviewedCount = Object.keys(reviewed).length;
   /* cada apodo ve solo sus conteos (los antiguos sin apodo se ven siempre) */
   const visibleHistory = history.filter((h) => !h.deleted && (!h.nick || nickKey(h.nick) === nickKey(nick)));
@@ -826,6 +905,8 @@ export default function InventarioNespresso() {
   const dayKey = (d) => { const x = new Date(d); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); };
   const todayKey = dayKey(Date.now());
   const prevEntry = visibleHistory.find((h) => h.counts && dayKey(h.at) < todayKey) || null;
+  /* cada fila se compara con la misma zona del último conteo (los conteos sin zonas no se comparan) */
+  const prevZone = prevEntry && prevEntry.zones && prevEntry.zones[zone] ? prevEntry.zones[zone] : null;
   const prevDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : "";
 
   /* al abrir otro día: si lo que hay en el contador ya está guardado, se empieza un conteo nuevo
@@ -835,10 +916,10 @@ export default function InventarioNespresso() {
     autoNewRef.current = true;
     if (!lastEntry || grandTotal + extrasTotal === 0) return;
     if (dayKey(lastEntry.at) >= todayKey) return;
-    const same = JSON.stringify(linesOf(lastEntry.counts, lastEntry.extras)) === JSON.stringify(linesOf(counts, extras));
+    const same = JSON.stringify(linesOf(lastEntry.counts, lastEntry.extras)) === JSON.stringify(linesOf(allCounts, allExtras));
     if (!same) return;
     markSeen(lastEntry.id); // no ofrecer «¿Seguir con el último conteo?» justo después
-    persist(buildCounts(), extras.map((e) => ({ ...e, qty: 0 })), {});
+    persist(buildCounts(), allExtras.map((e) => ({ ...e, qty: 0 })), {}, "fuera", null);
     setCollapsed({});
     resetUsage();
     setFreshFrom(lastEntry);
@@ -864,49 +945,51 @@ export default function InventarioNespresso() {
     const keys = keysFor(model, bId);
     if (!keys) return null;
     const label = BRANDS.find((b) => b.id === bId).label;
-    if (keys.length === 1 && keys[0] === "") return `${label} ${counts[catId][model.name][bId][""] || 0}`;
-    return `${label}: ${keys.map((k) => `${k} ${counts[catId][model.name][bId][k] || 0}`).join(" · ")}`;
+    if (keys.length === 1 && keys[0] === "") return `${label} ${vC[catId][model.name][bId][""] || 0}`;
+    return `${label}: ${keys.map((k) => `${k} ${vC[catId][model.name][bId][k] || 0}`).join(" · ")}`;
   };
   const modelBrands = (model) => BRANDS.filter((b) => Array.isArray(model[b.id]));
   const allSingle = (model) => modelBrands(model).every((b) => model[b.id].length === 0);
 
+  /* zona en el texto: «Zona: Fuera» si se envía una sola, «Fuera 12 · Dentro 5» si van las dos */
+  const zoneTextLine = () => (vScope !== "todo" ? `Solo ${zoneName(vScope).toLowerCase()} del POS` : bothZones ? ZONES.map(([z, n]) => `${n} ${zoneSum(z)}`).join(" · ") + " máquinas" : null);
   const buildPlainText = () => {
-    const L = [`INVENTARIO POS — ${today}`, ...(nickRef.current ? [`Contado por: ${nickRef.current}`] : []), ""];
+    const L = [`INVENTARIO POS — ${today}`, ...(nickRef.current ? [`Contado por: ${nickRef.current}`] : []), ...(zoneTextLine() ? [zoneTextLine()] : []), ""];
     for (const cat of CATEGORIES) {
-      L.push(`${cat.name.toUpperCase()} (${catTotal(cat)} máquinas)`);
+      L.push(`${cat.name.toUpperCase()} (${vCat(cat)} máquinas)`);
       for (const model of cat.models) {
         if (allSingle(model)) {
-          const parts = modelBrands(model).map((b) => `${b.label} ${counts[cat.id][model.name][b.id][""] || 0}`);
+          const parts = modelBrands(model).map((b) => `${b.label} ${vC[cat.id][model.name][b.id][""] || 0}`);
           L.push(`· ${model.name}: ${parts.join(" · ")}`);
         } else {
-          L.push(`· ${model.name} (${modelTotal(cat.id, model)})`);
+          L.push(`· ${model.name} (${vModel(cat.id, model)})`);
           for (const b of modelBrands(model)) L.push(`   ${brandLine(cat.id, model, b.id)}`);
         }
       }
       L.push("");
     }
-    L.push(`TOTAL MÁQUINAS: ${grandTotal}`);
-    if (extras.length) { L.push("", "OTROS PRODUCTOS"); for (const e of extras) L.push(`· ${e.name}: ${e.qty}`); }
+    L.push(`TOTAL MÁQUINAS: ${vTotal}`);
+    if (vX.length) { L.push("", "OTROS PRODUCTOS"); for (const e of vX) L.push(`· ${e.name}: ${e.qty}`); }
     return L.join("\n");
   };
 
   const buildWhatsAppText = () => {
-    const L = [`*INVENTARIO POS* — ${today}`, ...(nickRef.current ? [`Contado por: ${nickRef.current}`] : []), ""];
+    const L = [`*INVENTARIO POS* — ${today}`, ...(nickRef.current ? [`Contado por: ${nickRef.current}`] : []), ...(zoneTextLine() ? [zoneTextLine()] : []), ""];
     for (const cat of CATEGORIES) {
-      L.push(`*${cat.name.toUpperCase()}* (${catTotal(cat)} máquinas)`);
+      L.push(`*${cat.name.toUpperCase()}* (${vCat(cat)} máquinas)`);
       for (const model of cat.models) {
         if (allSingle(model)) {
-          const parts = modelBrands(model).map((b) => `${b.label} ${counts[cat.id][model.name][b.id][""] || 0}`);
+          const parts = modelBrands(model).map((b) => `${b.label} ${vC[cat.id][model.name][b.id][""] || 0}`);
           L.push(`• ${model.name}: ${parts.join(" · ")}`);
         } else {
-          L.push(`• *${model.name}* (${modelTotal(cat.id, model)})`);
+          L.push(`• *${model.name}* (${vModel(cat.id, model)})`);
           for (const b of modelBrands(model)) L.push(`   ${brandLine(cat.id, model, b.id)}`);
         }
       }
       L.push("");
     }
-    L.push(`*Total máquinas: ${grandTotal}*`);
-    if (extras.length) { L.push("", "*OTROS PRODUCTOS*"); for (const e of extras) L.push(`• ${e.name}: ${e.qty}`); }
+    L.push(`*Total máquinas: ${vTotal}*`);
+    if (vX.length) { L.push("", "*OTROS PRODUCTOS*"); for (const e of vX) L.push(`• ${e.name}: ${e.qty}`); }
     return L.join("\n");
   };
 
@@ -927,7 +1010,7 @@ export default function InventarioNespresso() {
     const dateStr = stamp.toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" }) + " " + stamp.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
     const dots = [];
     for (const cat of CATEGORIES) for (const m of cat.models) for (const b of modelBrands(m)) for (const k of keysFor(m, b.id)) {
-      const n = counts[cat.id][m.name][b.id][k] || 0;
+      const n = vC[cat.id][m.name][b.id][k] || 0;
       for (let i = 0; i < n; i++) dots.push(k);
       if (cat !== CATEGORIES[CATEGORIES.length - 1] && m === cat.models[cat.models.length - 1] && b === modelBrands(m).slice(-1)[0] && k === keysFor(m, b.id).slice(-1)[0]) dots.push(null);
     }
@@ -956,15 +1039,15 @@ export default function InventarioNespresso() {
       }
       T("stockito", X0 + 70, y + 12, `600 46px ${S}`, C.ink);
       y += 66;
-      for (const [l, r, mono] of [["Inventario POS", dateStr, true], ...(nickRef.current ? [["Contado por", nickRef.current, false]] : [])]) {
+      for (const [l, r, mono] of [["Inventario POS", dateStr, true], ...(nickRef.current ? [["Contado por", nickRef.current, false]] : []), ...(vScope !== "todo" ? [["Zona", zoneName(vScope), false]] : bothZones ? [[ZONES.map(([, n]) => n).join(" · "), ZONES.map(([z]) => zoneSum(z)).join(" · "), true]] : [])]) {
         T(l, X0, y, `400 26px ${F}`, C.muted);
         T(r, X1, y, mono ? `500 26px ${M}` : `600 26px ${F}`, C.ink, "right");
         y += 38;
       }
       y += 6; dash(y); y += 40;
       // total grande + puntos (uno por máquina)
-      const totW = tw(String(grandTotal), `500 150px ${S}`);
-      T(String(grandTotal), X0 - 6, y + 96, `500 150px ${S}`, C.ink);
+      const totW = tw(String(vTotal), `500 150px ${S}`);
+      T(String(vTotal), X0 - 6, y + 96, `500 150px ${S}`, C.ink);
       T("máquinas", X0 + totW + 14, y + 96, `italic 500 40px ${S}`, C.ink);
       y += 132;
       const R = 13, GAP = 8;
@@ -977,7 +1060,7 @@ export default function InventarioNespresso() {
       }
       if (shown.length) y += R * 2 + 22;
       let cx = X0;
-      for (const [l, v] of [...CATEGORIES.map((c) => [c.name, catTotal(c)]), ...(extras.length ? [["Otros", extrasTotal]] : [])]) {
+      for (const [l, v] of [...CATEGORIES.map((c) => [c.name, vCat(c)]), ...(vX.length ? [["Otros", vXTotal]] : [])]) {
         const w1 = T(l + " ", cx, y + 8, `400 26px ${F}`, C.muted) || tw(l + " ", `400 26px ${F}`);
         const w2 = T(String(v), cx + w1, y + 8, `700 26px ${M}`, C.ink) || tw(String(v), `700 26px ${M}`);
         cx += w1 + w2 + 34;
@@ -987,13 +1070,13 @@ export default function InventarioNespresso() {
       for (const cat of CATEGORIES) {
         const lab = cat.name.toUpperCase();
         const lw = T(lab, X0, y, `600 24px ${F}`, C.ink) || tw(lab, `600 24px ${F}`);
-        const tot = String(catTotal(cat));
+        const tot = String(vCat(cat));
         const tw2 = tw(tot, `600 28px ${M}`);
         T(tot, X1, y, `600 28px ${M}`, C.ink, "right");
         leader(X0 + lw + 10, X1 - tw2 - 10, y + 2, C.rule);
         y += 44;
         for (const m of cat.models) {
-          const t = modelTotal(cat.id, m);
+          const t = vModel(cat.id, m);
           const col = t ? C.ink : C.muted;
           const nw = T(m.name, X0, y, `600 28px ${F}`, col) || tw(m.name, `600 28px ${F}`);
           const vw = tw(String(t), `600 28px ${M}`);
@@ -1005,7 +1088,7 @@ export default function InventarioNespresso() {
             T(b.label, X0 + 24, y, `400 26px ${F}`, C.sub);
             let bx = X0 + 24 + 150;
             for (const k of keys) {
-              const n = counts[cat.id][m.name][b.id][k] || 0;
+              const n = vC[cat.id][m.name][b.id][k] || 0;
               const itemW = (k ? 26 + tw(k + " ", `400 26px ${F}`) : 0) + tw(String(n), `700 26px ${M}`);
               if (bx + itemW > X1) { bx = X0 + 24 + 150; y += 34; }
               if (k) { dot(bx, y - 9, 9, k); bx += 26; T(k + " ", bx, y, `400 26px ${F}`, C.sub); bx += tw(k + " ", `400 26px ${F}`); }
@@ -1021,14 +1104,14 @@ export default function InventarioNespresso() {
       if (ctx) { ctx.fillStyle = C.ink; ctx.fillRect(X0, y - 18, X1 - X0, 2); ctx.fillRect(X0, y - 12, X1 - X0, 2); }
       y += 26;
       T("Total máquinas", X0, y, `700 30px ${F}`, C.ink);
-      T(String(grandTotal), X1, y, `700 30px ${M}`, C.ink, "right");
+      T(String(vTotal), X1, y, `700 30px ${M}`, C.ink, "right");
       y += 54;
-      if (extras.length) {
+      if (vX.length) {
         const lw = T("OTROS PRODUCTOS", X0, y, `600 24px ${F}`, C.ink) || tw("OTROS PRODUCTOS", `600 24px ${F}`);
-        const tv = String(extrasTotal); const tvw = tw(tv, `600 28px ${M}`);
+        const tv = String(vXTotal); const tvw = tw(tv, `600 28px ${M}`);
         T(tv, X1, y, `600 28px ${M}`, C.ink, "right"); leader(X0 + lw + 10, X1 - tvw - 10, y + 2, C.rule);
         y += 40;
-        for (const e of extras) {
+        for (const e of vX) {
           const nw = T(e.name, X0, y, `400 28px ${F}`, e.qty ? C.ink : C.muted) || tw(e.name, `400 28px ${F}`);
           const v = String(e.qty); const vw = tw(v, `600 28px ${M}`);
           T(v, X1, y, `600 28px ${M}`, e.qty ? C.ink : C.muted, "right"); leader(X0 + nw + 10, X1 - vw - 10, y + 2, C.leader);
@@ -1197,6 +1280,7 @@ export default function InventarioNespresso() {
     }
     clearTimeout(nagTimer.current);
     setReviewNag(null);
+    setScope("todo");
     setShowSummary(true);
     track("summaryOpens");
   };
@@ -1274,7 +1358,7 @@ export default function InventarioNespresso() {
       onMinus: () => bump(catId, mName, bId, k, -1),
       onPlus: () => bump(catId, mName, bId, k, 1),
       apply: (v) => setCount(catId, mName, bId, k, v),
-      last: prevEntry ? valIn(prevEntry.counts, catId, mName, bId, k) : null,
+      last: prevZone ? valIn(prevZone.counts, catId, mName, bId, k) : null,
     });
   };
 
@@ -1396,15 +1480,15 @@ export default function InventarioNespresso() {
   };
 
   const sections = [
-    ...CATEGORIES.map((c) => ({ id: c.id, name: c.name, total: catTotal(c) })),
-    { id: "otros", name: "Otros", total: extrasTotal },
+    ...CATEGORIES.map((c) => ({ id: c.id, name: c.name, total: vCat(c) })),
+    { id: "otros", name: "Otros", total: vXTotal },
   ];
 
   const SAFE_BOTTOM = "env(safe-area-inset-bottom, 0px)";
   const STICKY_H = 40;
   /* título de sección que se queda pegado arriba mientras se cuenta esa sección */
   const StickyHead = ({ name, count, unit }) => (
-    <div className="sticky z-[5] flex items-baseline gap-2" style={{ top: STICKY_H, background: PAPER, margin: "0 -10px 0", padding: "6px 18px 10px", boxShadow: `0 1px 0 ${LINE}` }}>
+    <div className="sticky z-[5] flex items-baseline gap-2" style={{ top: STICKY_H + 6, background: PAPER, margin: "0 -10px 0", padding: "6px 18px 10px", boxShadow: `0 1px 0 ${LINE}` }}>
       <span style={{ ...serif(21, 600), letterSpacing: "-0.01em" }}>{name}</span>
       <span className="st-num" style={{ fontSize: 15, fontWeight: 600, color: count ? INK : MUTED }}>· {count}</span>
       <span style={{ fontSize: 13, color: MUTED }}>{unit}</span>
@@ -1449,21 +1533,29 @@ export default function InventarioNespresso() {
               {reviewedCount}/{MODEL_COUNT} revisados <ChevronRight size={14} />
             </button>
           </div>
-          <div className="text-xs st-num" style={{ color: MUTED, marginTop: 6 }}>{shortToday}{savedTime ? ` · guardado ${savedTime}` : ""}{prevEntry ? ` · comparado con el ${prevDay}` : ""}</div>
+          <div className="text-xs st-num" style={{ color: MUTED, marginTop: 6 }}>{shortToday}{savedTime ? ` · guardado ${savedTime}` : ""}{prevZone ? ` · comparado con el ${prevDay}` : ""}</div>
         </div>
 
-        {/* Barra fija: revisados + total compacto al bajar (las secciones llevan su propio título fijo) */}
-        <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: STICKY_H, background: PAPER, padding: "0 16px" }}>
-          <button onClick={() => setShowReview(true)} aria-label={`${reviewedCount} de ${MODEL_COUNT} modelos revisados. Abrir revisión`}
-            className="linkbtn grid flex-1" style={{ gridTemplateColumns: `repeat(${MODEL_COUNT}, minmax(0, 1fr))`, gap: 4, background: "transparent", height: 24, alignItems: "center" }}>
+        {/* Barra fija: zona (Fuera / Dentro, con lo contado en cada una) + revisados de esa zona */}
+        <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: STICKY_H + 6, background: PAPER, padding: "0 16px" }}>
+          <div role="group" aria-label="Zona que estás contando" className="flex rounded-full flex-shrink-0" style={{ padding: 3, background: LINE }}>
+            {ZONES.map(([id, name]) => {
+              const on = zone === id;
+              return (
+                <button key={id} onClick={() => switchZone(id)} aria-pressed={on} aria-label={`Contar ${name.toLowerCase()} del POS: ${zoneSum(id)} máquinas`}
+                  className="linkbtn rounded-full flex items-center gap-1.5"
+                  style={{ height: 32, padding: "0 12px", fontSize: 13.5, fontWeight: 650, background: on ? INK : "transparent", color: on ? SURFACE : "#4A4347", transition: "background .15s ease" }}>
+                  {name}<span className="st-num" style={{ fontWeight: 600, opacity: on ? 0.7 : 0.75 }}>{zoneSum(id)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <button onClick={() => setShowReview(true)} aria-label={`${zoneName(zone)}: ${reviewedCount} de ${MODEL_COUNT} modelos revisados. Abrir revisión`}
+            className="linkbtn grid flex-1" style={{ gridTemplateColumns: `repeat(${MODEL_COUNT}, minmax(0, 1fr))`, gap: 3, background: "transparent", height: 24, alignItems: "center" }}>
             {allModels.map(({ key }) => (
               <span key={key} className="rounded-full" style={{ height: 5, background: reviewed[key] ? INK : LINE, transition: "background .2s ease" }} />
             ))}
           </button>
-          <div className="text-right flex-shrink-0 st-num" style={{ width: scrolled ? 64 : 0, overflow: "hidden", opacity: scrolled ? 1 : 0, transition: "opacity .2s ease, width .2s ease", fontSize: 13 }} aria-hidden={!scrolled}>
-            <div style={{ fontSize: 18, fontWeight: 600, lineHeight: 1 }}>{grandTotal}</div>
-            <div style={{ fontSize: 10, color: MUTED, whiteSpace: "nowrap" }}>{reviewedCount}/{MODEL_COUNT} rev.</div>
-          </div>
         </div>
 
         {/* Categorías */}
@@ -1544,7 +1636,7 @@ export default function InventarioNespresso() {
 
         {/* Otros productos */}
         <div id="sec-otros" style={{ paddingTop: 18, scrollMarginTop: 96 }}>
-          <StickyHead name="Otros productos" count={extrasTotal} unit="uds." />
+          <StickyHead name="Otros productos" count={zoneExtrasTotal} unit="uds." />
           <section style={{ background: SURFACE, borderRadius: 12, overflow: "hidden", boxShadow: "var(--st-shadow)" }}>
             {extras.map((e) => (
               <div key={e.name} style={{ borderBottom: "1px solid var(--st-row-line)" }}>
@@ -1717,7 +1809,8 @@ export default function InventarioNespresso() {
       {/* Resumen */}
       {showSummary && (() => {
         // se compara con el último conteo de otro día (no con el que se acaba de guardar hoy)
-        const changes = changesVs(counts, prevEntry);
+        const base = !prevEntry ? null : vScope === "todo" ? prevEntry : prevEntry.zones && prevEntry.zones[vScope] ? prevEntry.zones[vScope] : null;
+        const changes = changesVs(vC, base);
         const baseDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }).toUpperCase() : "";
         return (
           <Sheet label="Resumen" full onClose={() => setShowSummary(false)}>
@@ -1729,12 +1822,24 @@ export default function InventarioNespresso() {
                   style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><X size={20} /></button>
               </div>
               <div className="flex items-baseline gap-2.5">
-                <span style={{ ...serif(80, 500), lineHeight: 0.9, letterSpacing: "-0.03em" }}>{grandTotal}</span>
+                <span style={{ ...serif(80, 500), lineHeight: 0.9, letterSpacing: "-0.03em" }}>{vTotal}</span>
                 <span style={{ ...serif(19, 500, true) }}>máquinas</span>
+                {vScope !== "todo" && <span style={{ fontSize: 14, fontWeight: 600, color: MUTED }}>· {zoneName(vScope).toLowerCase()}</span>}
               </div>
-              {grandTotal > 0 && (
-                <div role="img" aria-label={`Una marca por máquina: ${CATEGORIES.map((c) => `${catTotal(c)} ${c.name}`).join(", ")}`} className="flex flex-wrap items-center" style={{ gap: 4 }}>
-                  {renderDots(counts)}
+              {bothZones && (
+                <div role="group" aria-label="Qué enviar" className="flex rounded-full self-start" style={{ padding: 3, background: LINE }}>
+                  {[["todo", "Todo", grandTotal], ...ZONES.map(([z, n]) => [z, n, zoneSum(z)])].map(([id, label, n]) => (
+                    <button key={id} onClick={() => setScope(id)} aria-pressed={vScope === id}
+                      className="linkbtn rounded-full flex items-center gap-1.5"
+                      style={{ height: 36, padding: "0 14px", fontSize: 13.5, fontWeight: 600, background: vScope === id ? SURFACE : "transparent", color: vScope === id ? INK : "#4A4347" }}>
+                      {label}<span className="st-num" style={{ color: MUTED }}>{n}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {vTotal > 0 && (
+                <div role="img" aria-label={`Una marca por máquina: ${CATEGORIES.map((c) => `${vCat(c)} ${c.name}`).join(", ")}`} className="flex flex-wrap items-center" style={{ gap: 4 }}>
+                  {renderDots(vC)}
                 </div>
               )}
               <div className="flex flex-wrap" style={{ gap: 16, fontSize: 13, color: MUTED }}>
@@ -1743,7 +1848,7 @@ export default function InventarioNespresso() {
             </div>
 
             <div className="flex-1 overflow-y-auto flex flex-col gap-3" style={{ padding: "0 16px 16px" }}>
-              {prevEntry && (
+              {base && (
                 <div className="flex flex-col gap-2" style={{ background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 16, padding: "12px 16px" }}>
                   <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.1em", color: MUTED }}>QUÉ HA CAMBIADO DESDE EL {baseDay}</span>
                   {changes.length === 0 ? (
@@ -1765,7 +1870,7 @@ export default function InventarioNespresso() {
                 <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.1em", color: MUTED }}>DETALLE</span>
                 {renderSegmented()}
               </div>
-              {renderSummaryBody(counts, extras)}
+              {renderSummaryBody(vC, vX)}
             </div>
 
             <div className="flex-shrink-0 flex flex-col gap-2.5" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}`, background: PAPER }}>
@@ -1821,6 +1926,11 @@ export default function InventarioNespresso() {
                       {CATEGORIES.map((c, i) => <span key={c.id}>{i > 0 && " · "}{c.name} <b className="st-num" style={{ color: INK }}>{entry.cats?.[c.id] ?? catTotalIn(entry.counts, c)}</b></span>)}
                     </span>
                   </div>
+                  {entry.zoneTotals && entry.zoneTotals.dentro > 0 && entry.zoneTotals.fuera > 0 && (
+                    <div style={{ fontSize: 13, color: MUTED }}>
+                      {ZONES.map(([z, n], i) => <span key={z}>{i > 0 && " · "}{n} <b className="st-num" style={{ color: INK }}>{entry.zoneTotals[z]}</b></span>)}
+                    </div>
+                  )}
                 </div>
                 <div className="flex-1 overflow-y-auto flex flex-col gap-3" style={{ padding: "0 16px 16px" }}>
                   <div className="flex justify-end">{renderSegmented()}</div>
