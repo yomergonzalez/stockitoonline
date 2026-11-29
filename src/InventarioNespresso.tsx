@@ -117,6 +117,7 @@ const serif = (size, weight = 500, italic = false) => ({
 });
 const THEME_CSS = `
 :root{
+  --st-up: #2F6B45; --st-up-bg: #E2EEE5; --st-down: #A3402F; --st-down-bg: #F6E3DF;
   --st-bg:#ECE8E3; --st-surface:#FFFFFF; --st-band:#F4F1ED; --st-band-line:#E8E3DD; --st-row-line:#EEEAE5;
   --st-ink:#1E1A1D; --st-muted:#625A60; --st-faint:#8C8389; --st-line:#D9D3CC; --st-btn-line:#CFC8C1; --st-chip:#F7F5F2;
   --st-accent:#5E2750; --st-on-accent:#FFFFFF; --st-accent-soft:#F1E6EE;
@@ -821,7 +822,7 @@ export default function InventarioNespresso() {
   /* cada apodo ve solo sus conteos (los antiguos sin apodo se ven siempre) */
   const visibleHistory = history.filter((h) => !h.deleted && (!h.nick || nickKey(h.nick) === nickKey(nick)));
   const lastEntry = visibleHistory[0] || null;
-  /* el último conteo de un día anterior: es con el que se compara («antes») */
+  /* el último conteo de un día anterior: es con el que se compara (+N / −N en cada fila) */
   const dayKey = (d) => { const x = new Date(d); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); };
   const todayKey = dayKey(Date.now());
   const prevEntry = visibleHistory.find((h) => h.counts && dayKey(h.at) < todayKey) || null;
@@ -1119,6 +1120,8 @@ export default function InventarioNespresso() {
     .chips::-webkit-scrollbar { display: none; }
     .app-shell { height: 100vh; height: 100dvh; }
     .st-num { font-family: ${NUM}; font-variant-numeric: tabular-nums; }
+    .st-up { color: var(--st-up); background: var(--st-up-bg); }
+    .st-down { color: var(--st-down); background: var(--st-down-bg); }
     button, a { -webkit-tap-highlight-color: transparent; }
     button { font-family: inherit; }
 
@@ -1238,9 +1241,10 @@ export default function InventarioNespresso() {
         {swatch !== false && <Swatch name={swatch || ""} />}
         <span className="truncate" style={{ fontSize: 16, fontWeight: value ? 600 : 400 }}>{text}</span>
         {last != null && last !== value && (
-          <span className="st-num flex-shrink-0" aria-label={`antes ${last}`}
-            style={{ marginLeft: "auto", fontSize: 12.5, color: MUTED, whiteSpace: "nowrap" }}>
-            antes {last}
+          <span className={`st-num st-diff ${value > last ? "st-up" : "st-down"} flex-shrink-0 rounded-full`}
+            aria-label={`${value > last ? "más" : "menos"} que el último conteo (${last})`}
+            style={{ marginLeft: "auto", fontSize: 12.5, fontWeight: 650, padding: "2px 8px", whiteSpace: "nowrap" }}>
+            {value > last ? "+" : "−"}{Math.abs(value - last)}
           </span>
         )}
       </button>
@@ -1445,7 +1449,7 @@ export default function InventarioNespresso() {
               {reviewedCount}/{MODEL_COUNT} revisados <ChevronRight size={14} />
             </button>
           </div>
-          <div className="text-xs st-num" style={{ color: MUTED, marginTop: 6 }}>{shortToday}{savedTime ? ` · guardado ${savedTime}` : ""}{prevEntry ? ` · «antes» es el ${prevDay}` : ""}</div>
+          <div className="text-xs st-num" style={{ color: MUTED, marginTop: 6 }}>{shortToday}{savedTime ? ` · guardado ${savedTime}` : ""}{prevEntry ? ` · comparado con el ${prevDay}` : ""}</div>
         </div>
 
         {/* Barra fija: revisados + total compacto al bajar (las secciones llevan su propio título fijo) */}
