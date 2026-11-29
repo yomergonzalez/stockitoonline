@@ -1369,6 +1369,15 @@ export default function InventarioNespresso() {
   ];
 
   const SAFE_BOTTOM = "env(safe-area-inset-bottom, 0px)";
+  const STICKY_H = 40;
+  /* título de sección que se queda pegado arriba mientras se cuenta esa sección */
+  const StickyHead = ({ name, count, unit }) => (
+    <div className="sticky z-[5] flex items-baseline gap-2" style={{ top: STICKY_H, background: PAPER, margin: "0 -10px 0", padding: "6px 18px 10px", boxShadow: `0 1px 0 ${LINE}` }}>
+      <span style={{ ...serif(21, 600), letterSpacing: "-0.01em" }}>{name}</span>
+      <span className="st-num" style={{ fontSize: 15, fontWeight: 600, color: count ? INK : MUTED }}>· {count}</span>
+      <span style={{ fontSize: 13, color: MUTED }}>{unit}</span>
+    </div>
+  );
   const syncDot = syncState === "ok" ? "var(--st-ok)" : syncState === "error" ? "var(--st-warn)" : null;
   const syncText = {
     off: "Solo en este teléfono",
@@ -1417,30 +1426,17 @@ export default function InventarioNespresso() {
           <div className="text-xs st-num" style={{ color: MUTED, marginTop: 6 }}>{shortToday}{savedTime ? ` · guardado ${savedTime}` : ""}{prevEntry ? ` · «últ.» = ${prevDay}` : ""}</div>
         </div>
 
-        {/* Revisados + accesos rápidos (fijos arriba) */}
-        <div className="sticky top-0 z-10" style={{ background: PAPER, padding: "8px 16px 10px", borderBottom: `1px solid ${scrolled ? LINE : "transparent"}` }}>
-          <div aria-hidden="true" className="grid" style={{ gridTemplateColumns: `repeat(${MODEL_COUNT}, minmax(0, 1fr))`, gap: 4, marginBottom: 10 }}>
+        {/* Barra fija: revisados + total compacto al bajar (las secciones llevan su propio título fijo) */}
+        <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: STICKY_H, background: PAPER, padding: "0 16px" }}>
+          <button onClick={() => setShowReview(true)} aria-label={`${reviewedCount} de ${MODEL_COUNT} modelos revisados. Abrir revisión`}
+            className="linkbtn grid flex-1" style={{ gridTemplateColumns: `repeat(${MODEL_COUNT}, minmax(0, 1fr))`, gap: 4, background: "transparent", height: 24, alignItems: "center" }}>
             {allModels.map(({ key }) => (
               <span key={key} className="rounded-full" style={{ height: 5, background: reviewed[key] ? INK : LINE, transition: "background .2s ease" }} />
             ))}
-          </div>
-          <div className="flex items-center gap-2">
-            <nav aria-label="Ir a sección" className="chips flex gap-1.5 overflow-x-auto flex-1" style={{ scrollbarWidth: "none" }}>
-              {sections.map((sec) => {
-                const on = activeSec === sec.id;
-                return (
-                  <button key={sec.id} onClick={() => goTo(sec.id)} aria-current={on ? "true" : undefined}
-                    className="linkbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
-                    style={{ height: 34, padding: "0 14px", fontSize: 13, fontWeight: 600, background: on ? INK : "var(--st-chip)", color: on ? SURFACE : INK, border: `1px solid ${on ? INK : LINE}` }}>
-                    {sec.name} <span className="st-num" style={{ color: on ? SURFACE : MUTED, opacity: on ? 0.75 : 1 }}>{sec.total}</span>
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="text-right flex-shrink-0 st-num" style={{ opacity: scrolled ? 1 : 0, transition: "opacity .2s ease", fontSize: 13 }} aria-hidden={!scrolled}>
-              <div style={{ fontSize: 18, fontWeight: 600, lineHeight: 1 }}>{grandTotal}</div>
-              <div style={{ fontSize: 10, color: MUTED }}>{reviewedCount}/{MODEL_COUNT} rev.</div>
-            </div>
+          </button>
+          <div className="text-right flex-shrink-0 st-num" style={{ width: scrolled ? 64 : 0, overflow: "hidden", opacity: scrolled ? 1 : 0, transition: "opacity .2s ease, width .2s ease", fontSize: 13 }} aria-hidden={!scrolled}>
+            <div style={{ fontSize: 18, fontWeight: 600, lineHeight: 1 }}>{grandTotal}</div>
+            <div style={{ fontSize: 10, color: MUTED, whiteSpace: "nowrap" }}>{reviewedCount}/{MODEL_COUNT} rev.</div>
           </div>
         </div>
 
@@ -1460,7 +1456,7 @@ export default function InventarioNespresso() {
         )}
         {CATEGORIES.map((cat) => (
           <div key={cat.id} id={`sec-${cat.id}`} style={{ paddingTop: 18, scrollMarginTop: 96 }}>
-            <SectionLabel right={`${catTotal(cat)} máq.`}>{cat.name.toUpperCase()}</SectionLabel>
+            <StickyHead name={cat.name} count={catTotal(cat)} unit="máq." />
             {cat.models.map((model, mi) => {
               const key = reviewKey(cat.id, model.name);
               const isReviewed = !!reviewed[key];
@@ -1522,7 +1518,7 @@ export default function InventarioNespresso() {
 
         {/* Otros productos */}
         <div id="sec-otros" style={{ paddingTop: 18, scrollMarginTop: 96 }}>
-          <SectionLabel right={`${extrasTotal} uds.`}>OTROS PRODUCTOS</SectionLabel>
+          <StickyHead name="Otros productos" count={extrasTotal} unit="uds." />
           <section style={{ background: SURFACE, borderRadius: 12, overflow: "hidden", boxShadow: "var(--st-shadow)" }}>
             {extras.map((e) => (
               <div key={e.name} style={{ borderBottom: "1px solid var(--st-row-line)" }}>
