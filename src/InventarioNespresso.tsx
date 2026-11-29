@@ -105,8 +105,16 @@ const SURFACE = "var(--st-surface)";
 const LINE = "var(--st-line)";
 const MUTED = "var(--st-muted)";
 const ACCENT = "var(--st-accent)";
-const NUM = "'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', monospace";
 const SANS = "'Geist Variable', Geist, system-ui, -apple-system, 'Segoe UI', sans-serif";
+// números: la misma Geist con cifras tabulares (sin monoespaciada: se veía demasiado «robot»)
+const NUM = SANS;
+// tipografía «Editorial»: Fraunces suave para el total, el nombre y «máquinas»
+const SERIF = "'Fraunces Variable', Fraunces, Georgia, 'Times New Roman', serif";
+const serif = (size, weight = 500, italic = false) => ({
+  fontFamily: SERIF, fontSize: size, fontWeight: weight, fontStyle: italic ? "italic" : "normal",
+  fontVariationSettings: `'opsz' ${Math.min(144, Math.max(9, size))}, 'SOFT' 100`,
+  fontVariantNumeric: "lining-nums tabular-nums",
+});
 const THEME_CSS = `
 :root{
   --st-bg:#ECE8E3; --st-surface:#FFFFFF; --st-band:#F4F1ED; --st-band-line:#E8E3DD; --st-row-line:#EEEAE5;
@@ -227,7 +235,7 @@ function Splash() {
           <div className="absolute inset-0 flex items-center justify-center" style={{ fontFamily: NUM, fontSize: 22, fontWeight: 600, color: "#E2C6D8" }}>
             {[1, 2, 3, 4, 5].map((n) => <span key={n} className={`st-dg st-d${n} absolute`}>{n}</span>)}
           </div>
-          <span className="st-sp-word absolute inset-0 flex items-center justify-center" style={{ color: "#fff", fontSize: 38, fontWeight: 650, letterSpacing: "-0.04em", lineHeight: 1 }}>stockito</span>
+          <span className="st-sp-word absolute inset-0 flex items-center justify-center" style={{ ...serif(40, 600), color: "#fff", letterSpacing: "-0.02em", lineHeight: 1 }}>stockito</span>
         </div>
       </div>
     </div>
@@ -878,10 +886,11 @@ export default function InventarioNespresso() {
     // la imagen se comparte con otras personas: siempre en claro, también en modo oscuro
     const C = { bg: "#ECE8E3", paper: "#FFFFFF", ink: "#1E1A1D", muted: "#625A60", sub: "#4A4347", rule: "#8C8389", leader: "#D3CCC5", accent: "#5E2750" };
     const F = "'Geist Variable', Geist, -apple-system, 'Segoe UI', Roboto, sans-serif";
-    const M = "'Geist Mono Variable', 'Geist Mono', ui-monospace, Menlo, monospace";
+    const M = F; // números con la misma Geist
+    const S = "'Fraunces Variable', Fraunces, Georgia, serif";
     try {
       if (document.fonts && document.fonts.load) {
-        await Promise.all([document.fonts.load(`600 40px ${F}`), document.fonts.load(`600 40px ${M}`)]);
+        await Promise.all([document.fonts.load(`600 40px ${F}`), document.fonts.load(`500 40px ${S}`), document.fonts.load(`italic 500 40px ${S}`)]);
       }
     } catch (e) {}
     const W = 780, OUT = 32, PAD = 40, X0 = OUT + PAD, X1 = W - OUT - PAD, ZZ = 12;
@@ -916,7 +925,7 @@ export default function InventarioNespresso() {
         ctx.strokeStyle = C.ink; ctx.beginPath(); for (const x of [5, 12, 19, 26]) { ctx.moveTo(x, 4); ctx.lineTo(x, 26); } ctx.stroke();
         ctx.strokeStyle = C.accent; ctx.beginPath(); ctx.moveTo(2, 22); ctx.lineTo(30, 8); ctx.stroke(); ctx.restore();
       }
-      T("stockito", X0 + 70, y + 12, `600 44px ${F}`, C.ink);
+      T("stockito", X0 + 70, y + 12, `600 46px ${S}`, C.ink);
       y += 66;
       for (const [l, r, mono] of [["Inventario POS", dateStr, true], ...(nick ? [["Contado por", nick, false]] : [])]) {
         T(l, X0, y, `400 26px ${F}`, C.muted);
@@ -925,9 +934,9 @@ export default function InventarioNespresso() {
       }
       y += 6; dash(y); y += 40;
       // total grande + puntos (uno por máquina)
-      const totW = tw(String(grandTotal), `600 144px ${M}`);
-      T(String(grandTotal), X0 - 6, y + 96, `600 144px ${M}`, C.ink);
-      T("máquinas", X0 + totW + 14, y + 96, `600 36px ${F}`, C.ink);
+      const totW = tw(String(grandTotal), `500 150px ${S}`);
+      T(String(grandTotal), X0 - 6, y + 96, `500 150px ${S}`, C.ink);
+      T("máquinas", X0 + totW + 14, y + 96, `italic 500 40px ${S}`, C.ink);
       y += 132;
       const R = 13, GAP = 8;
       let dx = X0;
@@ -1387,7 +1396,7 @@ export default function InventarioNespresso() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TallyMark size={28} />
-              <span style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-0.03em" }}>stockito</span>
+              <span style={{ ...serif(22, 600), letterSpacing: "-0.02em" }}>stockito</span>
             </div>
             <button onClick={() => { setNickDraft(nick); setShowNick(true); }} aria-label={nick ? `Apodo: ${nick}. Cambiar` : "Elegir apodo"}
               className="linkbtn rounded-full flex items-center gap-1.5 min-w-0"
@@ -1398,8 +1407,8 @@ export default function InventarioNespresso() {
           </div>
           <div className="flex items-end justify-between" style={{ marginTop: 14 }}>
             <div className="flex items-baseline gap-2">
-              <span className="st-num" style={{ fontSize: 52, fontWeight: 600, lineHeight: 0.9, letterSpacing: "-0.04em" }}>{grandTotal}</span>
-              <span style={{ fontSize: 15, fontWeight: 600 }}>máquinas</span>
+              <span style={{ ...serif(60, 500), lineHeight: 0.85, letterSpacing: "-0.03em" }}>{grandTotal}</span>
+              <span style={{ ...serif(17, 500, true) }}>máquinas</span>
             </div>
             <button onClick={() => setShowReview(true)} className="linkbtn st-num flex items-center gap-1" style={{ minHeight: 34, fontSize: 13, color: MUTED, background: "transparent" }}>
               {reviewedCount}/{MODEL_COUNT} revisados <ChevronRight size={14} />
@@ -1697,8 +1706,8 @@ export default function InventarioNespresso() {
                   style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><X size={20} /></button>
               </div>
               <div className="flex items-baseline gap-2.5">
-                <span className="st-num" style={{ fontSize: 72, fontWeight: 600, lineHeight: 0.95, letterSpacing: "-0.06em" }}>{grandTotal}</span>
-                <span style={{ fontSize: 17, fontWeight: 600 }}>máquinas</span>
+                <span style={{ ...serif(80, 500), lineHeight: 0.9, letterSpacing: "-0.03em" }}>{grandTotal}</span>
+                <span style={{ ...serif(19, 500, true) }}>máquinas</span>
               </div>
               {grandTotal > 0 && (
                 <div role="img" aria-label={`Una marca por máquina: ${CATEGORIES.map((c) => `${catTotal(c)} ${c.name}`).join(", ")}`} className="flex flex-wrap items-center" style={{ gap: 4 }}>
@@ -1782,8 +1791,8 @@ export default function InventarioNespresso() {
                     )}
                   </div>
                   <div className="flex items-baseline gap-2.5">
-                    <span className="st-num" style={{ fontSize: 60, fontWeight: 600, lineHeight: 0.95, letterSpacing: "-0.05em" }}>{entry.total}</span>
-                    <span style={{ fontSize: 16, fontWeight: 600 }}>máquinas</span>
+                    <span style={{ ...serif(64, 500), lineHeight: 0.9, letterSpacing: "-0.03em" }}>{entry.total}</span>
+                    <span style={{ ...serif(17, 500, true) }}>máquinas</span>
                     <span className="ml-auto" style={{ fontSize: 13, color: MUTED }}>
                       {CATEGORIES.map((c, i) => <span key={c.id}>{i > 0 && " · "}{c.name} <b className="st-num" style={{ color: INK }}>{entry.cats?.[c.id] ?? catTotalIn(entry.counts, c)}</b></span>)}
                     </span>

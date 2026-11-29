@@ -17,7 +17,9 @@ Live at **https://stockito.online**.
 - **lucide-react** icons.
 - No backend, no router, no Redux. Persistence is `localStorage`. The shared summary image is
   drawn by hand on a canvas (`makeInventoryImage`), always in the light theme.
-- **Geist** + **Geist Mono** (numbers) via `@fontsource-variable/*`, imported in `src/index.css`.
+- Type is **"Editorial"** (Yomer, 29 Nov 2026): **Fraunces** (soft serif, `serif()` helper, `SOFT` 100) for the
+  big totals, the "stockito" wordmark and italic "máquinas"; **Geist** with tabular numbers for everything else.
+  No monospace (it read as "robotic"). Fonts via `@fontsource-variable/*`, imported in `src/index.css`.
 
 ## Look ("Ciruela")
 
