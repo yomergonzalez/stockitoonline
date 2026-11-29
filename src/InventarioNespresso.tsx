@@ -774,6 +774,21 @@ export default function InventarioNespresso() {
     setCollapsed({});
     setHistDone(true); setTimeout(() => setHistDone(false), 2500);
   };
+  /* borrar del historial pide dos toques: el primero arma el botón («¿Eliminar?»), el segundo borra */
+  const [confirmDel, setConfirmDel] = useState(null);
+  const confirmTimer = useRef(null);
+  const askOrDelete = (id, after) => {
+    clearTimeout(confirmTimer.current);
+    if (confirmDel !== id) {
+      setConfirmDel(id);
+      confirmTimer.current = setTimeout(() => setConfirmDel(null), 4000);
+      buzz();
+      return;
+    }
+    setConfirmDel(null);
+    removeHistoryEntry(id);
+    if (after) after();
+  };
   const removeHistoryEntry = (id) => {
     remember("Conteo borrado del historial");
     // si ya estaba en la hoja, se marca para borrarlo allí también
@@ -1808,8 +1823,10 @@ export default function InventarioNespresso() {
                   {renderSummaryBody(entry.counts, entry.extras || [])}
                 </div>
                 <div className="flex-shrink-0 flex flex-col gap-2.5" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
-                  <button onClick={() => { loadEntry(entry); close(); }} className="linkbtn w-full" style={primaryBtn}>Cargar en el contador</button>
-                  <button onClick={() => { removeHistoryEntry(entry.id); setOpenEntry(null); }} className="linkbtn w-full" style={{ ...dangerBtn, height: 46, fontSize: 15 }}>Borrar este conteo</button>
+                  <button onClick={() => askOrDelete(entry.id, () => setOpenEntry(null))} className="linkbtn w-full flex items-center justify-center gap-2"
+                    style={{ ...dangerBtn, height: 48, fontSize: 15, ...(confirmDel === entry.id ? { borderWidth: 2, fontWeight: 700 } : {}) }}>
+                    <Trash2 size={17} /> {confirmDel === entry.id ? "¿Seguro? Toca otra vez para eliminar" : "Eliminar este conteo"}
+                  </button>
                 </div>
               </>
             ) : (
@@ -1853,10 +1870,18 @@ export default function InventarioNespresso() {
                             </span>
                           )}
                         </button>
-                        <button aria-label={`Borrar conteo del ${fmtDateTime(h.at)}`} onClick={() => removeHistoryEntry(h.id)}
-                          className="linkbtn flex items-center justify-center flex-shrink-0" style={{ width: 48, color: MUTED, background: "transparent" }}>
-                          <Trash2 size={18} />
-                        </button>
+                        {confirmDel === h.id ? (
+                          <button aria-label={`Confirmar: eliminar el conteo del ${fmtDateTime(h.at)}`} onClick={() => askOrDelete(h.id)}
+                            className="linkbtn rounded-full flex items-center gap-1.5 flex-shrink-0 self-center"
+                            style={{ height: 38, padding: "0 12px", marginRight: 6, border: "1.5px solid var(--st-danger)", color: "var(--st-danger)", background: "transparent", fontSize: 13.5, fontWeight: 700 }}>
+                            <Trash2 size={15} /> ¿Eliminar?
+                          </button>
+                        ) : (
+                          <button aria-label={`Eliminar conteo del ${fmtDateTime(h.at)}`} onClick={() => askOrDelete(h.id)}
+                            className="linkbtn flex items-center justify-center flex-shrink-0" style={{ width: 48, color: MUTED, background: "transparent" }}>
+                            <Trash2 size={18} />
+                          </button>
+                        )}
                       </div>
                     );
                   })}
