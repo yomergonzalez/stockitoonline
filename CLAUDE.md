@@ -98,6 +98,8 @@ To ship a change:
   Sheets web app per nickname (case-insensitive). Unsynced saves and deletes are kept locally
   (`synced: false`, `deleted: true` tombstones) and retried on load, on `online`, and when the
   history opens. A nickname is not a secret — anyone typing it sees that history.
+  In the UI it is called **«Tu nombre»** and is asked only at the first save/send ("¿Quién firma el
+  conteo?", `withName`), never on first open; «Ahora no» continues without one.
 - **Usage data.** Each saved entry carries a `usage` object (`makeUsage`: via, minutes, edits,
   typed, undos, reviewed/models, loadedFrom, path of first-touched models, secs per section,
   quick-nav jumps, maxScroll %, os, installed, app version; bump `USAGE_V` and
