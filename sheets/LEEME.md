@@ -1,8 +1,8 @@
 # Conectar Stockito con Google Sheets
 
 Cada vez que alguien toca **Guardar** en el resumen (o reinicia el conteo), el conteo se guarda en
-una hoja de Google tuya, con el **apodo** de quien contó. Cada apodo solo ve sus propios conteos en
-la app. La hoja es privada: solo tú la ves; la app habla con ella a través de un pequeño script.
+una hoja de Google tuya, con el **apodo** de quien contó. Cada teléfono solo ve sus propios conteos en
+la app, aunque otra persona use el mismo apodo. La hoja es privada: solo tú la ves; la app habla con ella a través de un pequeño script.
 
 Se hace una sola vez y lleva unos 10 minutos.
 
@@ -83,6 +83,10 @@ Versión: Nueva versión → Implementar**. Así la URL sigue siendo la misma.
 
 ## A tener en cuenta
 
-- El apodo no es una contraseña: quien escriba el mismo apodo verá esos conteos.
+- Cada teléfono tiene un id al azar (columna **Clave** de Datos: `id:d…`) y solo ve sus conteos.
+  El apodo solo se muestra. Los conteos guardados antes de este cambio (Clave = apodo) los recoge
+  una vez el teléfono que ya usaba ese apodo, la primera vez que abre la versión nueva; un teléfono
+  nuevo con el mismo apodo no los ve.
+- Al cambiar de teléfono, el historial no viaja: el nuevo empieza vacío.
 - Sin internet, los conteos quedan "pendiente de enviar" en el teléfono y se suben solos después.
 - El conteo que se está haciendo (sin guardar) sigue estando solo en el teléfono.

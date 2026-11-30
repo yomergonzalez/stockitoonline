@@ -103,19 +103,23 @@ To ship a change:
 - **The build intentionally skips type-checking.** `npm run build` is just `vite build` (esbuild).
   The component is plain untyped JS inside a `.tsx`, so a `tsc` typecheck would fail on implicit
   `any` — do **not** add `tsc -b` to the build script.
-- **History sync is keyed by nickname, not auth.** Each saved count carries the device's nickname
-  (storage key `conteo-apodo`); with `SHEETS_URL` set, entries are pushed to / pulled from the
-  Sheets web app per nickname (case-insensitive). Unsynced saves and deletes are kept locally
+- **History sync is keyed by a random device id, not the nickname or auth.** Each phone gets
+  `conteo-dispositivo` (`d` + 24 hex) at its first save with a name; every Sheets call sends it as
+  `device`, and `Code.gs` keys rows by `id:<device>` (column Clave), so two people with the same name
+  never see each other's counts. The nickname (`conteo-apodo`) is only the «Contado por» label.
+  Phones that already had a nickname before the id get one on load plus `conteo-reclamar` = "1": their
+  `list` calls send `claim: true` until Code.gs answers `claimed`, which moves the old nickname-keyed
+  rows to that device once. A new phone never claims. Old app versions without `device` still work by nickname.
+  History does not move to a new phone. The nickname is called **«Tu nombre»** in the UI. Unsynced saves and deletes are kept locally
   (`synced: false`, `deleted: true` tombstones) and retried on load, on `online`, and when the
-  history opens. A nickname is not a secret — anyone typing it sees that history.
-  In the UI it is called **«Tu nombre»** and is asked only at the first save/send ("¿Quién firma el
+  history opens. The name is asked only at the first save/send ("¿Quién firma el
   conteo?", `withName`), never on first open; «Ahora no» continues without one.
 - **Usage data.** Each saved entry carries a `usage` object (`makeUsage`: via, minutes, edits,
   typed, undos, reviewed/models, loadedFrom, path of first-touched models, secs per section,
   quick-nav jumps, maxScroll %, os, installed, app version; bump `USAGE_V` and
   `APP_VERSION` when it changes). The app also sends one `event`/`open` per load. `Code.gs` logs
   open/save/delete to an append-only **Eventos** tab; `sheets/Uso.gs` turns Datos + Eventos into an
-  owner-only **Uso semanal** tab. Never expose that data through a public web-app action: nicknames
+  owner-only **Uso semanal** tab. Never expose that data through a public web-app action: device ids
   are access keys.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps
   its own counts.

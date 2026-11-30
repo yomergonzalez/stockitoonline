@@ -57,6 +57,19 @@ const STORAGE_KEY = "conteo-actual";
 const HISTORY_KEY = "conteo-historial";
 const HISTORY_MAX = 50;
 const NICK_KEY = "conteo-apodo";
+/* id al azar de este teléfono: es la llave de sus conteos en Google Sheets (el nombre solo se muestra).
+   Así dos personas con el mismo nombre no ven ni pisan los conteos de la otra. */
+const DEVICE_KEY = "conteo-dispositivo";
+const CLAIM_KEY = "conteo-reclamar"; // "1": este teléfono ya tenía nombre antes del id; recoge sus conteos antiguos
+const newDeviceId = () => {
+  try {
+    const a = new Uint8Array(12);
+    window.crypto.getRandomValues(a);
+    return "d" + Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
+  } catch (e) {
+    return "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+  }
+};
 const OFFER_KEY = "conteo-oferta-vista"; // último conteo que ya se ofreció cargar (o se reinició)
 const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver blankUsage)
 
@@ -64,7 +77,7 @@ const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
    JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
-const APP_VERSION = "2026-11-29-zonas";
+const APP_VERSION = "2026-11-29-dispositivo";
 const USAGE_V = 2;
 const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
   path: [], secs: {}, jumps: 0, maxScroll: 0 });
@@ -367,6 +380,15 @@ export default function InventarioNespresso() {
   const undoTimer = useRef(null);
   const historyRef = useRef([]);
   const nickRef = useRef("");
+  const deviceRef = useRef("");
+  const claimRef = useRef(false);
+  /* llamada a Sheets con la llave de este teléfono (y, una vez, «recoge mis conteos antiguos») */
+  const sheets = (payload) => sheetsCall({ ...payload, device: deviceRef.current || undefined, ...(claimRef.current ? { claim: true } : {}) });
+  const ensureDevice = () => {
+    if (deviceRef.current) return;
+    deviceRef.current = newDeviceId();
+    (async () => { try { if (window.storage) await window.storage.set(DEVICE_KEY, deviceRef.current); } catch (e) {} })();
+  };
   const syncingRef = useRef(false);
   const syncAgainRef = useRef(false);
   const headerRef = useRef(null);
@@ -413,6 +435,16 @@ export default function InventarioNespresso() {
           const savedNick = n && n.value ? String(n.value) : "";
           nickRef.current = savedNick;
           setNick(savedNick);
+          const d = await window.storage.get(DEVICE_KEY);
+          if (d && d.value) deviceRef.current = String(d.value);
+          const c = await window.storage.get(CLAIM_KEY);
+          claimRef.current = !!(c && c.value === "1");
+          // teléfono que ya usaba la app con nombre: recibe su id y recoge los conteos que guardó con ese nombre
+          if (savedNick && !deviceRef.current) {
+            ensureDevice();
+            claimRef.current = true;
+            await window.storage.set(CLAIM_KEY, "1");
+          }
         }
       } catch (e) {} finally { setLoading(false); }
     })();
@@ -527,12 +559,17 @@ export default function InventarioNespresso() {
     try {
       const pending = historyRef.current.filter((h) => nickKey(h.nick) === key && !h.synced);
       for (const h of pending) {
-        if (h.deleted) await sheetsCall({ action: "delete", nick: forNick, id: h.id });
-        else await sheetsCall({ action: "save", nick: forNick, entry: { ...h, synced: undefined, lines: linesOf(h.counts, h.extras) } });
+        if (h.deleted) await sheets({ action: "delete", nick: forNick, id: h.id });
+        else await sheets({ action: "save", nick: forNick, entry: { ...h, synced: undefined, lines: linesOf(h.counts, h.extras) } });
         // si mientras tanto cambió, se queda pendiente para la próxima vuelta
         persistHistory(historyRef.current.flatMap((x) => (x === h ? (h.deleted ? [] : [{ ...h, synced: true }]) : [x])));
       }
-      const { entries } = await sheetsCall({ action: "list", nick: forNick });
+      const { entries, claimed } = await sheets({ action: "list", nick: forNick });
+      // los conteos antiguos ya son de este teléfono: no se vuelve a pedir
+      if (claimRef.current && claimed) {
+        claimRef.current = false;
+        try { if (window.storage) await window.storage.set(CLAIM_KEY, ""); } catch (e) {}
+      }
       if (nickKey(nickRef.current) === key) {
         const cur = historyRef.current;
         const mine = (h) => nickKey(h.nick) === key;
@@ -542,7 +579,10 @@ export default function InventarioNespresso() {
           .map((e) => ({ ...e, id: String(e.id), synced: true }))
           .filter((e) => !pendingIds.has(e.id));
         const rest = cur.filter((h) => !mine(h));
-        persistHistory([...remote, ...localPending, ...rest].sort((a, b) => String(b.at).localeCompare(String(a.at))));
+        // los conteos de este teléfono vuelven todos (también los de un nombre anterior): sin repetir ninguno
+        const seen = new Set();
+        const merged = [...remote, ...localPending, ...rest].filter((h) => (seen.has(h.id) ? false : (seen.add(h.id), true)));
+        persistHistory(merged.sort((a, b) => String(b.at).localeCompare(String(a.at))));
       }
       setSyncState("ok");
     } catch (e) {
@@ -557,7 +597,7 @@ export default function InventarioNespresso() {
   useEffect(() => {
     if (loading || !SHEETS_URL || !nick || openPingRef.current) return;
     openPingRef.current = true;
-    sheetsCall({ action: "event", nick, event: { type: "open", at: new Date().toISOString(), ...deviceInfo() } }).catch(() => {});
+    sheets({ action: "event", nick, event: { type: "open", at: new Date().toISOString(), ...deviceInfo() } }).catch(() => {});
   }, [loading, nick]);
 
   useEffect(() => {
@@ -582,6 +622,7 @@ export default function InventarioNespresso() {
     const n = nickDraft.trim().slice(0, 30);
     if (n.length < 2) return;
     const first = !nickRef.current;
+    ensureDevice();
     nickRef.current = n;
     setNick(n);
     (async () => {
@@ -914,7 +955,7 @@ export default function InventarioNespresso() {
   /* al abrir otro día: si lo que hay en el contador ya está guardado, se empieza un conteo nuevo
      en 0 (sin pulsar Reiniciar). Lo que no está guardado nunca se borra. */
   useEffect(() => {
-    if (loading || autoNewRef.current || !nick) return;
+    if (loading || autoNewRef.current) return;
     autoNewRef.current = true;
     if (!lastEntry || grandTotal + extrasTotal === 0) return;
     if (dayKey(lastEntry.at) >= todayKey) return;
@@ -925,7 +966,7 @@ export default function InventarioNespresso() {
     setCollapsed({});
     resetUsage();
     setFreshFrom(lastEntry);
-  }, [loading, nick, lastEntry && lastEntry.id]);
+  }, [loading, lastEntry && lastEntry.id]);
 
   /* mismo apodo en otro teléfono (o tras cambiar de apodo): ofrecer seguir con su último conteo */
   useEffect(() => {
@@ -940,7 +981,9 @@ export default function InventarioNespresso() {
 
   const today = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "long", year: "numeric" });
   const shortToday = new Date().toLocaleDateString("es-ES", { day: "numeric", month: "short" });
-  const savedTime = savedAt ? new Date(savedAt).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : null;
+  const savedTime = !savedAt ? null
+    : dayKey(savedAt) === todayKey ? new Date(savedAt).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })
+    : `el ${new Date(savedAt).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}`;
 
   /* línea de marca para texto: "Krups: Blanca 2 · Negra 2" o "Krups 5" */
   const brandLine = (catId, model, bId) => {
@@ -2002,7 +2045,7 @@ export default function InventarioNespresso() {
                     );
                   })}
                   {visibleHistory.length > 0 && nick && (
-                    <p style={{ margin: "6px 8px 0", fontSize: 13, color: MUTED }}>Los conteos se guardan solos al guardar el resumen o al reiniciar. Con el nombre «{nick}» ves esta lista en cualquier móvil.</p>
+                    <p style={{ margin: "6px 8px 0", fontSize: 13, color: MUTED }}>Los conteos se guardan solos al guardar el resumen o al reiniciar. Esta lista es de este móvil: nadie más la ve, aunque use el mismo nombre.</p>
                   )}
                 </div>
               </>
@@ -2076,7 +2119,7 @@ export default function InventarioNespresso() {
                 className="inp w-full rounded-full"
                 style={{ height: 52, padding: "0 18px", border: `1.5px solid ${INK}`, background: SURFACE, color: INK, fontSize: 17 }}
               />
-              <p style={{ margin: 0, fontSize: 13, color: MUTED, lineHeight: 1.45 }}>Si cambias de móvil, escribe el mismo nombre y verás tus conteos guardados.</p>
+              <p style={{ margin: 0, fontSize: 13, color: MUTED, lineHeight: 1.45 }}>Tus conteos van con este móvil, no con el nombre: si otra persona escribe el mismo, no los ve.</p>
               <div className="flex gap-2.5">
                 <button onClick={signing ? skip : close} className="linkbtn flex-1" style={ghostBtn}>{signing ? "Ahora no" : "Cancelar"}</button>
                 <button onClick={applyNick} disabled={!ok} className="linkbtn flex-1" style={{ ...primaryBtn, opacity: ok ? 1 : 0.5 }}>

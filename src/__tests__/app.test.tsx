@@ -268,3 +268,78 @@ describe("zonas mostrador y depósito", () => {
     expect(h.zones.dentro.counts.vertuo.Pop.krups.Blanca).toBe(1);
   });
 });
+
+/* Google Sheets falso: apunta cada llamada y contesta como el script */
+const fakeSheets = (reply: (b: any) => any = () => ({ ok: true, entries: [] })) => {
+  const calls: any[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, opts: any) => {
+    const b = JSON.parse(opts.body);
+    calls.push(b);
+    return { json: async () => reply(b) };
+  }));
+  return calls;
+};
+
+describe("conteos por teléfono, no por nombre", () => {
+  test("la primera vez que se guarda con nombre, el teléfono recibe un id y lo manda a Sheets", async () => {
+    const calls = fakeSheets();
+    await start();
+    plus("Plus · Krups Negra");
+    const sheet = await openSummary();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
+    const ask = await screen.findByRole("dialog", { name: "¿Quién firma el conteo?" });
+    fireEvent.change(within(ask).getByRole("textbox"), { target: { value: "carlos" } });
+    fireEvent.click(within(ask).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(calls.some((c) => c.action === "save")).toBe(true));
+    const device = store.get("conteo-dispositivo")!;
+    expect(device).toMatch(/^d[0-9a-f]{24}$/);
+    expect(calls.every((c) => c.device === device)).toBe(true);
+    // un teléfono nuevo nunca pide los conteos antiguos de ese nombre
+    expect(calls.some((c) => c.claim)).toBe(false);
+  });
+
+  test("un teléfono que ya tenía nombre recoge sus conteos antiguos una sola vez", async () => {
+    const calls = fakeSheets((b) => ({ ok: true, entries: [], ...(b.claim ? { claimed: true } : {}) }));
+    seed({ nick: "Carlos" });
+    const first = render(<App />);
+    await waitFor(() => expect(calls.some((c) => c.action === "list")).toBe(true));
+    const device = store.get("conteo-dispositivo")!;
+    expect(device).toMatch(/^d[0-9a-f]{24}$/);
+    expect(calls.find((c) => c.action === "list")).toMatchObject({ nick: "Carlos", device, claim: true });
+    await waitFor(() => expect(store.get("conteo-reclamar")).toBe(""));
+    first.unmount();
+    calls.length = 0;
+    await start();
+    await waitFor(() => expect(calls.some((c) => c.action === "list")).toBe(true));
+    expect(calls.find((c) => c.action === "list")).toMatchObject({ device });
+    expect(calls.some((c) => c.claim)).toBe(false);
+    expect(store.get("conteo-dispositivo")).toBe(device);
+  });
+
+  test("con un script antiguo (sin «claimed») lo sigue pidiendo en la próxima apertura", async () => {
+    const calls = fakeSheets();
+    seed({ nick: "Carlos" });
+    await start();
+    await waitFor(() => expect(calls.some((c) => c.action === "list")).toBe(true));
+    expect(store.get("conteo-reclamar")).toBe("1");
+  });
+});
+
+describe("sin nombre («Ahora no»)", () => {
+  const counts = { vertuo: { Pop: { krups: { Blanca: 3 } } } };
+
+  test("otro día también empieza en 0", async () => {
+    freezeClock();
+    seed({ current: counts, history: [{ ...entry("1", LAST_WEEK, counts), nick: "" }] });
+    await start();
+    await screen.findByText("Conteo nuevo, empieza en 0");
+    expect(shown("Pop · Krups Blanca")).toBe(0);
+  });
+
+  test("lo guardado otro día dice el día, no solo la hora", async () => {
+    freezeClock();
+    store.set("conteo-actual", JSON.stringify({ counts: { vertuo: { Pop: { krups: { Blanca: 5 } } } }, extras: [], reviewed: {}, savedAt: LAST_WEEK }));
+    await start();
+    expect(screen.getByText(/guardado el 21 nov/)).toBeTruthy();
+  });
+});

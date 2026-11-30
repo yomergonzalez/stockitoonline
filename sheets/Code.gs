@@ -1,8 +1,12 @@
 /**
  * Stockito — backend en Google Sheets (Apps Script).
  *
- * Guarda los conteos del historial separados por apodo. Cada apodo solo
- * recibe sus propios conteos. Pestañas que crea solo:
+ * Guarda los conteos del historial separados por teléfono. Cada teléfono manda un id al
+ * azar ("device") y solo recibe sus propios conteos; el apodo solo se muestra. Así dos
+ * personas con el mismo nombre no se ven ni se pisan. Los conteos guardados antes del id
+ * (columna Clave = apodo) los recoge una sola vez el teléfono que ya tenía ese apodo
+ * ("claim"); un teléfono nuevo nunca los ve. Versiones viejas de la app (sin "device")
+ * siguen funcionando por apodo. Pestañas que crea solo:
  *   - "Conteos": una fila por color/producto con cantidad > 0 (para leer y filtrar)
  *   - "Datos":   una fila por conteo con el JSON completo (lo usa la app; no editar)
  *   - "Eventos": registro que solo crece (aperturas, guardados y borrados), para ver el uso.
@@ -34,17 +38,23 @@ function doPost(e) {
 
 function handle_(req) {
   try {
-    const key = nickKey_(req.nick);
-    if (!key) return json_({ ok: false, error: 'Falta el apodo' });
-    if (req.action === 'list') return json_({ ok: true, entries: list_(key) });
+    const nk = nickKey_(req.nick);
+    if (!nk) return json_({ ok: false, error: 'Falta el apodo' });
+    const dev = deviceKey_(req.device);
+    const key = dev || nk;
+    if (req.action === 'list' && !(dev && req.claim)) return json_({ ok: true, entries: list_(key) });
 
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
+      if (req.action === 'list') {
+        claim_(nk, dev);
+        return json_({ ok: true, entries: list_(key), claimed: true });
+      }
       if (req.action === 'save') {
         // se respeta cómo se escribió el apodo al guardar ("Carlos" aunque ahora escriba "carlos")
         const e = req.entry || {};
-        const shown = nickKey_(e.nick) === key ? String(e.nick).trim() : String(req.nick).trim();
+        const shown = nickKey_(e.nick) === nk ? String(e.nick).trim() : String(req.nick).trim();
         save_(key, shown, e);
         logEvent_(key, shown, 'save', String(e.id || ''), e.usage || {});
         return json_({ ok: true });
@@ -85,6 +95,20 @@ function list_(key) {
   return out.slice(0, LIST_MAX);
 }
 
+/* los conteos guardados con el apodo antes de que hubiera id pasan a ser de este teléfono */
+function claim_(nk, dev) {
+  const sh = sheet_(DATA_SHEET, DATA_HEADERS);
+  const last = sh.getLastRow();
+  if (last < 2) return;
+  const range = sh.getRange(2, 4, last - 1, 1);
+  const keys = range.getValues();
+  let changed = false;
+  for (const k of keys) {
+    if (String(k[0]) === nk) { k[0] = dev; changed = true; }
+  }
+  if (changed) range.setValues(keys);
+}
+
 function save_(key, nick, entry) {
   if (!entry || !entry.id || !entry.at) throw new Error('Conteo incompleto');
   const id = String(entry.id);
@@ -113,18 +137,22 @@ function logEvent_(key, nick, type, id, detail) {
 function remove_(key, id) {
   if (!id) return;
   const data = sheet_(DATA_SHEET, DATA_HEADERS);
-  deleteRows_(data, (r) => String(r[0]) === id && String(r[3]) === key);
+  const found = deleteRows_(data, (r) => String(r[0]) === id && String(r[3]) === key);
+  // "Conteos" no tiene la clave: se borran sus filas solo si el conteo era de quien lo pide
+  if (!found) return;
   const rows = sheet_(ROWS_SHEET, ROWS_HEADERS);
-  deleteRows_(rows, (r) => String(r[0]) === id && nickKey_(r[2]) === key);
+  deleteRows_(rows, (r) => String(r[0]) === id);
 }
 
 function deleteRows_(sh, match) {
   const last = sh.getLastRow();
-  if (last < 2) return;
+  if (last < 2) return 0;
   const values = sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues();
+  let n = 0;
   for (let i = values.length - 1; i >= 0; i--) {
-    if (match(values[i])) sh.deleteRow(i + 2);
+    if (match(values[i])) { sh.deleteRow(i + 2); n++; }
   }
+  return n;
 }
 
 function sheet_(name, headers) {
@@ -141,6 +169,12 @@ function sheet_(name, headers) {
 /* apodo sin mayúsculas/espacios sobrantes: "Carlos " y "carlos" son el mismo */
 function nickKey_(nick) {
   return String(nick || '').trim().toLowerCase().replace(/^'/, '');
+}
+
+/* id del teléfono: "d" + letras/números; cualquier otra cosa se ignora (y se usa el apodo) */
+function deviceKey_(device) {
+  const d = String(device || '').trim();
+  return /^d[0-9a-z]{8,40}$/.test(d) ? 'id:' + d : '';
 }
 
 /* evita que un texto que empieza por = + - @ se ejecute como fórmula */
