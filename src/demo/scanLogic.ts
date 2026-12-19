@@ -78,8 +78,8 @@ export const makeRepeatGuard = (gapMs = 1200) => {
 };
 
 /* Lista compartida: Worker de Cloudflare + D1 (carpeta worker/). Vacío = cada móvil recuerda solo lo suyo.
-   Se rellena con la URL *.workers.dev después del primer `wrangler deploy`. */
-export const CODES_API = "";
+   Desplegado el 19 dic 2026 (cuenta Cloudflare nueva, solo Stockito). */
+export const CODES_API = "https://stockito-api.yomerg.workers.dev";
 
 /* Orden de prioridad Orden de prioridad en este móvil:
    lo que se aprendió aquí > la lista de todos > los de serie. */

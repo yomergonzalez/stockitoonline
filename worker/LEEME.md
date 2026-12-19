@@ -11,6 +11,6 @@ npx wrangler d1 execute stockito --remote --file=schema.sql
 npx wrangler deploy                                   # da la URL https://stockito-api.<cuenta>.workers.dev
 ```
 
-Luego pon esa URL en `CODES_API` (src/demo/scanLogic.ts). Mientras esté vacía, cada móvil recuerda solo lo suyo.
+Desplegado el 19 dic 2026 en https://stockito-api.yomerg.workers.dev (cuenta Cloudflare nueva, solo Stockito); esa URL está en `CODES_API` (src/demo/scanLogic.ts). Si se vacía, cada móvil recuerda solo lo suyo.
 
 Corregir un código mal enseñado: `npx wrangler d1 execute stockito --remote --command "DELETE FROM codigos WHERE code='…'"`.
