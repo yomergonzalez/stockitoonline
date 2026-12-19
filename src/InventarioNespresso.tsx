@@ -870,7 +870,7 @@ export default function InventarioNespresso() {
   };
 
   const saveToHistory = (via = "guardar") => {
-    remember("Conteo guardado en el historial");
+    remember("Guardado en Resúmenes guardados");
     const created = recordHistory(via);
     setUndo((u) => (u ? { ...u, createdId: created } : u));
     // al guardar se empieza una nueva ronda de revisión
@@ -894,7 +894,7 @@ export default function InventarioNespresso() {
     if (after) after();
   };
   const removeHistoryEntry = (id) => {
-    remember("Conteo borrado del historial");
+    remember("Borrado de Resúmenes guardados");
     // si ya estaba en la hoja, se marca para borrarlo allí también
     persistHistory(historyRef.current.flatMap((h) => (h.id !== id ? [h] : h.synced ? [{ ...h, deleted: true, synced: false }] : [])));
     syncNow();
@@ -1610,7 +1610,7 @@ export default function InventarioNespresso() {
             <span className="rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 30, height: 30, background: "var(--st-band)", color: INK }}><RotateCcw size={15} /></span>
             <span className="flex-1 min-w-0 flex flex-col">
               <span style={{ fontSize: 14.5, fontWeight: 650 }}>Conteo nuevo, empieza en 0</span>
-              <span style={{ fontSize: 13, color: MUTED }}>El del {new Date(freshFrom.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} (<span className="st-num">{freshFrom.total}</span> máq.) está en el historial.</span>
+              <span style={{ fontSize: 13, color: MUTED }}>El del {new Date(freshFrom.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} (<span className="st-num">{freshFrom.total}</span> máq.) está en Resúmenes guardados.</span>
             </span>
             <button onClick={() => { setShowHistory(true); setOpenEntry(freshFrom.id); setFreshFrom(null); }} className="linkbtn rounded-full flex-shrink-0"
               style={{ height: 34, padding: "0 12px", fontSize: 13, fontWeight: 600, border: `1px solid ${LINE}`, color: INK, background: "transparent" }}>Ver</button>
@@ -1751,7 +1751,7 @@ export default function InventarioNespresso() {
             className="linkbtn flex-1 flex items-center justify-center gap-2.5" style={primaryBtn}>
             Resumen <ArrowRight size={18} />
           </button>
-          <button onClick={() => setShowMenu(true)} aria-label="Más: historial, revisión, apodo, reiniciar"
+          <button onClick={() => setShowMenu(true)} aria-label="Más: resúmenes guardados, revisión, nombre, reiniciar"
             className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
             style={{ width: 52, height: 52, border: `1px solid ${LINE}`, background: "var(--st-chip)", color: INK }}>
             <MoreHorizontal size={22} />
@@ -1765,7 +1765,8 @@ export default function InventarioNespresso() {
           <div className="flex flex-col gap-3" style={{ padding: "12px 12px", paddingBottom: `calc(20px + ${SAFE_BOTTOM})` }}>
             <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               {[
-                { icon: <History size={22} />, title: "Historial", sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{visibleHistory.length} conteos · {syncText}</>,
+                { icon: <History size={22} />, title: "Resúmenes guardados", sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{lastEntry ? <>Último: {new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {lastEntry.total} máq.</> : "Aún no hay ninguno"}</>,
+                  right: visibleHistory.length ? String(visibleHistory.length) : null,
                   onClick: () => { setShowMenu(false); setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); } },
                 { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${MODEL_COUNT}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
                 { icon: <User size={22} />, title: "Tu nombre", sub: nick || "Se pide al guardar el primer conteo", right: nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
@@ -1777,7 +1778,7 @@ export default function InventarioNespresso() {
                     <span style={{ fontSize: 16, fontWeight: 600 }}>{it.title}</span>
                     {it.sub && <span className="flex items-center gap-1.5 truncate" style={{ fontSize: 13, color: MUTED }}>{it.sub}</span>}
                   </span>
-                  {it.right && <span className={it.right.includes("/") ? "st-num" : ""} style={{ fontSize: 14, fontWeight: 600, color: MUTED }}>{it.right}</span>}
+                  {it.right && <span className={/^[\d/]+$/.test(it.right) ? "st-num" : ""} style={{ fontSize: 14, fontWeight: 600, color: MUTED }}>{it.right}</span>}
                   <ChevronRight size={16} style={{ color: MUTED }} />
                 </button>
               ))}
@@ -1935,6 +1936,12 @@ export default function InventarioNespresso() {
                   </button>
                 ))}
               </div>
+              {lastEntry && dayKey(lastEntry.at) === todayKey && (
+                <button onClick={() => { setShowSummary(false); setUndo(null); setShowHistory(true); setOpenEntry(lastEntry.id); syncNow(); track("historyOpens"); }}
+                  className="linkbtn w-full flex items-center justify-center gap-1.5" style={{ height: 40, fontSize: 13.5, fontWeight: 600, color: MUTED, background: "transparent", whiteSpace: "nowrap" }}>
+                  <History size={16} /> Guardado {new Date(lastEntry.at).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })} · Ver en Resúmenes guardados <ChevronRight size={15} />
+                </button>
+              )}
             </div>
           </Sheet>
         );
@@ -1946,12 +1953,12 @@ export default function InventarioNespresso() {
         const entry = idx >= 0 ? visibleHistory[idx] : null;
         const close = () => { setShowHistory(false); setOpenEntry(null); };
         return (
-          <Sheet label={entry ? "Conteo guardado" : "Historial"} full onClose={close}>
+          <Sheet label={entry ? "Conteo guardado" : "Resúmenes guardados"} full onClose={close}>
             {entry ? (
               <>
                 <div className="flex-shrink-0 flex flex-col gap-3" style={{ padding: "8px 16px 14px" }}>
                   <div className="flex items-center gap-2.5">
-                    <button onClick={() => setOpenEntry(null)} aria-label="Volver al historial" className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
+                    <button onClick={() => setOpenEntry(null)} aria-label="Volver a Resúmenes guardados" className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
                       style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><ChevronLeft size={20} /></button>
                     <div className="flex-1 min-w-0 flex flex-col">
                       <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", color: MUTED }}>CONTEO GUARDADO</span>
@@ -1992,7 +1999,7 @@ export default function InventarioNespresso() {
               <>
                 <div className="flex-shrink-0 flex flex-col gap-2.5" style={{ padding: "8px 16px 14px", borderBottom: `1px solid ${LINE}` }}>
                   <div className="flex items-center gap-2.5">
-                    <h2 className="flex-1 truncate" style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: "-0.02em" }}>Historial de {nick || "conteos"}</h2>
+                    <h2 className="flex-1 truncate" style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: "-0.02em" }}>Resúmenes guardados</h2>
                     <button onClick={close} aria-label="Cerrar" className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
                       style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><X size={20} /></button>
                   </div>
@@ -2004,7 +2011,7 @@ export default function InventarioNespresso() {
                 </div>
                 <div className="flex-1 overflow-y-auto flex flex-col gap-2" style={{ padding: "14px 12px", paddingBottom: `calc(24px + ${SAFE_BOTTOM})` }}>
                   {visibleHistory.length === 0 && (
-                    <p className="text-sm text-center py-6" style={{ color: MUTED }}>Todavía no hay conteos guardados. Se guardan solos al guardar el resumen o al reiniciar.</p>
+                    <p className="text-sm text-center py-6" style={{ color: MUTED }}>Todavía no hay resúmenes guardados. Aparecen aquí al tocar «Guardar conteo» o al enviar el resumen.</p>
                   )}
                   {visibleHistory.map((h, i) => {
                     const before = visibleHistory[i + 1];
@@ -2137,7 +2144,7 @@ export default function InventarioNespresso() {
           <div className="flex flex-col gap-3.5" style={{ padding: "14px 20px", paddingBottom: `calc(24px + ${SAFE_BOTTOM})` }}>
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>¿Reiniciar el conteo?</h2>
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: MUTED }}>
-              El conteo actual (<b className="st-num" style={{ color: INK }}>{grandTotal}</b> máquinas) se guarda en el historial y todo vuelve a 0, también los modelos revisados.
+              El conteo actual (<b className="st-num" style={{ color: INK }}>{grandTotal}</b> máquinas) se guarda en Resúmenes guardados y todo vuelve a 0, también los modelos revisados.
             </p>
             <div className="flex gap-2.5">
               <button onClick={() => setShowReset(false)} className="linkbtn flex-1" style={{ ...pillBtn, background: INK, color: PAPER }}>Cancelar</button>

@@ -159,9 +159,19 @@ describe("historial", () => {
     const sheet = await openSummary();
     fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
     await waitFor(() => expect(saved("conteo-historial")).toHaveLength(1));
-    fireEvent.click(within(sheet).getByRole("button", { name: /Guardar|Guardado/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^(Guardar conteo|Guardado)$/ }));
     await new Promise((r) => setTimeout(r, 20));
     expect(saved("conteo-historial")).toHaveLength(1);
+  });
+
+  test("tras guardar, el resumen enlaza al conteo en Resúmenes guardados", async () => {
+    seed({ nick: "Carlos" });
+    await start();
+    plus("Plus · Krups Negra");
+    const sheet = await openSummary();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
+    fireEvent.click(await within(sheet).findByRole("button", { name: /Ver en Resúmenes guardados/ }));
+    expect(await screen.findByRole("dialog", { name: "Conteo guardado" })).toBeTruthy();
   });
 
   test("eliminar pide dos toques y lo quita del historial", async () => {
@@ -172,8 +182,8 @@ describe("historial", () => {
     });
     await start();
     fireEvent.click(btn(/^Más:/));
-    fireEvent.click(screen.getByText("Historial").closest("button")!);
-    const hist = await screen.findByRole("dialog", { name: "Historial" });
+    fireEvent.click(screen.getByText("Resúmenes guardados").closest("button")!);
+    const hist = await screen.findByRole("dialog", { name: "Resúmenes guardados" });
     fireEvent.click(within(hist).getByRole("button", { name: /^Eliminar conteo del/ }));
     expect(saved("conteo-historial")).toHaveLength(1); // el primer toque solo pregunta
     fireEvent.click(within(hist).getByRole("button", { name: /^Confirmar: eliminar/ }));
