@@ -1540,7 +1540,8 @@ export default function InventarioNespresso() {
     </div>
   );
   const syncDot = syncState === "ok" ? "var(--st-ok)" : syncState === "error" ? "var(--st-warn)" : null;
-  const syncText = {
+  // sin nombre no se sube nada a Sheets: los conteos se quedan en este móvil hasta que se ponga uno
+  const syncText = SHEETS_URL && !nick ? "Sin nombre: solo en este móvil" : {
     off: "Solo en este teléfono",
     idle: "Google Sheets",
     syncing: "Sincronizando…",
@@ -1950,6 +1951,12 @@ export default function InventarioNespresso() {
                   <History size={16} /> Guardado {new Date(lastEntry.at).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })} · Ver en Resúmenes guardados <ChevronRight size={15} />
                 </button>
               )}
+              {lastEntry && !nick && dayKey(lastEntry.at) === todayKey && (
+                <button onClick={() => { setNickDraft(""); setShowNick(true); }}
+                  className="linkbtn w-full flex items-center justify-center gap-1.5" style={{ height: 36, marginTop: -6, fontSize: 13.5, fontWeight: 600, color: "var(--st-warn)", background: "transparent", whiteSpace: "nowrap" }}>
+                  <User size={15} /> Guardado sin nombre, solo aquí · Poner nombre
+                </button>
+              )}
             </div>
           </Sheet>
         );
@@ -2016,6 +2023,14 @@ export default function InventarioNespresso() {
                     <span className="flex-1">{syncText}</span>
                     <span className="st-num">{visibleHistory.length} conteos</span>
                   </div>
+                  {!nick && SHEETS_URL && visibleHistory.length > 0 && (
+                    <button onClick={() => { setNickDraft(""); setShowNick(true); }} className="linkbtn w-full flex items-center gap-2.5 text-left"
+                      style={{ padding: "10px 12px", borderRadius: 12, background: SURFACE, border: `1px solid ${LINE}`, color: INK }}>
+                      <User size={18} />
+                      <span className="flex-1 min-w-0" style={{ fontSize: 13.5, lineHeight: 1.35 }}>Se guardaron sin nombre. Pon tu nombre y se firman con él y se suben a Sheets.</span>
+                      <span style={{ fontSize: 14, fontWeight: 650 }}>Poner</span>
+                    </button>
+                  )}
                 </div>
                 <div className="flex-1 overflow-y-auto flex flex-col gap-2" style={{ padding: "14px 12px", paddingBottom: `calc(24px + ${SAFE_BOTTOM})` }}>
                   {visibleHistory.length === 0 && (
