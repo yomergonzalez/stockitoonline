@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* Lógica pura del escáner de prueba (/demo). Sin React ni cámara, para poder testearla. */
-import { CATEGORIES, BRANDS, keysFor } from "../InventarioNespresso";
+import { CATEGORIES, BRANDS, keysFor, SHEETS_URL } from "../InventarioNespresso";
 
 /* Qué lee: EAN-13 siempre; Code 128 / Code 39 / DataMatrix solo si empieza por 55N. Nada más. */
 export const FORMATS = ["ean_13", "code_128", "code_39", "data_matrix"];
@@ -75,4 +75,25 @@ export const makeRepeatGuard = (gapMs = 1200) => {
     last = code; lastSeen = now;
     return fresh;
   };
+};
+
+/* Lista compartida (pestaña «Códigos» del Sheet). Orden de prioridad en este móvil:
+   lo que se aprendió aquí > la lista de todos > los de serie. */
+export const mergeCodes = (seed, shared, local) => {
+  const out = {};
+  for (const [src, list] of [["serie", seed], ["todos", shared], ["aqui", local]])
+    for (const [code, t] of Object.entries(list || {})) if (isValidTarget(t)) out[code] = { ...t, src };
+  return out;
+};
+
+const sheets = async (payload) => {
+  const res = await fetch(SHEETS_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) });
+  const data = await res.json();
+  if (!data?.ok) throw new Error(data?.error || "Error de Google Sheets");
+  return data;
+};
+export const fetchSharedCodes = async () => (await sheets({ action: "codes" })).codes || {};
+export const shareCode = async (code, target, who = {}) => {
+  const { cat, model, brand, color } = target;
+  return (await sheets({ action: "learn", code, target: { cat, model, brand, color }, nick: who.nick || "", device: who.device || "" })).codes || {};
 };
