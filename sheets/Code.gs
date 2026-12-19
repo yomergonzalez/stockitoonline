@@ -11,9 +11,6 @@
  *   - "Datos":   una fila por conteo con el JSON completo (lo usa la app; no editar)
  *   - "Eventos": registro que solo crece (aperturas, guardados y borrados), para ver el uso.
  *                Nunca se borra nada ahí y la app no lo lee.
- *   - "Códigos": qué máquina es cada código de barras (escáner de /demo/). Lo comparten todos
- *                los teléfonos: el primero que enseña un código lo fija. Si alguien se equivoca,
- *                corrige o borra la fila aquí a mano.
  *
  * Despliegue: Implementar → Nueva implementación → Aplicación web,
  * "Ejecutar como: yo", "Quién tiene acceso: cualquier persona".
@@ -28,8 +25,6 @@ const EVENTS_SHEET = 'Eventos';
 const EVENTS_HEADERS = ['Fecha', 'Apodo', 'Clave', 'Tipo', 'ID', 'Detalle'];
 const EVENT_TYPES = ['open'];
 const LIST_MAX = 50;
-const CODES_SHEET = 'Códigos';
-const CODES_HEADERS = ['Código', 'Categoría', 'Modelo', 'Marca', 'Color', 'Fecha', 'Apodo', 'Clave'];
 
 function doGet(e) {
   return handle_((e && e.parameter) || {});
@@ -43,19 +38,6 @@ function doPost(e) {
 
 function handle_(req) {
   try {
-    // escáner: la lista de códigos es de todos (no lleva ids de teléfono ni apodos)
-    if (req.action === 'codes') return json_({ ok: true, codes: codes_() });
-    if (req.action === 'learn') {
-      const lock = LockService.getScriptLock();
-      lock.waitLock(20000);
-      try {
-        const added = learn_(req);
-        return json_({ ok: true, added: added, codes: codes_() });
-      } finally {
-        lock.releaseLock();
-      }
-    }
-
     const nk = nickKey_(req.nick);
     if (!nk) return json_({ ok: false, error: 'Falta el apodo' });
     const dev = deviceKey_(req.device);
@@ -171,34 +153,6 @@ function deleteRows_(sh, match) {
     if (match(values[i])) { sh.deleteRow(i + 2); n++; }
   }
   return n;
-}
-
-/* { código: { cat, model, brand, color } } desde la pestaña Códigos */
-function codes_() {
-  const sh = sheet_(CODES_SHEET, CODES_HEADERS);
-  const n = sh.getLastRow() - 1;
-  const out = {};
-  if (n < 1) return out;
-  sh.getRange(2, 1, n, 5).getDisplayValues().forEach(function (r) {
-    const code = String(r[0]).replace(/^'/, '').trim().toUpperCase();
-    if (code && !out[code]) out[code] = { cat: r[1], model: r[2], brand: r[3], color: r[4] };
-  });
-  return out;
-}
-
-/* añade un código nuevo; si ya existe, gana el primero (devuelve false) */
-function learn_(req) {
-  const code = String(req.code || '').trim().toUpperCase();
-  if (!/^(\d{13}|55N[0-9A-Z\-\/.]{1,40})$/.test(code)) throw new Error('Código no válido');
-  const t = req.target || {};
-  const cut = function (v) { return safe_(String(v == null ? '' : v).slice(0, 60)); };
-  if (!t.cat || !t.model || !t.brand) throw new Error('Falta la máquina');
-  if (codes_()[code]) return false;
-  const nick = String(req.nick || '').trim().slice(0, 40);
-  const key = deviceKey_(req.device) || nickKey_(nick);
-  // el código va como texto (con ') para que el Sheet no lo convierta en número
-  sheet_(CODES_SHEET, CODES_HEADERS).appendRow(["'" + code, cut(t.cat), cut(t.model), cut(t.brand), cut(t.color), new Date(), safe_(nick), key]);
-  return true;
 }
 
 function sheet_(name, headers) {

@@ -76,14 +76,6 @@ Para ver también **cuántas veces abren la app** (aunque no guarden) y **los bo
 una pestaña **Eventos** que solo crece: una fila por apertura, guardado y borrado. No la edites.
 Si no lo actualizas, la app funciona igual; solo faltan esos dos datos.
 
-## Escáner de cajas (/demo/): pestaña «Códigos»
-
-El escáner de prueba comparte entre todos los teléfonos qué máquina es cada código de barras.
-Con el `Code.gs` nuevo implementado (ver abajo), la primera vez que alguien enseña un código se
-crea la pestaña **Códigos** con una fila por código. El primero que enseña un código lo fija;
-si alguien se equivoca, corrige o borra esa fila a mano. Sin el script nuevo, cada teléfono
-recuerda solo los códigos que aprendió él.
-
 ## Si cambias el script más adelante
 
 Después de editar `Code.gs`: **Implementar → Gestionar implementaciones → ✏️ (editar) →

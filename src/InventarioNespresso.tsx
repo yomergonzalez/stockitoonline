@@ -2167,4 +2167,4 @@ export default function InventarioNespresso() {
 }
 
 /* para los tests (src/__tests__): la lógica pura del recuento */
-export { CATEGORIES, BRANDS, keysFor, buildCounts, modelTotalIn, catTotalIn, linesOf, SHEETS_URL };
+export { CATEGORIES, BRANDS, keysFor, buildCounts, modelTotalIn, catTotalIn, linesOf };

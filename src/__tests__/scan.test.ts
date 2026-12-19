@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { describe, it, expect } from "vitest";
-import { mergeCodes, acceptCode, isValidTarget, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard, allTargets } from "../demo/scanLogic";
+import { acceptCode, isValidTarget, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard, allTargets } from "../demo/scanLogic";
 
 describe("escáner de prueba (/demo)", () => {
   it("solo acepta EAN-13 y códigos 55N", () => {
@@ -38,15 +38,5 @@ describe("escáner de prueba (/demo)", () => {
     expect(g("A", 3000)).toBe(true); // la siguiente caja igual
     expect(g("B", 3100)).toBe(true); // otra caja distinta
     expect(g("A", 3200)).toBe(true);
-  });
-
-  it("en este móvil manda lo aprendido aquí, luego la lista de todos, luego los de serie", () => {
-    const pop = { cat: "vertuo", model: "Pop", brand: "krups", color: "Blanca" };
-    const plus = { cat: "vertuo", model: "Plus", brand: "krups", color: "Negra" };
-    const m = mergeCodes({ A: pop, B: pop }, { B: plus, C: plus, X: { cat: "vertuo", model: "Nada", brand: "krups", color: "" } }, { C: pop });
-    expect(m.A).toEqual({ ...pop, src: "serie" });
-    expect(m.B).toEqual({ ...plus, src: "todos" });
-    expect(m.C).toEqual({ ...pop, src: "aqui" });
-    expect(m.X).toBeUndefined(); // fila del Sheet que no existe en el catálogo
   });
 });
