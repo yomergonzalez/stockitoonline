@@ -6,7 +6,7 @@ import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 import { ScanLine, X, Undo2, Minus, Keyboard, Copy, Check, ChevronDown, Trash2 } from "lucide-react";
 import { CATEGORIES, BRANDS } from "../InventarioNespresso";
-import { FORMATS, acceptCode, SEED_CODES, mergeCodes, fetchSharedCodes, shareCode, targetLabel, isValidTarget, allTargets, targetKey, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard } from "./scanLogic";
+import { FORMATS, acceptCode, SEED_CODES, mergeCodes, fetchSharedCodes, shareCode, targetLabel, isValidTarget, allTargets, targetKey, bump, tallyTotal, tallyRows, tallyText } from "./scanLogic";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
 prepareZXingModule({ overrides: { locateFile: (p, prefix) => (p.endsWith(".wasm") ? wasmUrl : prefix + p) } });
@@ -26,6 +26,13 @@ const BOX = { w: 0.84, h: 0.34 };
 
 const buzz = (ms = 40) => { try { navigator.vibrate?.(ms); } catch {} };
 let audioCtx;
+/* Safari solo deja sonar audio que se activa con un toque: se llama al pulsar */
+const unlockAudio = () => {
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  } catch {}
+};
 const beep = (ok = true) => {
   try {
     audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
@@ -56,6 +63,10 @@ export default function ScanDemo() {
   const pausedRef = useRef(false);
   const codesRef = useRef(codes);
   codesRef.current = codes;
+  // mantener para leer: solo se lee mientras el botón está pulsado, y una caja por pulsación
+  const [armed, setArmed] = useState(false);
+  const armedRef = useRef(false);
+  const arm = (on) => { armedRef.current = on; setArmed(on); if (on) unlockAudio(); };
   pausedRef.current = !!unknown || typing;
 
   useEffect(() => { localStorage.setItem(TALLY_KEY, JSON.stringify(tally)); }, [tally]);
@@ -102,6 +113,7 @@ export default function ScanDemo() {
   };
 
   const startCam = async () => {
+    unlockAudio();
     setCam("starting"); setCamErr("");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -127,12 +139,11 @@ export default function ScanDemo() {
     const detector = new BarcodeDetector({ formats: FORMATS });
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    const guard = makeRepeatGuard(1200);
     let alive = true, busy = false, timer;
     const tick = async () => {
       if (!alive) return;
       const v = videoRef.current, view = viewRef.current;
-      if (!busy && !pausedRef.current && v?.videoWidth && view) {
+      if (!busy && armedRef.current && !pausedRef.current && v?.videoWidth && view) {
         busy = true;
         try {
           // object-fit: cover → qué parte del vídeo cae dentro del recuadro
@@ -145,7 +156,7 @@ export default function ScanDemo() {
           ctx.drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
           const found = await detector.detect(canvas);
           const code = found.map((b) => acceptCode(b.format, b.rawValue)).find(Boolean) || null;
-          if (guard(code, performance.now())) handleRef.current(code);
+          if (code && armedRef.current) { arm(false); handleRef.current(code); }
         } catch {}
         busy = false;
       }
@@ -192,9 +203,9 @@ export default function ScanDemo() {
           {cam === "on" && (
             <>
               {/* oscurece fuera del recuadro */}
-              <div className="absolute pointer-events-none" style={{ left: `${(1 - BOX.w) * 50}%`, top: `${(1 - BOX.h) * 50}%`, width: `${BOX.w * 100}%`, height: `${BOX.h * 100}%`, borderRadius: 10, boxShadow: "0 0 0 2000px rgba(20,17,20,.55)", border: `2px solid ${unknown ? "#E7B65C" : "#fff"}` }} />
-              <div className="absolute pointer-events-none" style={{ left: `${(1 - BOX.w) * 50 + 2}%`, right: `${(1 - BOX.w) * 50 + 2}%`, top: "50%", height: 2, background: "rgba(226,185,212,.85)" }} />
-              <p className="absolute left-0 right-0 text-center" style={{ bottom: 12, color: "#fff", fontSize: 13, opacity: 0.9 }}>Apunta al código de barras de la etiqueta</p>
+              <div className="absolute pointer-events-none" style={{ left: `${(1 - BOX.w) * 50}%`, top: `${(1 - BOX.h) * 50}%`, width: `${BOX.w * 100}%`, height: `${BOX.h * 100}%`, borderRadius: 10, boxShadow: `0 0 0 2000px rgba(20,17,20,${armed ? ".55" : ".35"})`, border: `2px ${armed ? "solid" : "dashed"} ${unknown ? "#E7B65C" : armed ? "#fff" : "rgba(255,255,255,.6)"}` }} />
+              {armed && <div className="absolute pointer-events-none" style={{ left: `${(1 - BOX.w) * 50 + 2}%`, right: `${(1 - BOX.w) * 50 + 2}%`, top: "50%", height: 2, background: "rgba(226,185,212,.95)", boxShadow: "0 0 8px rgba(226,185,212,.9)" }} />}
+              <p className="absolute left-0 right-0 text-center" style={{ bottom: 12, color: "#fff", fontSize: 13, opacity: 0.9 }}>{armed ? "Leyendo…" : "Apunta a la etiqueta y mantén pulsado"}</p>
               <button onClick={stopCam} aria-label="Cerrar cámara" className="absolute flex items-center justify-center" style={{ top: 10, right: 10, width: 36, height: 36, borderRadius: 999, background: "rgba(0,0,0,.45)", color: "#fff" }}><X size={18} /></button>
             </>
           )}
@@ -209,6 +220,19 @@ export default function ScanDemo() {
             </div>
           )}
         </div>
+
+        {cam === "on" && (
+          <button
+            onPointerDown={(e) => { e.preventDefault(); if (!unknown) arm(true); }}
+            onPointerUp={() => arm(false)} onPointerLeave={() => arm(false)} onPointerCancel={() => arm(false)}
+            onContextMenu={(e) => e.preventDefault()}
+            aria-pressed={armed}
+            className="w-full flex items-center justify-center"
+            style={{ marginTop: 10, gap: 8, height: 64, borderRadius: 999, background: armed ? C.ink : C.accent, color: "#fff", fontWeight: 600, fontSize: 17,
+              touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", transform: armed ? "scale(.98)" : "none", transition: "transform .08s, background .08s" }}>
+            <ScanLine size={20} /> {armed ? "Leyendo… suelta para parar" : "Mantén pulsado para leer"}
+          </button>
+        )}
 
         <div className="flex justify-end" style={{ marginTop: 8 }}>
           <button onClick={() => setTyping(true)} className="flex items-center" style={{ gap: 6, fontSize: 13, color: C.muted, padding: "6px 4px" }}><Keyboard size={15} /> Escribir código</button>
