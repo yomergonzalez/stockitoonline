@@ -8,4 +8,4 @@ workers_dev = true
 [[d1_databases]]
 binding = "DB"
 database_name = "stockito"
-database_id = "PENDIENTE" # sale de `npx wrangler d1 create stockito`
+database_id = "995225a3-63c1-4552-8893-e3e33b098318"
