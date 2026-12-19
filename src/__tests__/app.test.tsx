@@ -174,6 +174,18 @@ describe("historial", () => {
     expect(await screen.findByRole("dialog", { name: "Conteo guardado" })).toBeTruthy();
   });
 
+  test("la pantalla principal lleva a Resúmenes guardados cuando hay alguno", async () => {
+    seed({ nick: "Carlos", history: [entry("1", LAST_WEEK, { vertuo: { Pop: { krups: { Blanca: 1 } } } })] });
+    await start();
+    fireEvent.click(btn("Resúmenes guardados"));
+    expect(await screen.findByRole("dialog", { name: "Resúmenes guardados" })).toBeTruthy();
+  });
+
+  test("sin resúmenes guardados no aparece el botón", async () => {
+    await start();
+    expect(screen.queryByRole("button", { name: "Resúmenes guardados" })).toBeNull();
+  });
+
   test("eliminar pide dos toques y lo quita del historial", async () => {
     seed({
       nick: "Carlos",

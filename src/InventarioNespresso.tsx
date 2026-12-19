@@ -1751,6 +1751,14 @@ export default function InventarioNespresso() {
             className="linkbtn flex-1 flex items-center justify-center gap-2.5" style={primaryBtn}>
             Resumen <ArrowRight size={18} />
           </button>
+          {visibleHistory.length > 0 && (
+            <button onClick={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} aria-label="Resúmenes guardados"
+              className="linkbtn rounded-full flex flex-col items-center justify-center flex-shrink-0"
+              style={{ width: 80, height: 52, gap: 2, border: `1px solid ${LINE}`, background: "var(--st-chip)", color: INK }}>
+              <History size={19} />
+              <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
+            </button>
+          )}
           <button onClick={() => setShowMenu(true)} aria-label="Más: resúmenes guardados, revisión, nombre, reiniciar"
             className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
             style={{ width: 52, height: 52, border: `1px solid ${LINE}`, background: "var(--st-chip)", color: INK }}>
