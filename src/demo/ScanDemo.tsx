@@ -6,13 +6,16 @@ import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 import { ScanLine, X, Undo2, Minus, Keyboard, Copy, Check, ChevronDown, Trash2 } from "lucide-react";
 import { CATEGORIES, BRANDS } from "../InventarioNespresso";
-import { FORMATS, acceptCode, SEED_CODES, targetLabel, isValidTarget, allTargets, targetKey, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard } from "./scanLogic";
+import { FORMATS, acceptCode, SEED_CODES, mergeCodes, fetchSharedCodes, shareCode, targetLabel, isValidTarget, allTargets, targetKey, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard } from "./scanLogic";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
 prepareZXingModule({ overrides: { locateFile: (p, prefix) => (p.endsWith(".wasm") ? wasmUrl : prefix + p) } });
 
 const TALLY_KEY = "scan-demo-conteo";
-const CODES_KEY = "scan-demo-codigos";
+const CODES_KEY = "scan-demo-codigos"; // aprendidos en este móvil
+const SHARED_KEY = "scan-demo-compartidos"; // copia de la lista de todos (Cloudflare; sirve sin red)
+const PENDING_KEY = "scan-demo-pendientes"; // aprendidos aquí que aún no llegaron a la lista de todos
+const who = () => ({ nick: localStorage.getItem("conteo-apodo") || "", device: localStorage.getItem("conteo-dispositivo") || "" });
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 
 const C = { bg: "#ECE8E3", surface: "#FFFFFF", ink: "#1E1A1D", muted: "#625A60", faint: "#8C8389", line: "#D9D3CC", accent: "#5E2750", accentSoft: "#F1E6EE", ok: "#2E8B57", warn: "#8A5F00" };
@@ -33,7 +36,10 @@ const beep = (ok = true) => {
 };
 
 export default function ScanDemo() {
-  const [codes, setCodes] = useState(() => ({ ...SEED_CODES, ...load(CODES_KEY, {}) }));
+  const [local, setLocal] = useState(() => load(CODES_KEY, {}));
+  const [shared, setShared] = useState(() => load(SHARED_KEY, {}));
+  const [pending, setPending] = useState(() => load(PENDING_KEY, []));
+  const codes = mergeCodes(SEED_CODES, shared, local);
   const [tally, setTally] = useState(() => load(TALLY_KEY, {}));
   const [cam, setCam] = useState("off"); // off | starting | on | error
   const [camErr, setCamErr] = useState("");
@@ -53,7 +59,25 @@ export default function ScanDemo() {
   pausedRef.current = !!unknown || typing;
 
   useEffect(() => { localStorage.setItem(TALLY_KEY, JSON.stringify(tally)); }, [tally]);
-  useEffect(() => { localStorage.setItem(CODES_KEY, JSON.stringify(codes)); }, [codes]);
+  useEffect(() => { localStorage.setItem(CODES_KEY, JSON.stringify(local)); }, [local]);
+  useEffect(() => { localStorage.setItem(SHARED_KEY, JSON.stringify(shared)); }, [shared]);
+  useEffect(() => { localStorage.setItem(PENDING_KEY, JSON.stringify(pending)); }, [pending]);
+
+  /* al abrir y al volver la red: baja la lista de todos y sube lo aprendido aquí */
+  const localRef = useRef(local); localRef.current = local;
+  const pendingRef = useRef(pending); pendingRef.current = pending;
+  const sync = async () => {
+    try {
+      let list = await fetchSharedCodes();
+      for (const code of pendingRef.current) {
+        const t = localRef.current[code];
+        if (t) list = await shareCode(code, t, who());
+        setPending((p) => p.filter((c) => c !== code));
+      }
+      setShared(list);
+    } catch {}
+  };
+  useEffect(() => { sync(); window.addEventListener("online", sync); return () => window.removeEventListener("online", sync); }, []);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
 
   /* un código aceptado entra aquí (cámara o teclado) */
@@ -134,7 +158,10 @@ export default function ScanDemo() {
   useEffect(() => () => streamRef.current?.getTracks().forEach((t) => t.stop()), []);
 
   const assign = (t) => {
-    setCodes((p) => ({ ...p, [unknown]: { cat: t.cat, model: t.model, brand: t.brand, color: t.color } }));
+    const code = unknown, target = { cat: t.cat, model: t.model, brand: t.brand, color: t.color };
+    setLocal((p) => ({ ...p, [code]: target }));
+    setPending((p) => (p.includes(code) ? p : [...p, code]));
+    shareCode(code, target, who()).then((list) => { setShared(list); setPending((p) => p.filter((c) => c !== code)); }).catch(() => {});
     setTally((p) => bump(p, t, 1));
     setToast({ text: `Guardado. +1 ${targetLabel(t)}`, undo: () => setTally((p) => bump(p, t, -1)) });
     setUnknown(null);
@@ -230,14 +257,14 @@ export default function ScanDemo() {
           </button>
           {showCodes && (
             <div style={{ background: C.surface, borderRadius: 12, padding: "4px 14px" }}>
-              {!codeList.length && <p style={{ fontSize: 13, color: C.faint, padding: "10px 0" }}>Aún ninguno. Cuando escanees uno nuevo, te pregunta qué máquina es y lo recuerda.</p>}
+              {!codeList.length && <p style={{ fontSize: 13, color: C.faint, padding: "10px 0" }}>Aún ninguno. Cuando escanees uno nuevo, te pregunta qué máquina es, lo recuerda y lo comparte con los demás.</p>}
               {codeList.map(([code, t]) => (
                 <div key={code} className="flex items-center justify-between" style={{ padding: "8px 0", borderTop: `1px solid #EEEAE5`, gap: 8 }}>
                   <span style={{ minWidth: 0 }}>
                     <span className="block" style={{ fontSize: 14 }}>{targetLabel(t)}</span>
-                    <span className="block" style={{ fontSize: 12, color: C.faint, fontVariantNumeric: "tabular-nums" }}>{code}</span>
+                    <span className="block" style={{ fontSize: 12, color: C.faint, fontVariantNumeric: "tabular-nums" }}>{code} · {t.src === "aqui" ? (pending.includes(code) ? "aprendido aquí, sin compartir aún" : "aprendido aquí") : t.src === "todos" ? "de la lista de todos" : "de serie"}</span>
                   </span>
-                  <button aria-label={`Olvidar ${code}`} onClick={() => setCodes((p) => { const n = { ...p }; delete n[code]; return n; })} style={{ color: C.faint, padding: 6 }}><Trash2 size={15} /></button>
+                  {t.src === "aqui" && <button aria-label={`Olvidar ${code}`} onClick={() => { setLocal((p) => { const n = { ...p }; delete n[code]; return n; }); setPending((p) => p.filter((c) => c !== code)); }} style={{ color: C.faint, padding: 6 }}><Trash2 size={15} /></button>}
                 </div>
               ))}
             </div>
@@ -289,7 +316,7 @@ function AssignSheet({ code, onPick, onSkip }) {
     <BottomSheet onClose={onSkip} label="Código nuevo">
       <p style={{ fontSize: 12, fontWeight: 600, color: C.warn, textTransform: "uppercase", letterSpacing: ".06em" }}>Código nuevo</p>
       <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600, margin: "4px 0 2px" }}>¿Qué máquina es?</h2>
-      <p style={{ fontSize: 13, color: C.muted, fontVariantNumeric: "tabular-nums" }}>{code} · lo recordará para la próxima caja</p>
+      <p style={{ fontSize: 13, color: C.muted, fontVariantNumeric: "tabular-nums" }}>{code} · se guarda para la próxima caja y para los demás</p>
 
       <h3 style={{ fontSize: 13, color: C.muted, margin: "16px 0 8px" }}>Modelo</h3>
       {CATEGORIES.map((cat) => (

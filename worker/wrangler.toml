@@ -1,0 +1,11 @@
+# Stockito API (lista compartida de códigos del escáner)
+# Desplegar: cd worker && npx wrangler deploy
+name = "stockito-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "stockito"
+database_id = "PENDIENTE" # sale de `npx wrangler d1 create stockito`

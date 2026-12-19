@@ -76,3 +76,31 @@ export const makeRepeatGuard = (gapMs = 1200) => {
     return fresh;
   };
 };
+
+/* Lista compartida: Worker de Cloudflare + D1 (carpeta worker/). Vacío = cada móvil recuerda solo lo suyo.
+   Se rellena con la URL *.workers.dev después del primer `wrangler deploy`. */
+export const CODES_API = "";
+
+/* Orden de prioridad Orden de prioridad en este móvil:
+   lo que se aprendió aquí > la lista de todos > los de serie. */
+export const mergeCodes = (seed, shared, local) => {
+  const out = {};
+  for (const [src, list] of [["serie", seed], ["todos", shared], ["aqui", local]])
+    for (const [code, t] of Object.entries(list || {})) if (isValidTarget(t)) out[code] = { ...t, src };
+  return out;
+};
+
+const api = async (init) => {
+  if (!CODES_API) throw new Error("Sin lista compartida");
+  const res = await fetch(`${CODES_API}/codes`, init);
+  const data = await res.json();
+  if (!data?.ok) throw new Error(data?.error || "Error de la lista de códigos");
+  return data.codes || {};
+};
+export const fetchSharedCodes = () => api();
+export const shareCode = (code, target, who = {}) => {
+  const { cat, model, brand, color } = target;
+  // text/plain: sin petición previa de CORS
+  return api({ method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ code, target: { cat, model, brand, color }, nick: who.nick || "", device: who.device || "" }) });
+};
