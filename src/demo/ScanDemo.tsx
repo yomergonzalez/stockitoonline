@@ -1,12 +1,18 @@
 // @ts-nocheck
-/* Stockito · escáner de cajas (prototipo). Vive en /demo/ y no toca el conteo real:
-   guarda en sus propias claves (scan-demo-*). */
+/* Stockito · escáner de cajas (prototipo). Vive en /demo/. Lo escaneado se guarda aparte
+   (scan-demo-*) hasta que se pulsa «Pasar al conteo», que lo suma a la zona elegida del conteo
+   de la app (conteo-actual) y abre la app. */
 import { useEffect, useRef, useState } from "react";
 import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
-import { ScanLine, X, Undo2, Minus, Keyboard, Copy, Check, ChevronDown, Trash2 } from "lucide-react";
-import { CATEGORIES, BRANDS } from "../InventarioNespresso";
-import { FORMATS, acceptCode, SEED_CODES, mergeCodes, fetchSharedCodes, shareCode, targetLabel, isValidTarget, allTargets, targetKey, bump, tallyTotal, tallyRows, tallyText } from "./scanLogic";
+import {
+  Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus,
+} from "@phosphor-icons/react";
+import { CATEGORIES, BRANDS, swatchFor } from "../InventarioNespresso";
+import {
+  FORMATS, acceptCode, SEED_CODES, mergeCodes, fetchSharedCodes, shareCode, targetLabel, isValidTarget, allTargets, targetKey,
+  bump, tallyTotal, tallyRows, tallyText, applyToCount,
+} from "./scanLogic";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
 prepareZXingModule({ overrides: { locateFile: (p, prefix) => (p.endsWith(".wasm") ? wasmUrl : prefix + p) } });
@@ -18,13 +24,33 @@ const PENDING_KEY = "scan-demo-pendientes"; // aprendidos aquí que aún no lleg
 const who = () => ({ nick: localStorage.getItem("conteo-apodo") || "", device: localStorage.getItem("conteo-dispositivo") || "" });
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 
-const C = { bg: "#ECE8E3", surface: "#FFFFFF", ink: "#1E1A1D", muted: "#625A60", faint: "#8C8389", line: "#D9D3CC", accent: "#5E2750", accentSoft: "#F1E6EE", ok: "#2E8B57", warn: "#8A5F00" };
+const C = { bg: "#ECE8E3", ink: "#1E1A1D", muted: "#625A60", faint: "#8C8389", accent: "#5E2750", accentSoft: "#F1E6EE", danger: "#A23A2A" };
+const SANS = "'Geist Variable', Geist, system-ui, -apple-system, sans-serif";
 const SERIF = "'Fraunces Variable', Fraunces, Georgia, serif";
+const GLASS_CARD = { background: "rgba(255,255,255,.62)", WebkitBackdropFilter: "blur(18px) saturate(180%)", backdropFilter: "blur(18px) saturate(180%)", border: "1px solid rgba(255,255,255,.85)", borderRadius: 20, boxShadow: "inset 0 1px 0 #fff, 0 6px 20px rgba(30,26,29,.07)" };
+const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
+const DARK_GLASS = { background: "rgba(20,17,20,.45)", WebkitBackdropFilter: "blur(10px) saturate(160%)", backdropFilter: "blur(10px) saturate(160%)", border: "1px solid rgba(255,255,255,.18)" };
+const WHITE_GLASS = { background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", border: "1px solid rgba(255,255,255,.9)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)" };
+const ZONES = [["fuera", "Mostrador", "Fuera del POS", Storefront], ["dentro", "Depósito", "Dentro, almacén", Package]];
 
 // recuadro de lectura, en fracción del visor (solo se lee lo que hay dentro)
-const BOX = { w: 0.84, h: 0.34 };
+const BOX = { w: 0.82, h: 0.36 };
+
+const CSS = `
+@keyframes sd-sweep { 0% { top: 8% } 50% { top: 88% } 100% { top: 8% } }
+@keyframes sd-pop { 0% { transform: translate(-50%,-50%) scale(.6); opacity: 0 } 25% { transform: translate(-50%,-50%) scale(1.08); opacity: 1 } 70% { opacity: 1 } 100% { transform: translate(-50%,-50%) scale(1); opacity: 0 } }
+@keyframes sd-ring { 0% { box-shadow: 0 0 0 0 rgba(94,39,80,.45) } 100% { box-shadow: 0 0 0 18px rgba(94,39,80,0) } }
+@keyframes sd-in { from { transform: translateY(8px); opacity: 0 } to { transform: none; opacity: 1 } }
+.sd-sweep { animation: sd-sweep 1.6s ease-in-out infinite }
+.sd-pop { animation: sd-pop .75s ease-out forwards }
+.sd-ring { animation: sd-ring 1s ease-out infinite }
+.sd-in { animation: sd-in .22s ease-out }
+@media (prefers-reduced-motion: reduce) { .sd-sweep, .sd-pop, .sd-ring, .sd-in { animation: none } }
+`;
 
 const buzz = (ms = 40) => { try { navigator.vibrate?.(ms); } catch {} };
+
+/* ── sonido: un «tin» de dos notas al leer; dos notas graves y suaves si el código es nuevo ── */
 let audioCtx;
 /* Safari solo deja sonar audio que se activa con un toque: se llama al pulsar */
 const unlockAudio = () => {
@@ -33,14 +59,29 @@ const unlockAudio = () => {
     if (audioCtx.state === "suspended") audioCtx.resume();
   } catch {}
 };
-const beep = (ok = true) => {
+const note = (freq, at, dur, vol) => {
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = "sine"; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.008); // ataque corto, sin clic
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g).connect(audioCtx.destination); o.start(at); o.stop(at + dur + 0.02);
+};
+const chime = (ok = true) => {
   try {
     audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
-    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-    o.frequency.value = ok ? 1320 : 440; g.gain.value = 0.06;
-    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + (ok ? 0.08 : 0.18));
+    const t = audioCtx.currentTime + 0.01;
+    if (ok) { note(1318.5, t, 0.12, 0.12); note(1975.5, t + 0.07, 0.22, 0.1); } // Mi6 → Si6, sube: «hecho»
+    else { note(659.3, t, 0.16, 0.1); note(523.3, t + 0.12, 0.28, 0.09); } // Mi5 → Do5, baja: «¿qué es?»
   } catch {}
 };
+
+function Dot({ name, size = 14 }) {
+  const c = swatchFor(name);
+  return <span aria-hidden="true" className="inline-block rounded-full flex-shrink-0" style={{ width: size, height: size, background: c || "#DCD6CF", boxShadow: "inset 0 0 0 1.5px rgba(0,0,0,.22)" }} />;
+}
+
+const brandLabel = (id) => BRANDS.find((b) => b.id === id)?.label || id;
 
 export default function ScanDemo() {
   const [local, setLocal] = useState(() => load(CODES_KEY, {}));
@@ -50,12 +91,17 @@ export default function ScanDemo() {
   const [tally, setTally] = useState(() => load(TALLY_KEY, {}));
   const [cam, setCam] = useState("off"); // off | starting | on | error
   const [camErr, setCamErr] = useState("");
+  const [hasTorch, setHasTorch] = useState(false); // el móvil deja encender la linterna desde la web
+  const [torchLock, setTorchLock] = useState(false); // linterna fija (si no, solo mientras se pulsa)
   const [toast, setToast] = useState(null); // { text, undo }
+  const [flash, setFlash] = useState(null); // { ok, key } animación en el visor tras leer
+  const [last, setLast] = useState(null); // última caja sumada, para «Deshacer»
   const [unknown, setUnknown] = useState(null); // código sin dueño → hoja «¿Qué máquina es?»
   const [typing, setTyping] = useState(false);
   const [showCodes, setShowCodes] = useState(false);
   const [copied, setCopied] = useState(false);
   const [armClear, setArmClear] = useState(false);
+  const [sending, setSending] = useState(false); // hoja «Pasar al conteo»
 
   const videoRef = useRef(null);
   const viewRef = useRef(null);
@@ -63,11 +109,24 @@ export default function ScanDemo() {
   const pausedRef = useRef(false);
   const codesRef = useRef(codes);
   codesRef.current = codes;
-  // mantener para leer: solo se lee mientras el botón está pulsado, y una caja por pulsación
+  const torchRef = useRef({ has: false, lock: false, on: false });
+  torchRef.current.has = hasTorch; torchRef.current.lock = torchLock;
+  const setTorchHW = (on) => {
+    const t = torchRef.current, track = streamRef.current?.getVideoTracks()[0];
+    if (!t.has || !track || t.on === on) return;
+    t.on = on;
+    track.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {});
+  };
+  // mantener para leer: solo se lee mientras el botón está pulsado, y una caja por pulsación.
+  // La linterna se enciende mientras se pulsa (o siempre, si se fijó con su botón).
   const [armed, setArmed] = useState(false);
   const armedRef = useRef(false);
-  const arm = (on) => { armedRef.current = on; setArmed(on); if (on) unlockAudio(); };
-  pausedRef.current = !!unknown || typing;
+  const arm = (on) => {
+    armedRef.current = on; setArmed(on);
+    if (on) unlockAudio();
+    setTorchHW(on || torchRef.current.lock);
+  };
+  pausedRef.current = !!unknown || typing || sending;
 
   useEffect(() => { localStorage.setItem(TALLY_KEY, JSON.stringify(tally)); }, [tally]);
   useEffect(() => { localStorage.setItem(CODES_KEY, JSON.stringify(local)); }, [local]);
@@ -90,16 +149,25 @@ export default function ScanDemo() {
   };
   useEffect(() => { sync(); window.addEventListener("online", sync); return () => window.removeEventListener("online", sync); }, []);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 800); return () => clearTimeout(t); }, [flash]);
+
+  const undoOne = (t) => { setTally((p) => bump(p, t, -1)); setLast(null); };
+  const addOne = (t, text) => {
+    setTally((p) => bump(p, t, 1));
+    setLast(t);
+    setToast({ text, undo: () => undoOne(t) });
+  };
 
   /* un código aceptado entra aquí (cámara o teclado) */
   const handleCode = (code) => {
     const t = codesRef.current[code];
     if (t && isValidTarget(t)) {
-      setTally((p) => bump(p, t, 1));
-      buzz(); beep(true);
-      setToast({ text: `+1 ${targetLabel(t)}`, undo: () => setTally((p) => bump(p, t, -1)) });
+      buzz(); chime(true);
+      setFlash({ ok: true, key: Date.now() });
+      addOne(t, `+1 ${targetLabel(t)}`);
     } else {
-      buzz(120); beep(false);
+      buzz(120); chime(false);
+      setFlash({ ok: false, key: Date.now() });
       setUnknown(code);
     }
   };
@@ -109,6 +177,8 @@ export default function ScanDemo() {
   const stopCam = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
+    torchRef.current.on = false;
+    setHasTorch(false); setTorchLock(false);
     setCam("off");
   };
 
@@ -123,6 +193,7 @@ export default function ScanDemo() {
       streamRef.current = stream;
       const track = stream.getVideoTracks()[0];
       try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch {}
+      try { if (track.getCapabilities?.().torch) setHasTorch(true); } catch {}
       const v = videoRef.current;
       v.srcObject = stream;
       await v.play();
@@ -131,6 +202,13 @@ export default function ScanDemo() {
       setCam("error");
       setCamErr(e?.name === "NotAllowedError" ? "No hay permiso para la cámara. Actívalo en Ajustes › Safari › Cámara, o sigue contando a mano." : "No se pudo abrir la cámara. Sigue contando a mano.");
     }
+  };
+
+  const toggleTorchLock = () => {
+    const on = !torchLock;
+    torchRef.current.lock = on;
+    setTorchLock(on);
+    setTorchHW(on || armedRef.current);
   };
 
   /* bucle de lectura: recorta el recuadro del vídeo y lo pasa al lector */
@@ -173,76 +251,140 @@ export default function ScanDemo() {
     setLocal((p) => ({ ...p, [code]: target }));
     setPending((p) => (p.includes(code) ? p : [...p, code]));
     shareCode(code, target, who()).then((list) => { setShared(list); setPending((p) => p.filter((c) => c !== code)); }).catch(() => {});
-    setTally((p) => bump(p, t, 1));
-    setToast({ text: `Guardado. +1 ${targetLabel(t)}`, undo: () => setTally((p) => bump(p, t, -1)) });
+    addOne(t, `Aprendido. +1 ${targetLabel(t)}`);
     setUnknown(null);
+  };
+
+  /* «Pasar al conteo»: suma a la zona elegida del conteo de la app y la abre */
+  const zonesOn = (load("conteo-ajustes", {}) || {}).zones !== false;
+  const sendToCount = (zone) => {
+    const { next, resetFrom } = applyToCount(load("conteo-actual", null), load("conteo-historial", []), tally, zone, zonesOn);
+    localStorage.setItem("conteo-actual", JSON.stringify(next));
+    if (resetFrom) localStorage.setItem("conteo-oferta-vista", resetFrom); // la app no ofrece «¿Seguir con el último?»
+    localStorage.setItem(TALLY_KEY, "{}");
+    setTally({});
+    stopCam();
+    window.location.href = "../";
   };
 
   const rows = tallyRows(tally);
   const total = tallyTotal(tally);
   const codeList = Object.entries(codes);
+  const cajas = (n) => (n === 1 ? "caja" : "cajas");
 
   const copy = async () => {
     try { await navigator.clipboard.writeText(tallyText(tally)); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch {}
   };
 
+  const boxStyle = { left: `${(1 - BOX.w) * 50}%`, top: `${(1 - BOX.h) * 50}%`, width: `${BOX.w * 100}%`, height: `${BOX.h * 100}%` };
+  const cornerColor = flash ? (flash.ok ? "#7FD3A1" : "#F2C46B") : unknown ? "#F2C46B" : armed ? "#E2B9D4" : "rgba(255,255,255,.9)";
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
   return (
-    <div style={{ minHeight: "100%", background: C.bg, color: C.ink, paddingBottom: 40 }}>
-      <div style={{ maxWidth: 480, margin: "0 auto", padding: "14px 16px 0" }}>
+    <div className="relative" style={{ minHeight: "100%", background: C.bg, color: C.ink, paddingBottom: 48, overflow: "hidden" }}>
+      <style>{CSS}</style>
+      {/* manchas suaves detrás, como en la app */}
+      <div aria-hidden="true" className="pointer-events-none" style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
+        <div style={{ position: "absolute", width: 360, height: 360, left: -140, top: 420, borderRadius: "50%", background: "#C9A3BC", filter: "blur(80px)", opacity: 0.5 }} />
+        <div style={{ position: "absolute", width: 320, height: 320, right: -150, top: "55%", borderRadius: "50%", background: "#E3C6A6", filter: "blur(80px)", opacity: 0.55 }} />
+      </div>
+
+      <div className="relative" style={{ maxWidth: 480, margin: "0 auto", padding: "14px 16px 0" }}>
         <header className="flex items-center justify-between" style={{ marginBottom: 12 }}>
-          <div className="flex items-baseline" style={{ gap: 8 }}>
-            <span style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600, letterSpacing: "-0.02em" }}>stockito</span>
-            <span style={{ fontSize: 12, fontWeight: 600, color: C.accent, background: C.accentSoft, borderRadius: 999, padding: "2px 8px" }}>escáner · prueba</span>
+          <div className="flex items-center" style={{ gap: 8 }}>
+            <span style={{ fontFamily: SANS, fontSize: 17, fontWeight: 700, letterSpacing: "0.14em" }}>STOCKITO</span>
+            <span style={{ fontSize: 12, fontWeight: 600, color: C.accent, background: C.accentSoft, borderRadius: 999, padding: "2px 9px" }}>escáner</span>
           </div>
-          <a href="../" style={{ fontSize: 13, color: C.muted }}>Ir a la app</a>
+          <a href="../" style={{ fontSize: 13, color: C.muted, borderRadius: 999, padding: "6px 12px", ...WHITE_GLASS }}>Contar a mano</a>
         </header>
 
         {/* visor */}
-        <div ref={viewRef} className="relative overflow-hidden" style={{ height: "42vh", minHeight: 240, borderRadius: 16, background: "#141114" }}>
-          <video ref={videoRef} playsInline muted className="absolute inset-0 w-full h-full" style={{ objectFit: "cover", opacity: cam === "on" ? 1 : 0 }} />
+        <div ref={viewRef} className="relative overflow-hidden" style={{ height: "44vh", minHeight: 260, borderRadius: 24, background: "radial-gradient(120% 90% at 50% 40%, #3A2735, #141114)", boxShadow: "0 10px 30px rgba(30,26,29,.18)" }}>
+          <video ref={videoRef} playsInline muted className="absolute inset-0 w-full h-full" style={{ objectFit: "cover", opacity: cam === "on" ? 1 : 0, transition: "opacity .3s" }} />
           {cam === "on" && (
             <>
               {/* oscurece fuera del recuadro */}
-              <div className="absolute pointer-events-none" style={{ left: `${(1 - BOX.w) * 50}%`, top: `${(1 - BOX.h) * 50}%`, width: `${BOX.w * 100}%`, height: `${BOX.h * 100}%`, borderRadius: 10, boxShadow: `0 0 0 2000px rgba(20,17,20,${armed ? ".55" : ".35"})`, border: `2px ${armed ? "solid" : "dashed"} ${unknown ? "#E7B65C" : armed ? "#fff" : "rgba(255,255,255,.6)"}` }} />
-              {armed && <div className="absolute pointer-events-none" style={{ left: `${(1 - BOX.w) * 50 + 2}%`, right: `${(1 - BOX.w) * 50 + 2}%`, top: "50%", height: 2, background: "rgba(226,185,212,.95)", boxShadow: "0 0 8px rgba(226,185,212,.9)" }} />}
-              <p className="absolute left-0 right-0 text-center" style={{ bottom: 12, color: "#fff", fontSize: 13, opacity: 0.9 }}>{armed ? "Leyendo…" : "Apunta a la etiqueta y mantén pulsado"}</p>
-              <button onClick={stopCam} aria-label="Cerrar cámara" className="absolute flex items-center justify-center" style={{ top: 10, right: 10, width: 36, height: 36, borderRadius: 999, background: "rgba(0,0,0,.45)", color: "#fff" }}><X size={18} /></button>
+              <div className="absolute pointer-events-none" style={{ ...boxStyle, borderRadius: 14, boxShadow: `0 0 0 2000px rgba(20,17,20,${armed ? ".58" : ".42"})`, transition: "box-shadow .15s" }} />
+              {/* esquinas */}
+              <div className="absolute pointer-events-none" style={boxStyle}>
+                {[["left", "top"], ["right", "top"], ["left", "bottom"], ["right", "bottom"]].map(([x, y]) => (
+                  <span key={x + y} className="absolute" style={{ [x]: -2, [y]: -2, width: 30, height: 30, borderColor: cornerColor, borderStyle: "solid", borderWidth: 0, [`border${cap(x)}Width`]: 4, [`border${cap(y)}Width`]: 4, [`border${cap(y)}${cap(x)}Radius`]: 14, transition: "border-color .15s" }} />
+                ))}
+                {armed && <span className="sd-sweep absolute" style={{ left: "4%", right: "4%", height: 2, borderRadius: 2, background: "#E2B9D4", boxShadow: "0 0 12px 2px rgba(226,185,212,.8)" }} />}
+              </div>
+              {flash && (
+                <div key={flash.key} className="sd-pop absolute flex items-center pointer-events-none" style={{ left: "50%", top: "50%", gap: 8, borderRadius: 999, padding: "10px 16px", color: "#fff", fontWeight: 600, fontSize: 16, background: flash.ok ? "rgba(46,139,87,.92)" : "rgba(201,138,27,.94)", boxShadow: "0 6px 20px rgba(0,0,0,.3)", whiteSpace: "nowrap" }}>
+                  {flash.ok ? <><Check size={18} weight="bold" /> +1</> : "Código nuevo"}
+                </div>
+              )}
+              {/* arriba: total, linterna y cerrar */}
+              <div className="absolute flex items-center" style={{ top: 12, left: 12, gap: 5, borderRadius: 999, padding: "6px 12px", color: "#fff", fontSize: 13, fontWeight: 600, ...DARK_GLASS }}>
+                <span style={{ fontVariantNumeric: "tabular-nums" }}>{total}</span> <span style={{ opacity: 0.8, fontWeight: 500 }}>{cajas(total)}</span>
+              </div>
+              <div className="absolute flex" style={{ top: 10, right: 10, gap: 8 }}>
+                {hasTorch && (
+                  <button onClick={toggleTorchLock} aria-label={torchLock ? "Linterna solo al pulsar" : "Dejar la linterna encendida"} aria-pressed={torchLock} className="flex items-center justify-center"
+                    style={{ width: 40, height: 40, borderRadius: 999, color: torchLock ? C.ink : "#fff", ...(torchLock ? { background: "#FFE9A8" } : DARK_GLASS) }}>
+                    <Flashlight size={20} weight={torchLock ? "fill" : "regular"} />
+                  </button>
+                )}
+                <button onClick={stopCam} aria-label="Cerrar cámara" className="flex items-center justify-center" style={{ width: 40, height: 40, borderRadius: 999, color: "#fff", ...DARK_GLASS }}><X size={18} weight="bold" /></button>
+              </div>
+              <p className="absolute left-0 right-0 text-center pointer-events-none" style={{ bottom: 14, color: "#fff", fontSize: 13, opacity: 0.92, textShadow: "0 1px 6px rgba(0,0,0,.5)" }}>
+                {armed ? "Leyendo…" : "Encaja el código de barras y mantén pulsado"}
+              </p>
             </>
           )}
           {cam !== "on" && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: 24, gap: 14, color: "#fff" }}>
-              <ScanLine size={36} style={{ opacity: 0.85 }} />
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: 24, gap: 16, color: "#fff" }}>
+              <div className="flex items-center justify-center" style={{ width: 64, height: 64, borderRadius: 20, ...DARK_GLASS }}><Barcode size={34} /></div>
               {cam === "error" ? <p style={{ fontSize: 14, maxWidth: 300, opacity: 0.9 }}>{camErr}</p>
-                : <p style={{ fontSize: 14, maxWidth: 280, opacity: 0.85 }}>Escanea cada caja: suma una al modelo y color que toque.</p>}
-              <button onClick={startCam} disabled={cam === "starting"} style={{ background: C.accent, color: "#fff", borderRadius: 999, padding: "12px 22px", fontWeight: 600, fontSize: 15 }}>
+                : <p style={{ fontSize: 15, maxWidth: 270, opacity: 0.9, lineHeight: 1.4 }}>Escanea cada caja y suma una al modelo y color que toque.</p>}
+              <button onClick={startCam} disabled={cam === "starting"} style={{ background: C.accent, color: "#fff", borderRadius: 999, padding: "13px 24px", fontWeight: 600, fontSize: 15, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.35)" }}>
                 {cam === "starting" ? "Abriendo cámara…" : cam === "error" ? "Probar otra vez" : "Escanear cajas"}
               </button>
             </div>
           )}
         </div>
 
+        {/* mandos: escribir · disparador · deshacer */}
         {cam === "on" && (
-          <button
-            onPointerDown={(e) => { e.preventDefault(); if (!unknown) arm(true); }}
-            onPointerUp={() => arm(false)} onPointerLeave={() => arm(false)} onPointerCancel={() => arm(false)}
-            onContextMenu={(e) => e.preventDefault()}
-            aria-pressed={armed}
-            className="w-full flex items-center justify-center"
-            style={{ marginTop: 10, gap: 8, height: 64, borderRadius: 999, background: armed ? C.ink : C.accent, color: "#fff", fontWeight: 600, fontSize: 17,
-              touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", transform: armed ? "scale(.98)" : "none", transition: "transform .08s, background .08s" }}>
-            <ScanLine size={20} /> {armed ? "Leyendo… suelta para parar" : "Mantén pulsado para leer"}
-          </button>
+          <div className="flex items-center justify-between" style={{ marginTop: 14, padding: "0 10px" }}>
+            <button onClick={() => setTyping(true)} aria-label="Escribir código" className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: C.ink, ...WHITE_GLASS }}><Keyboard size={22} /></button>
+            <div className="flex flex-col items-center" style={{ gap: 6 }}>
+              <button
+                onPointerDown={(e) => { e.preventDefault(); if (!unknown) arm(true); }}
+                onPointerUp={() => arm(false)} onPointerLeave={() => arm(false)} onPointerCancel={() => arm(false)}
+                onContextMenu={(e) => e.preventDefault()}
+                aria-label="Mantén pulsado para leer" aria-pressed={armed}
+                className={`flex items-center justify-center ${armed ? "sd-ring" : ""}`}
+                style={{ width: 84, height: 84, borderRadius: 999, background: "#fff", padding: 5, boxShadow: "0 4px 16px rgba(30,26,29,.18)", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
+                <span className="flex items-center justify-center w-full h-full" style={{ borderRadius: 999, background: armed ? "#3F1A36" : C.accent, color: "#fff", transform: armed ? "scale(.9)" : "none", transition: "transform .1s, background .1s", boxShadow: "inset 0 1px 0 rgba(255,255,255,.25)" }}>
+                  <Barcode size={32} weight={armed ? "bold" : "regular"} />
+                </span>
+              </button>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: armed ? C.accent : C.muted }}>{armed ? "Suelta para parar" : "Mantén pulsado"}</span>
+            </div>
+            <button onClick={() => { if (last) { undoOne(last); setToast(null); } }} disabled={!last} aria-label="Deshacer la última caja"
+              className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: last ? C.ink : "#B8B0B5", ...WHITE_GLASS }}><ArrowCounterClockwise size={22} /></button>
+          </div>
+        )}
+        {cam === "on" && last && (
+          <div key={targetKey(last) + total} className="sd-in flex items-center justify-center" style={{ marginTop: 10, gap: 8, fontSize: 13.5, color: C.muted }}>
+            <span>Última:</span> <Dot name={last.color} size={12} /> <span style={{ color: C.ink, fontWeight: 550 }}>{targetLabel(last)}</span>
+          </div>
+        )}
+        {cam !== "on" && (
+          <div className="flex justify-end" style={{ marginTop: 10 }}>
+            <button onClick={() => setTyping(true)} className="flex items-center" style={{ gap: 6, fontSize: 13, color: C.muted, padding: "6px 4px" }}><Keyboard size={16} /> Escribir código</button>
+          </div>
         )}
 
-        <div className="flex justify-end" style={{ marginTop: 8 }}>
-          <button onClick={() => setTyping(true)} className="flex items-center" style={{ gap: 6, fontSize: 13, color: C.muted, padding: "6px 4px" }}><Keyboard size={15} /> Escribir código</button>
-        </div>
-
         {/* lo escaneado */}
-        <section style={{ marginTop: 6, background: C.surface, borderRadius: 14, padding: "14px 16px", boxShadow: "0 1px 2px rgba(30,26,29,.06),0 4px 14px rgba(30,26,29,.06)" }}>
-          <div className="flex items-baseline justify-between" style={{ marginBottom: rows.length ? 8 : 0 }}>
-            <h2 style={{ fontSize: 13, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: ".06em" }}>Escaneado</h2>
-            <span><span style={{ fontFamily: SERIF, fontSize: 30, fontWeight: 500 }}>{total}</span> <span style={{ fontFamily: SERIF, fontStyle: "italic", color: C.muted }}>{total === 1 ? "caja" : "cajas"}</span></span>
+        <section style={{ marginTop: 14, padding: "16px 16px 14px", ...GLASS_CARD }}>
+          <div className="flex items-baseline justify-between" style={{ marginBottom: rows.length ? 6 : 0 }}>
+            <h2 style={{ fontSize: 12, fontWeight: 650, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em" }}>Escaneado</h2>
+            <span><span style={{ fontFamily: SERIF, fontSize: 32, fontWeight: 500, fontVariationSettings: "'SOFT' 100" }}>{total}</span> <span style={{ fontFamily: SERIF, fontStyle: "italic", color: C.muted }}>{cajas(total)}</span></span>
           </div>
           {!rows.length && <p style={{ fontSize: 14, color: C.faint, marginTop: 4 }}>Todavía nada. Cada caja leída aparece aquí.</p>}
           {CATEGORIES.map((cat) => {
@@ -252,11 +394,14 @@ export default function ScanDemo() {
               <div key={cat.id} style={{ marginTop: 6 }}>
                 <div style={{ fontFamily: SERIF, fontSize: 16, fontWeight: 600, margin: "6px 0 2px" }}>{cat.name}</div>
                 {rs.map((r) => (
-                  <div key={targetKey(r)} className="flex items-center justify-between" style={{ padding: "8px 0", borderTop: `1px solid #EEEAE5` }}>
-                    <span style={{ fontSize: 15 }}>{targetLabel(r)}</span>
-                    <span className="flex items-center" style={{ gap: 10 }}>
-                      <button aria-label={`Quitar una ${targetLabel(r)}`} onClick={() => setTally((p) => bump(p, r, -1))} className="flex items-center justify-center" style={{ width: 32, height: 32, borderRadius: 999, border: `1px solid ${C.line}`, color: C.muted }}><Minus size={15} /></button>
-                      <span style={{ minWidth: 22, textAlign: "right", fontWeight: 600, fontVariantNumeric: "tabular-nums", fontSize: 16 }}>{r.n}</span>
+                  <div key={targetKey(r)} className="flex items-center justify-between" style={{ padding: "8px 0", borderTop: "1px solid rgba(30,26,29,.07)", gap: 10 }}>
+                    <span className="flex items-center" style={{ gap: 10, minWidth: 0 }}>
+                      <Dot name={r.color} />
+                      <span style={{ fontSize: 15 }}>{r.model} <span style={{ color: C.muted }}>· {brandLabel(r.brand)}{r.color ? ` · ${r.color}` : ""}</span></span>
+                    </span>
+                    <span className="flex items-center flex-shrink-0" style={{ gap: 10 }}>
+                      <button aria-label={`Quitar una ${targetLabel(r)}`} onClick={() => setTally((p) => bump(p, r, -1))} className="flex items-center justify-center" style={{ width: 32, height: 32, borderRadius: 999, color: C.muted, ...WHITE_GLASS }}><Minus size={14} weight="bold" /></button>
+                      <span style={{ minWidth: 22, textAlign: "right", fontWeight: 650, fontVariantNumeric: "tabular-nums", fontSize: 16 }}>{r.n}</span>
                     </span>
                   </div>
                 ))}
@@ -264,50 +409,57 @@ export default function ScanDemo() {
             );
           })}
           {!!rows.length && (
-            <div className="flex" style={{ gap: 10, marginTop: 12 }}>
-              <button onClick={copy} className="flex items-center justify-center flex-1" style={{ gap: 6, borderRadius: 999, padding: "10px 14px", background: C.ink, color: "#fff", fontWeight: 600, fontSize: 14 }}>
-                {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? "Copiado" : "Copiar resumen"}
+            <>
+              <button onClick={() => { arm(false); setSending(true); }} className="w-full flex items-center justify-center" style={{ marginTop: 14, gap: 8, borderRadius: 999, padding: "14px 16px", background: C.accent, color: "#fff", fontWeight: 650, fontSize: 16, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.28)" }}>
+                Pasar al conteo <ArrowRight size={18} weight="bold" />
               </button>
-              <button onClick={() => { if (armClear) { setTally({}); setArmClear(false); } else { setArmClear(true); setTimeout(() => setArmClear(false), 4000); } }} className="flex items-center justify-center" style={{ gap: 6, borderRadius: 999, padding: "10px 14px", border: `1px solid ${armClear ? "#A23A2A" : C.line}`, color: armClear ? "#A23A2A" : C.muted, fontSize: 14 }}>{armClear ? "¿Borrar todo?" : "Empezar de cero"}</button>
-            </div>
+              <div className="flex justify-center" style={{ gap: 18, marginTop: 10 }}>
+                <button onClick={copy} className="flex items-center" style={{ gap: 6, fontSize: 13.5, color: C.muted, padding: 4 }}>{copied ? <Check size={15} weight="bold" /> : <Copy size={15} />} {copied ? "Copiado" : "Copiar"}</button>
+                <button onClick={() => { if (armClear) { setTally({}); setLast(null); setArmClear(false); } else { setArmClear(true); setTimeout(() => setArmClear(false), 4000); } }} className="flex items-center" style={{ gap: 6, fontSize: 13.5, color: armClear ? C.danger : C.muted, padding: 4 }}><Trash size={15} /> {armClear ? "¿Borrar todo?" : "Empezar de cero"}</button>
+              </div>
+            </>
           )}
         </section>
 
         {/* códigos conocidos */}
         <section style={{ marginTop: 12 }}>
-          <button onClick={() => setShowCodes((s) => !s)} className="flex items-center justify-between w-full" style={{ padding: "10px 2px", fontSize: 14, color: C.muted }}>
+          <button onClick={() => setShowCodes((s) => !s)} className="flex items-center justify-between w-full" style={{ padding: "10px 4px", fontSize: 14, color: C.muted }}>
             <span>Códigos conocidos · {codeList.length}</span>
-            <ChevronDown size={16} style={{ transform: showCodes ? "rotate(180deg)" : "none" }} />
+            <CaretDown size={16} weight="bold" style={{ transform: showCodes ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
           </button>
           {showCodes && (
-            <div style={{ background: C.surface, borderRadius: 12, padding: "4px 14px" }}>
+            <div style={{ padding: "4px 14px", ...GLASS_CARD, borderRadius: 16 }}>
               {!codeList.length && <p style={{ fontSize: 13, color: C.faint, padding: "10px 0" }}>Aún ninguno. Cuando escanees uno nuevo, te pregunta qué máquina es, lo recuerda y lo comparte con los demás.</p>}
-              {codeList.map(([code, t]) => (
-                <div key={code} className="flex items-center justify-between" style={{ padding: "8px 0", borderTop: `1px solid #EEEAE5`, gap: 8 }}>
-                  <span style={{ minWidth: 0 }}>
-                    <span className="block" style={{ fontSize: 14 }}>{targetLabel(t)}</span>
-                    <span className="block" style={{ fontSize: 12, color: C.faint, fontVariantNumeric: "tabular-nums" }}>{code} · {t.src === "aqui" ? (pending.includes(code) ? "aprendido aquí, sin compartir aún" : "aprendido aquí") : t.src === "todos" ? "de la lista de todos" : "de serie"}</span>
+              {codeList.map(([code, t], i) => (
+                <div key={code} className="flex items-center justify-between" style={{ padding: "9px 0", borderTop: i ? "1px solid rgba(30,26,29,.07)" : "none", gap: 8 }}>
+                  <span className="flex items-center" style={{ gap: 10, minWidth: 0 }}>
+                    <Dot name={t.color} size={12} />
+                    <span style={{ minWidth: 0 }}>
+                      <span className="block" style={{ fontSize: 14 }}>{targetLabel(t)}</span>
+                      <span className="block" style={{ fontSize: 12, color: C.faint, fontVariantNumeric: "tabular-nums" }}>{code} · {t.src === "aqui" ? (pending.includes(code) ? "aprendido aquí, sin compartir aún" : "aprendido aquí") : t.src === "todos" ? "de la lista de todos" : "de serie"}</span>
+                    </span>
                   </span>
-                  {t.src === "aqui" && <button aria-label={`Olvidar ${code}`} onClick={() => { setLocal((p) => { const n = { ...p }; delete n[code]; return n; }); setPending((p) => p.filter((c) => c !== code)); }} style={{ color: C.faint, padding: 6 }}><Trash2 size={15} /></button>}
+                  {t.src === "aqui" && <button aria-label={`Olvidar ${code}`} onClick={() => { setLocal((p) => { const n = { ...p }; delete n[code]; return n; }); setPending((p) => p.filter((c) => c !== code)); }} style={{ color: C.faint, padding: 6 }}><Trash size={15} /></button>}
                 </div>
               ))}
             </div>
           )}
         </section>
-        <p style={{ fontSize: 12, color: C.faint, marginTop: 14, lineHeight: 1.5 }}>Prototipo. Lo que escanees aquí no cambia tu conteo de la app.</p>
+        <p style={{ fontSize: 12, color: C.faint, marginTop: 14, lineHeight: 1.5 }}>Prototipo. Lo escaneado no entra en tu conteo hasta que pulses «Pasar al conteo».</p>
       </div>
 
       {toast && (
         <div className="fixed left-0 right-0 flex justify-center" style={{ bottom: 20, zIndex: 50, padding: "0 16px" }}>
-          <div role="status" className="flex items-center" style={{ gap: 12, background: C.ink, color: "#fff", borderRadius: 999, padding: "10px 10px 10px 18px", fontSize: 15, fontWeight: 500, boxShadow: "0 6px 20px rgba(0,0,0,.25)" }}>
+          <div role="status" className="sd-in flex items-center" style={{ gap: 12, color: "#fff", borderRadius: 999, padding: "8px 8px 8px 18px", fontSize: 15, fontWeight: 500, ...INK_GLASS }}>
             <span>{toast.text}</span>
-            <button onClick={() => { toast.undo(); setToast(null); }} className="flex items-center" style={{ gap: 4, background: C.bg, color: C.ink, borderRadius: 999, padding: "6px 12px", fontSize: 13, fontWeight: 600 }}><Undo2 size={14} /> Deshacer</button>
+            <button onClick={() => { toast.undo(); setToast(null); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}><ArrowCounterClockwise size={14} weight="bold" /> Deshacer</button>
           </div>
         </div>
       )}
 
       {unknown && <AssignSheet code={unknown} onPick={assign} onSkip={() => setUnknown(null)} />}
       {typing && <TypeSheet onClose={() => setTyping(false)} onCode={(c) => { setTyping(false); handleCode(c); }} />}
+      {sending && <SendSheet total={total} zonesOn={zonesOn} onClose={() => setSending(false)} onSend={sendToCount} />}
     </div>
   );
 }
@@ -315,10 +467,37 @@ export default function ScanDemo() {
 function BottomSheet({ children, onClose, label }) {
   return (
     <div className="fixed inset-0 flex items-end justify-center" style={{ zIndex: 60, background: "rgba(30,26,29,.45)" }} onClick={onClose}>
-      <div role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, maxHeight: "85vh", overflow: "auto", background: C.bg, borderRadius: "18px 18px 0 0", padding: "18px 16px 28px" }}>
+      <div role="dialog" aria-label={label} className="sd-in" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, maxHeight: "85vh", overflow: "auto", background: C.bg, borderRadius: "22px 22px 0 0", padding: "10px 16px 28px" }}>
+        <div aria-hidden="true" style={{ width: 38, height: 5, borderRadius: 3, background: "#CFC8C1", margin: "0 auto 14px" }} />
         {children}
       </div>
     </div>
+  );
+}
+
+/* «Pasar al conteo»: ¿Mostrador o Depósito? (sin zonas en ajustes, un solo botón) */
+function SendSheet({ total, zonesOn, onClose, onSend }) {
+  return (
+    <BottomSheet onClose={onClose} label="Pasar al conteo">
+      <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600 }}>{zonesOn ? "¿Dónde las has escaneado?" : "Pasar al conteo"}</h2>
+      <p style={{ fontSize: 14, color: C.muted, margin: "4px 0 16px" }}>Se suman {total} {total === 1 ? "caja" : "cajas"} a lo que ya tengas contado y se abre la app para revisar y enviar.</p>
+      {zonesOn ? (
+        <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          {ZONES.map(([id, name, sub, Icon]) => (
+            <button key={id} onClick={() => onSend(id)} className="flex flex-col items-start" style={{ gap: 18, padding: 16, textAlign: "left", ...GLASS_CARD, borderRadius: 18 }}>
+              <span className="flex items-center justify-center" style={{ width: 44, height: 44, borderRadius: 14, background: C.accentSoft, color: C.accent }}><Icon size={24} /></span>
+              <span>
+                <span className="block" style={{ fontSize: 17, fontWeight: 650 }}>{name}</span>
+                <span className="block" style={{ fontSize: 13, color: C.muted }}>{sub}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <button onClick={() => onSend("fuera")} className="w-full" style={{ borderRadius: 999, padding: "14px 16px", background: C.accent, color: "#fff", fontWeight: 650, fontSize: 16 }}>Sumar al conteo</button>
+      )}
+      <button onClick={onClose} style={{ marginTop: 14, width: "100%", padding: 10, fontSize: 14, color: C.muted }}>Seguir escaneando</button>
+    </BottomSheet>
   );
 }
 
@@ -335,10 +514,10 @@ function AssignSheet({ code, onPick, onSkip }) {
   useEffect(() => { if (model && brands.length === 1) setBrand(brands[0]); }, [model]);
   useEffect(() => { if (brand && colors.length === 1 && colors[0].color === "") onPick(colors[0]); }, [brand]);
 
-  const chip = (active) => ({ borderRadius: 999, padding: "9px 14px", fontSize: 14, fontWeight: 500, border: `1px solid ${active ? C.accent : C.line}`, background: active ? C.accentSoft : C.surface, color: C.ink });
+  const chip = (active) => ({ borderRadius: 999, padding: "9px 14px", fontSize: 14, fontWeight: 500, color: C.ink, ...(active ? { background: C.accentSoft, border: `1.5px solid ${C.accent}` } : WHITE_GLASS) });
   return (
     <BottomSheet onClose={onSkip} label="Código nuevo">
-      <p style={{ fontSize: 12, fontWeight: 600, color: C.warn, textTransform: "uppercase", letterSpacing: ".06em" }}>Código nuevo</p>
+      <p style={{ fontSize: 12, fontWeight: 650, color: "#8A5F00", textTransform: "uppercase", letterSpacing: ".08em" }}>Código nuevo</p>
       <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600, margin: "4px 0 2px" }}>¿Qué máquina es?</h2>
       <p style={{ fontSize: 13, color: C.muted, fontVariantNumeric: "tabular-nums" }}>{code} · se guarda para la próxima caja y para los demás</p>
 
@@ -359,7 +538,7 @@ function AssignSheet({ code, onPick, onSkip }) {
         <>
           <h3 style={{ fontSize: 13, color: C.muted, margin: "14px 0 8px" }}>Marca</h3>
           <div className="flex flex-wrap" style={{ gap: 6 }}>
-            {brands.map((b) => <button key={b} onClick={() => setBrand(b)} style={chip(brand === b)}>{BRANDS.find((x) => x.id === b)?.label}</button>)}
+            {brands.map((b) => <button key={b} onClick={() => setBrand(b)} style={chip(brand === b)}>{brandLabel(b)}</button>)}
           </div>
         </>
       )}
@@ -368,12 +547,12 @@ function AssignSheet({ code, onPick, onSkip }) {
         <>
           <h3 style={{ fontSize: 13, color: C.muted, margin: "14px 0 8px" }}>Color</h3>
           <div className="flex flex-wrap" style={{ gap: 6 }}>
-            {colors.map((t) => <button key={t.color} onClick={() => onPick(t)} style={chip(false)}>{t.color}</button>)}
+            {colors.map((t) => <button key={t.color} onClick={() => onPick(t)} className="flex items-center" style={{ gap: 8, ...chip(false) }}><Dot name={t.color} size={14} /> {t.color}</button>)}
           </div>
         </>
       )}
 
-      <button onClick={onSkip} style={{ marginTop: 20, width: "100%", borderRadius: 999, padding: "12px 14px", border: `1px solid ${C.line}`, color: C.muted, fontSize: 14, background: "transparent" }}>No es una máquina, ignorar</button>
+      <button onClick={onSkip} style={{ marginTop: 20, width: "100%", borderRadius: 999, padding: "12px 14px", color: C.muted, fontSize: 14, ...WHITE_GLASS }}>No es una máquina, ignorar</button>
     </BottomSheet>
   );
 }
@@ -393,10 +572,10 @@ function TypeSheet({ onClose, onCode }) {
       <h2 style={{ fontFamily: SERIF, fontSize: 22, fontWeight: 600, marginBottom: 10 }}>Escribir código</h2>
       <form onSubmit={submit} className="flex" style={{ gap: 8 }}>
         <input autoFocus value={v} onChange={(e) => { setV(e.target.value); setErr(""); }} inputMode="text" placeholder="8412345678905" aria-label="Código"
-          style={{ flex: 1, borderRadius: 12, border: `1px solid ${C.line}`, padding: "12px 14px", fontSize: 16, background: C.surface }} />
+          style={{ flex: 1, borderRadius: 14, padding: "12px 14px", fontSize: 16, ...WHITE_GLASS }} />
         <button type="submit" style={{ borderRadius: 999, padding: "0 18px", background: C.accent, color: "#fff", fontWeight: 600 }}>Sumar</button>
       </form>
-      {err && <p style={{ fontSize: 13, color: "#A23A2A", marginTop: 8 }}>{err}</p>}
+      {err && <p style={{ fontSize: 13, color: C.danger, marginTop: 8 }}>{err}</p>}
     </BottomSheet>
   );
 }

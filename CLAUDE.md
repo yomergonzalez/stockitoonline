@@ -15,7 +15,7 @@ Live at **https://stockito.online**.
 - **Tailwind CSS v4** via the `@tailwindcss/vite` plugin — there is **no `tailwind.config`**;
   styling is `@import "tailwindcss"` in [src/index.css](src/index.css) plus inline `style={}` objects.
 - Icons: **Phosphor** (`@phosphor-icons/react`) behind [src/icons.tsx](src/icons.tsx), which keeps the old lucide names
-  (regular by default, bold for + − ✓ and arrows, fill for done states). `src/demo/` still uses lucide-react.
+  (regular by default, bold for + − ✓ and arrows, fill for done states). `src/demo/` (scanner) imports Phosphor directly.
 - No backend, no router, no Redux. Persistence is `localStorage`. The shared summary image is
   drawn by hand on a canvas (`makeInventoryImage`), always in the light theme.
 - Type is **"Editorial"** (Yomer, 29 Nov 2026): **Fraunces** (soft serif, `serif()` helper, `SOFT` 100) for the

@@ -50,3 +50,53 @@ describe("escáner de prueba (/demo)", () => {
     expect(m.X).toBeUndefined(); // fila del Sheet que no existe en el catálogo
   });
 });
+
+import { applyToCount } from "../demo/scanLogic";
+import { buildCounts } from "../InventarioNespresso";
+
+describe("Pasar al conteo", () => {
+  const pop = { "vertuo/Pop/krups/Blanca": 3 };
+  const day = (d) => new Date(`2026-12-${d}T12:00:00`).getTime();
+
+  it("suma a la zona elegida sin tocar lo que ya había", () => {
+    const counts = buildCounts(); counts.vertuo.Pop.krups.Blanca = 2; counts.original.Pixie.krups[""] = 1;
+    const stored = { counts, extras: [{ name: "Aeroccino", qty: 1 }], reviewed: { "vertuo/Pop": true }, zone: "fuera", other: null };
+    const { next, resetFrom } = applyToCount(stored, [], pop, "fuera", true, day(26));
+    expect(resetFrom).toBeNull();
+    expect(next.counts.vertuo.Pop.krups.Blanca).toBe(5);
+    expect(next.counts.original.Pixie.krups[""]).toBe(1);
+    expect(next.extras).toEqual([{ name: "Aeroccino", qty: 1 }]);
+    expect(next.reviewed).toEqual({ "vertuo/Pop": true });
+  });
+
+  it("Depósito con Mostrador abierto: va a la otra zona", () => {
+    const { next } = applyToCount({ counts: buildCounts(), zone: "fuera", other: null }, [], pop, "dentro", true, day(26));
+    expect(next.zone).toBe("fuera");
+    expect(next.counts.vertuo.Pop.krups.Blanca).toBe(0);
+    expect(next.other.counts.vertuo.Pop.krups.Blanca).toBe(3);
+  });
+
+  it("sin zonas: siempre a la lista única", () => {
+    const { next } = applyToCount(null, [], pop, "dentro", false, day(26));
+    expect(next.counts.vertuo.Pop.krups.Blanca).toBe(3);
+    expect(next.other).toBeUndefined();
+  });
+
+  it("si el contador tiene el conteo ya guardado de la semana pasada, empieza de 0", () => {
+    const old = buildCounts(); old.vertuo.Next.delonghi.Blanca = 4;
+    const history = [{ id: "h1", at: new Date(day(19)).toISOString(), counts: old, extras: [] }];
+    const { next, resetFrom } = applyToCount({ counts: old, extras: [], zone: "fuera" }, history, pop, "fuera", true, day(26));
+    expect(resetFrom).toBe("h1");
+    expect(next.counts.vertuo.Next.delonghi.Blanca).toBe(0);
+    expect(next.counts.vertuo.Pop.krups.Blanca).toBe(3);
+  });
+
+  it("si hay cambios sin guardar, no se borra nada", () => {
+    const old = buildCounts(); old.vertuo.Next.delonghi.Blanca = 4;
+    const live = buildCounts(); live.vertuo.Next.delonghi.Blanca = 5;
+    const history = [{ id: "h1", at: new Date(day(19)).toISOString(), counts: old, extras: [] }];
+    const { next, resetFrom } = applyToCount({ counts: live, extras: [], zone: "fuera" }, history, pop, "fuera", true, day(26));
+    expect(resetFrom).toBeNull();
+    expect(next.counts.vertuo.Next.delonghi.Blanca).toBe(5);
+  });
+});
