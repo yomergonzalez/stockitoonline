@@ -11,7 +11,7 @@ import {
 import { CATEGORIES, BRANDS, swatchFor } from "../InventarioNespresso";
 import {
   FORMATS, acceptCode, SEED_CODES, mergeCodes, fetchSharedCodes, shareCode, targetLabel, isValidTarget, allTargets, targetKey,
-  bump, tallyTotal, tallyRows, tallyText, applyToCount,
+  bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage,
 } from "./scanLogic";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
@@ -20,6 +20,7 @@ prepareZXingModule({ overrides: { locateFile: (p, prefix) => (p.endsWith(".wasm"
 const TALLY_KEY = "scan-demo-conteo";
 const CODES_KEY = "scan-demo-codigos"; // aprendidos en este móvil
 const SHARED_KEY = "scan-demo-compartidos"; // copia de la lista de todos (Cloudflare; sirve sin red)
+const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
 const PENDING_KEY = "scan-demo-pendientes"; // aprendidos aquí que aún no llegaron a la lista de todos
 const who = () => ({ nick: localStorage.getItem("conteo-apodo") || "", device: localStorage.getItem("conteo-dispositivo") || "" });
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -102,6 +103,15 @@ export default function ScanDemo() {
   const [copied, setCopied] = useState(false);
   const [armClear, setArmClear] = useState(false);
   const [sending, setSending] = useState(false); // hoja «Pasar al conteo»
+  // «Registrar modelo»: escanear una caja (p. ej. al venderla) solo para enseñar su código, sin sumarla
+  const [mode, setMode] = useState(() => {
+    const q = new URLSearchParams(window.location.search).get("modo");
+    if (q === "registrar" || q === "contar") return q;
+    return localStorage.getItem(MODE_KEY) === "registrar" ? "registrar" : "contar";
+  });
+  const registering = mode === "registrar";
+  const modeRef = useRef(mode); modeRef.current = mode;
+  const [recent, setRecent] = useState([]); // registrados en esta sesión: [{ code, t, isNew }]
 
   const videoRef = useRef(null);
   const viewRef = useRef(null);
@@ -129,6 +139,7 @@ export default function ScanDemo() {
   pausedRef.current = !!unknown || typing || sending;
 
   useEffect(() => { localStorage.setItem(TALLY_KEY, JSON.stringify(tally)); }, [tally]);
+  useEffect(() => { localStorage.setItem(MODE_KEY, mode); }, [mode]);
   useEffect(() => { localStorage.setItem(CODES_KEY, JSON.stringify(local)); }, [local]);
   useEffect(() => { localStorage.setItem(SHARED_KEY, JSON.stringify(shared)); }, [shared]);
   useEffect(() => { localStorage.setItem(PENDING_KEY, JSON.stringify(pending)); }, [pending]);
@@ -161,6 +172,14 @@ export default function ScanDemo() {
   /* un código aceptado entra aquí (cámara o teclado) */
   const handleCode = (code) => {
     const t = codesRef.current[code];
+    if (modeRef.current === "registrar" && t && isValidTarget(t)) {
+      // ya lo conocemos: decir cuál es, sin sumar nada
+      buzz(); chime(true);
+      setFlash({ ok: true, key: Date.now(), text: "Ya registrado" });
+      setRecent((r) => [{ code, t, isNew: false }, ...r.filter((x) => x.code !== code)].slice(0, 8));
+      setToast({ text: `Ya registrado: ${targetLabel(t)}` });
+      return;
+    }
     if (t && isValidTarget(t)) {
       buzz(); chime(true);
       setFlash({ ok: true, key: Date.now() });
@@ -251,7 +270,10 @@ export default function ScanDemo() {
     setLocal((p) => ({ ...p, [code]: target }));
     setPending((p) => (p.includes(code) ? p : [...p, code]));
     shareCode(code, target, who()).then((list) => { setShared(list); setPending((p) => p.filter((c) => c !== code)); }).catch(() => {});
-    addOne(t, `Aprendido. +1 ${targetLabel(t)}`);
+    if (modeRef.current === "registrar") {
+      setRecent((r) => [{ code, t, isNew: true }, ...r.filter((x) => x.code !== code)].slice(0, 8));
+      setToast({ text: `Registrado: ${targetLabel(t)}`, undo: () => { setLocal((p) => { const n = { ...p }; delete n[code]; return n; }); setRecent((r) => r.filter((x) => x.code !== code)); } });
+    } else addOne(t, `Aprendido. +1 ${targetLabel(t)}`);
     setUnknown(null);
   };
 
@@ -270,6 +292,7 @@ export default function ScanDemo() {
   const rows = tallyRows(tally);
   const total = tallyTotal(tally);
   const codeList = Object.entries(codes);
+  const cov = coverage(codes);
   const cajas = (n) => (n === 1 ? "caja" : "cajas");
 
   const copy = async () => {
@@ -298,6 +321,14 @@ export default function ScanDemo() {
           <a href="../" style={{ fontSize: 13, color: C.muted, borderRadius: 999, padding: "6px 12px", ...WHITE_GLASS }}>Contar a mano</a>
         </header>
 
+        {/* Contar / Registrar modelo */}
+        <div role="tablist" aria-label="Modo" className="flex" style={{ padding: 4, gap: 4, borderRadius: 999, marginBottom: 12, ...WHITE_GLASS, background: "rgba(255,255,255,.55)" }}>
+          {[["contar", "Contar cajas"], ["registrar", "Registrar modelo"]].map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={mode === id} onClick={() => { arm(false); setMode(id); }} className="flex-1"
+              style={{ borderRadius: 999, padding: "9px 10px", fontSize: 14, fontWeight: 600, color: mode === id ? C.ink : C.muted, background: mode === id ? "#fff" : "transparent", boxShadow: mode === id ? "0 1px 4px rgba(30,26,29,.12)" : "none", transition: "background .15s" }}>{label}</button>
+          ))}
+        </div>
+
         {/* visor */}
         <div ref={viewRef} className="relative overflow-hidden" style={{ height: "44vh", minHeight: 260, borderRadius: 24, background: "radial-gradient(120% 90% at 50% 40%, #3A2735, #141114)", boxShadow: "0 10px 30px rgba(30,26,29,.18)" }}>
           <video ref={videoRef} playsInline muted className="absolute inset-0 w-full h-full" style={{ objectFit: "cover", opacity: cam === "on" ? 1 : 0, transition: "opacity .3s" }} />
@@ -314,12 +345,13 @@ export default function ScanDemo() {
               </div>
               {flash && (
                 <div key={flash.key} className="sd-pop absolute flex items-center pointer-events-none" style={{ left: "50%", top: "50%", gap: 8, borderRadius: 999, padding: "10px 16px", color: "#fff", fontWeight: 600, fontSize: 16, background: flash.ok ? "rgba(46,139,87,.92)" : "rgba(201,138,27,.94)", boxShadow: "0 6px 20px rgba(0,0,0,.3)", whiteSpace: "nowrap" }}>
-                  {flash.ok ? <><Check size={18} weight="bold" /> +1</> : "Código nuevo"}
+                  {flash.ok ? <><Check size={18} weight="bold" /> {flash.text || "+1"}</> : "Código nuevo"}
                 </div>
               )}
               {/* arriba: total, linterna y cerrar */}
               <div className="absolute flex items-center" style={{ top: 12, left: 12, gap: 5, borderRadius: 999, padding: "6px 12px", color: "#fff", fontSize: 13, fontWeight: 600, ...DARK_GLASS }}>
-                <span style={{ fontVariantNumeric: "tabular-nums" }}>{total}</span> <span style={{ opacity: 0.8, fontWeight: 500 }}>{cajas(total)}</span>
+                {registering ? <><span style={{ fontVariantNumeric: "tabular-nums" }}>{cov.done}/{cov.total}</span> <span style={{ opacity: 0.8, fontWeight: 500 }}>registrados</span></>
+                  : <><span style={{ fontVariantNumeric: "tabular-nums" }}>{total}</span> <span style={{ opacity: 0.8, fontWeight: 500 }}>{cajas(total)}</span></>}
               </div>
               <div className="absolute flex" style={{ top: 10, right: 10, gap: 8 }}>
                 {hasTorch && (
@@ -339,9 +371,9 @@ export default function ScanDemo() {
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: 24, gap: 16, color: "#fff" }}>
               <div className="flex items-center justify-center" style={{ width: 64, height: 64, borderRadius: 20, ...DARK_GLASS }}><Barcode size={34} /></div>
               {cam === "error" ? <p style={{ fontSize: 14, maxWidth: 300, opacity: 0.9 }}>{camErr}</p>
-                : <p style={{ fontSize: 15, maxWidth: 270, opacity: 0.9, lineHeight: 1.4 }}>Escanea cada caja y suma una al modelo y color que toque.</p>}
+                : <p style={{ fontSize: 15, maxWidth: 270, opacity: 0.9, lineHeight: 1.4 }}>{registering ? "Escanea una caja y di qué modelo y color es. No suma nada al conteo." : "Escanea cada caja y suma una al modelo y color que toque."}</p>}
               <button onClick={startCam} disabled={cam === "starting"} style={{ background: C.accent, color: "#fff", borderRadius: 999, padding: "13px 24px", fontWeight: 600, fontSize: 15, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.35)" }}>
-                {cam === "starting" ? "Abriendo cámara…" : cam === "error" ? "Probar otra vez" : "Escanear cajas"}
+                {cam === "starting" ? "Abriendo cámara…" : cam === "error" ? "Probar otra vez" : registering ? "Registrar cajas" : "Escanear cajas"}
               </button>
             </div>
           )}
@@ -365,11 +397,11 @@ export default function ScanDemo() {
               </button>
               <span style={{ fontSize: 12.5, fontWeight: 600, color: armed ? C.accent : C.muted }}>{armed ? "Suelta para parar" : "Mantén pulsado"}</span>
             </div>
-            <button onClick={() => { if (last) { undoOne(last); setToast(null); } }} disabled={!last} aria-label="Deshacer la última caja"
-              className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: last ? C.ink : "#B8B0B5", ...WHITE_GLASS }}><ArrowCounterClockwise size={22} /></button>
+            <button onClick={() => { if (last) { undoOne(last); setToast(null); } }} disabled={!last || registering} aria-label="Deshacer la última caja"
+              className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: last && !registering ? C.ink : "#B8B0B5", visibility: registering ? "hidden" : "visible", ...WHITE_GLASS }}><ArrowCounterClockwise size={22} /></button>
           </div>
         )}
-        {cam === "on" && last && (
+        {cam === "on" && last && !registering && (
           <div key={targetKey(last) + total} className="sd-in flex items-center justify-center" style={{ marginTop: 10, gap: 8, fontSize: 13.5, color: C.muted }}>
             <span>Última:</span> <Dot name={last.color} size={12} /> <span style={{ color: C.ink, fontWeight: 550 }}>{targetLabel(last)}</span>
           </div>
@@ -380,8 +412,10 @@ export default function ScanDemo() {
           </div>
         )}
 
+        {registering && <RegisterCard cov={cov} recent={recent} />}
+
         {/* lo escaneado */}
-        <section style={{ marginTop: 14, padding: "16px 16px 14px", ...GLASS_CARD }}>
+        {!registering && <section style={{ marginTop: 14, padding: "16px 16px 14px", ...GLASS_CARD }}>
           <div className="flex items-baseline justify-between" style={{ marginBottom: rows.length ? 6 : 0 }}>
             <h2 style={{ fontSize: 12, fontWeight: 650, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em" }}>Escaneado</h2>
             <span><span style={{ fontFamily: SERIF, fontSize: 32, fontWeight: 500, fontVariationSettings: "'SOFT' 100" }}>{total}</span> <span style={{ fontFamily: SERIF, fontStyle: "italic", color: C.muted }}>{cajas(total)}</span></span>
@@ -419,7 +453,7 @@ export default function ScanDemo() {
               </div>
             </>
           )}
-        </section>
+        </section>}
 
         {/* códigos conocidos */}
         <section style={{ marginTop: 12 }}>
@@ -452,7 +486,7 @@ export default function ScanDemo() {
         <div className="fixed left-0 right-0 flex justify-center" style={{ bottom: 20, zIndex: 50, padding: "0 16px" }}>
           <div role="status" className="sd-in flex items-center" style={{ gap: 12, color: "#fff", borderRadius: 999, padding: "8px 8px 8px 18px", fontSize: 15, fontWeight: 500, ...INK_GLASS }}>
             <span>{toast.text}</span>
-            <button onClick={() => { toast.undo(); setToast(null); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}><ArrowCounterClockwise size={14} weight="bold" /> Deshacer</button>
+            {toast.undo ? <button onClick={() => { toast.undo(); setToast(null); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}><ArrowCounterClockwise size={14} weight="bold" /> Deshacer</button> : <span style={{ width: 8 }} />}
           </div>
         </div>
       )}
@@ -461,6 +495,36 @@ export default function ScanDemo() {
       {typing && <TypeSheet onClose={() => setTyping(false)} onCode={(c) => { setTyping(false); handleCode(c); }} />}
       {sending && <SendSheet total={total} zonesOn={zonesOn} onClose={() => setSending(false)} onSend={sendToCount} />}
     </div>
+  );
+}
+
+/* «Registrar modelo»: progreso y lo último registrado */
+function RegisterCard({ cov, recent }) {
+  const pct = cov.total ? Math.round((cov.done / cov.total) * 100) : 0;
+  return (
+    <section style={{ marginTop: 14, padding: "16px 16px 14px", ...GLASS_CARD }}>
+      <div className="flex items-baseline justify-between">
+        <h2 style={{ fontSize: 12, fontWeight: 650, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em" }}>Registrados</h2>
+        <span><span style={{ fontFamily: SERIF, fontSize: 32, fontWeight: 500, fontVariationSettings: "'SOFT' 100" }}>{cov.done}</span> <span style={{ fontFamily: SERIF, fontStyle: "italic", color: C.muted }}>de {cov.total}</span></span>
+      </div>
+      <div aria-hidden="true" style={{ height: 6, borderRadius: 3, background: "rgba(30,26,29,.08)", margin: "8px 0 6px", overflow: "hidden" }}>
+        <div style={{ width: `${pct}%`, height: "100%", background: C.accent, borderRadius: 3, transition: "width .3s" }} />
+      </div>
+      <p style={{ fontSize: 13, color: C.muted }}>Modelos y colores que ya se reconocen al escanear, en todos los móviles.</p>
+      {recent.length > 0 && (
+        <div style={{ marginTop: 10 }}>
+          {recent.map(({ code, t, isNew }) => (
+            <div key={code} className="sd-in flex items-center justify-between" style={{ padding: "8px 0", borderTop: "1px solid rgba(30,26,29,.07)", gap: 10 }}>
+              <span className="flex items-center" style={{ gap: 10, minWidth: 0 }}><Dot name={t.color} /> <span style={{ fontSize: 15 }}>{targetLabel(t)}</span></span>
+              <span style={{ fontSize: 12, fontWeight: 600, borderRadius: 999, padding: "3px 9px", flexShrink: 0, ...(isNew ? { background: "#E2EEE5", color: "#1F6B47" } : { background: "rgba(30,26,29,.06)", color: C.muted }) }}>{isNew ? "Nuevo" : "Ya estaba"}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {cov.missing.length > 0 && cov.missing.length <= 12 && (
+        <p style={{ fontSize: 12.5, color: C.faint, marginTop: 10, lineHeight: 1.5 }}>Faltan: {cov.missing.map(targetLabel).join(", ")}</p>
+      )}
+    </section>
   );
 }
 
