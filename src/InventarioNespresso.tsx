@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Minus, Plus, Coffee, RotateCcw, ClipboardList, Check, X, Trash2, Package, Send, Image as ImageIcon, ChevronDown, History, Undo2, CircleCheck, Circle, EyeOff, User, Cloud, CloudOff, Save, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, ListChecks } from "lucide-react";
+import { Minus, Plus, Coffee, RotateCcw, ClipboardList, Check, X, Trash2, Package, Send, Image as ImageIcon, ChevronDown, History, Undo2, CircleCheck, Circle, EyeOff, User, Cloud, CloudOff, Save, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, ListChecks, Split, Settings } from "lucide-react";
 
 /* ── Estructura real: modelo → marca → colores ─────────────── */
 const ORIGINAL_MODELS = [
@@ -72,13 +72,15 @@ const newDeviceId = () => {
 };
 const OFFER_KEY = "conteo-oferta-vista"; // último conteo que ya se ofreció cargar (o se reinició)
 const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver blankUsage)
-
+/* ajustes de este teléfono: { zones: false → cuenta todo junto (sin Mostrador/Depósito),
+   hidden: { "cat/modelo": true } → modelos que esta tienda no tiene (no salen para contar; el resumen los sigue poniendo a 0) } */
+const PREFS_KEY = "conteo-ajustes";
 /* ── Datos de uso (para mejorar la app) ──────────────────────────────
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
    JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
-const APP_VERSION = "2026-11-29-dispositivo";
-const USAGE_V = 2;
+const APP_VERSION = "2026-12-20-ajustes";
+const USAGE_V = 3;
 const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
   path: [], secs: {}, jumps: 0, maxScroll: 0 });
 const PATH_MAX = 60;
@@ -254,6 +256,145 @@ function TallyMark({ size = 26, ink = INK, slash = ACCENT }) {
 }
 
 /* pantalla de inicio: las rayas cuentan 1-2-3-4, la raya cruza (5) y aparece el nombre */
+/* ── Vista previa de «Forma de contar» (Ajustes): un móvil en miniatura que se cuenta solo ──
+   Coordenadas en px dentro de una pantalla de 120 × 244. Solo se anima la opción elegida. */
+const MP_W = 120, MP_H = 244;
+const MP_CSS = `
+  .mp-phone { width: ${MP_W + 10}px; height: ${MP_H + 10}px; border-radius: 26px; padding: 5px; box-sizing: border-box; background: #1E1A1D;
+    transition: transform .35s cubic-bezier(.22,1,.36,1), opacity .35s ease, box-shadow .35s ease; }
+  .mp-screen { text-align: left; position: relative; width: ${MP_W}px; height: ${MP_H}px; border-radius: 21px; overflow: hidden; background: var(--st-bg); }
+  .mp-finger { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: rgba(30,26,29,.28);
+    box-shadow: 0 0 0 2px rgba(255,255,255,.7); opacity: 0; pointer-events: none; z-index: 5; }
+  .mp-dg { display: inline-grid; }
+  .mp-dg > span { grid-area: 1 / 1; }
+  .mp-dg > span + span { opacity: 0; }
+  .mp-chk { opacity: 0; }
+
+  /* Lista: dos toques en + (0→1→2, total 3→4→5) y la lista baja */
+  @keyframes mpL-f { 0%{transform:translate(104px,120px);opacity:0} 10%{transform:translate(104px,80px);opacity:1}
+    14%{transform:translate(104px,80px) scale(.7)} 18%{transform:translate(104px,80px) scale(1)}
+    26%{transform:translate(104px,80px) scale(.7)} 30%{transform:translate(104px,80px) scale(1);opacity:1}
+    40%,100%{transform:translate(90px,150px);opacity:0} }
+  @keyframes mpL-s { 0%,44%{transform:none} 64%,94%{transform:translateY(-64px)} 99%,100%{transform:none} }
+  @keyframes mpL-0 { 0%,13.9%{opacity:1} 14%,97.9%{opacity:0} 98%,100%{opacity:1} }
+  @keyframes mpL-1 { 0%,13.9%{opacity:0} 14%,25.9%{opacity:1} 26%,100%{opacity:0} }
+  @keyframes mpL-2 { 0%,25.9%{opacity:0} 26%,97.9%{opacity:1} 98%,100%{opacity:0} }
+  @keyframes mpL-row { 0%,13%{background:transparent} 15%{background:#EADFE6} 22%,25%{background:transparent} 27%{background:#EADFE6} 34%,100%{background:transparent} }
+  .mp-on .mp-lista .mp-finger { animation: mpL-f 5s ease-in-out infinite; }
+  .mp-on .mp-lista .mp-scroll { animation: mpL-s 5s cubic-bezier(.45,0,.25,1) infinite; }
+  .mp-on .mp-lista .mp-dg > span:nth-child(1) { animation: mpL-0 5s infinite; }
+  .mp-on .mp-lista .mp-dg > span:nth-child(2) { animation: mpL-1 5s infinite; }
+  .mp-on .mp-lista .mp-dg > span:nth-child(3) { animation: mpL-2 5s infinite; }
+  .mp-on .mp-lista .mp-hit { animation: mpL-row 5s infinite; }
+
+  /* Modelo a modelo: toca Inissia, sube la hoja, + + , Listo, baja y queda revisado */
+  @keyframes mpM-f { 0%{transform:translate(60px,150px);opacity:0} 8%{transform:translate(60px,85px);opacity:1}
+    11%{transform:translate(60px,85px) scale(.7)} 14%{transform:translate(60px,85px) scale(1)}
+    25%{transform:translate(108px,154px) scale(1)} 29%{transform:translate(108px,154px) scale(.7)} 33%{transform:translate(108px,154px) scale(1)}
+    38%{transform:translate(108px,154px) scale(.7)} 42%{transform:translate(108px,154px) scale(1)}
+    52%{transform:translate(60px,226px) scale(1)} 55%{transform:translate(60px,226px) scale(.7)} 58%{transform:translate(60px,226px) scale(1);opacity:1}
+    72%,100%{transform:translate(60px,250px);opacity:0} }
+  @keyframes mpM-sheet { 0%,13%{transform:translateY(100%)} 22%,58%{transform:none} 67%,100%{transform:translateY(100%)} }
+  @keyframes mpM-scrim { 0%,13%{opacity:0} 22%,58%{opacity:1} 67%,100%{opacity:0} }
+  @keyframes mpM-0 { 0%,28.9%{opacity:1} 29%,97.9%{opacity:0} 98%,100%{opacity:1} }
+  @keyframes mpM-1 { 0%,28.9%{opacity:0} 29%,37.9%{opacity:1} 38%,100%{opacity:0} }
+  @keyframes mpM-2 { 0%,37.9%{opacity:0} 38%,97.9%{opacity:1} 98%,100%{opacity:0} }
+  @keyframes mpM-chk { 0%,65.9%{opacity:0} 66%,97.9%{opacity:1} 98%,100%{opacity:0} }
+  @keyframes mpM-row { 0%,10%{background:#FFFFFF} 12%,16%{background:#EADFE6} 22%,100%{background:#FFFFFF} }
+  .mp-on .mp-modelo .mp-finger { animation: mpM-f 6s ease-in-out infinite; }
+  .mp-on .mp-modelo .mp-sheet { animation: mpM-sheet 6s cubic-bezier(.22,1,.36,1) infinite; }
+  .mp-on .mp-modelo .mp-scrim { animation: mpM-scrim 6s ease infinite; }
+  .mp-on .mp-modelo .mp-dg > span:nth-child(1) { animation: mpM-0 6s infinite; }
+  .mp-on .mp-modelo .mp-dg > span:nth-child(2) { animation: mpM-1 6s infinite; }
+  .mp-on .mp-modelo .mp-dg > span:nth-child(3) { animation: mpM-2 6s infinite; }
+  .mp-on .mp-modelo .mp-chk { animation: mpM-chk 6s infinite; }
+  .mp-on .mp-modelo .mp-hit { animation: mpM-row 6s infinite; }
+  .mp-sheet { transform: translateY(100%); }
+  .mp-scrim { opacity: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mp-on .mp-finger, .mp-on .mp-scroll, .mp-on .mp-sheet, .mp-on .mp-scrim, .mp-on .mp-dg > span, .mp-on .mp-chk, .mp-on .mp-hit { animation: none !important; }
+    .mp-phone { transition: none; }
+  }
+`;
+const mpTxt = (size, weight = 500, extra = {}) => ({ fontSize: size, fontWeight: weight, lineHeight: 1, whiteSpace: "nowrap", ...extra });
+const MpDigits = ({ vals, style }) => <span className="mp-dg" style={style}>{vals.map((v, i) => <span key={i}>{v}</span>)}</span>;
+const MpDot = ({ c }) => <span style={{ width: 7, height: 7, borderRadius: 9, background: c, boxShadow: "inset 0 0 0 1px rgba(30,26,29,.18)", flexShrink: 0 }} />;
+const MpHeader = ({ total }) => (
+  <div style={{ padding: "18px 9px 6px" }}>
+    <div style={{ ...mpTxt(8, 600), fontFamily: SERIF }}>stockito</div>
+    <div className="flex items-baseline gap-1" style={{ marginTop: 6 }}>
+      <MpDigits vals={total} style={{ ...mpTxt(20, 500), fontFamily: SERIF }} />
+      <span style={{ ...mpTxt(7, 500), fontFamily: SERIF, fontStyle: "italic" }}>máquinas</span>
+    </div>
+  </div>
+);
+function ModePreview({ mode }) {
+  const row = (label, dot, n, hit) => (
+    <div key={label} className={`flex items-center gap-1.5${hit ? " mp-hit" : ""}`} style={{ height: 16, padding: "0 5px 0 7px" }}>
+      {dot && <MpDot c={dot} />}
+      <span style={{ ...mpTxt(7, 400), flex: 1 }}>{label}</span>
+      {Array.isArray(n) ? <MpDigits vals={n} style={mpTxt(8, 600)} /> : <span style={{ ...mpTxt(8, 600), color: "#8C8389" }}>{n}</span>}
+      <span style={{ width: 11, height: 11, borderRadius: 9, border: "1px solid #D9D3CC", background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 8, lineHeight: 1 }}>+</span>
+    </div>
+  );
+  const card = (name, rows) => (
+    <div style={{ background: "#fff", borderRadius: 6, overflow: "hidden", marginBottom: 5 }}>
+      <div style={{ ...mpTxt(7.5, 650), height: 14, display: "flex", alignItems: "center", padding: "0 7px", background: "#F4F1ED" }}>{name}</div>
+      {rows}
+    </div>
+  );
+  if (mode === "lista") {
+    return (
+      <div className="mp-screen mp-lista" aria-hidden="true" style={{ fontFamily: SANS, color: "#1E1A1D" }}>
+        <MpHeader total={["3", "4", "5"]} />
+        <div className="mp-scroll" style={{ padding: "0 5px" }}>
+          {card("Essenza Mini", [row("Blanca", "#F4F1EC", ["0", "1", "2"], true), row("Negra", "#1E1A1D", 0), row("Gris", "#8E8A8C", 0), row("Lima", "#A8C93A", 1), row("Roja", "#C8102E", 0)])}
+          {card("Inissia", [row("Blanca", "#F4F1EC", 2), row("Roja", "#C8102E", 0), row("Crema", "#EADBC0", 0), row("Negra", "#1E1A1D", 0)])}
+          {card("Pixie", [row("Krups", null, 0), row("De'Longhi", null, 0)])}
+        </div>
+        <span className="mp-finger" />
+      </div>
+    );
+  }
+  const models = [["Essenza Mini", 1, true], ["Inissia", null], ["Pixie", 0], ["CitiZ", 0], ["Lattissima", 0], ["Pop", 0], ["Next", 0], ["Vertuo Up", 0]];
+  return (
+    <div className="mp-screen mp-modelo" aria-hidden="true" style={{ fontFamily: SANS, color: "#1E1A1D" }}>
+      <MpHeader total={["3", "4", "5"]} />
+      <div style={{ margin: "0 5px", background: "#fff", borderRadius: 6, overflow: "hidden" }}>
+        {models.map(([name, n, done], i) => (
+          <div key={name} className={`flex items-center gap-1.5${n === null ? " mp-hit" : ""}`} style={{ height: 18, padding: "0 7px", borderTop: i ? "1px solid #F1EDE9" : "none" }}>
+            <span style={{ position: "relative", width: 9, height: 9, borderRadius: 9, boxShadow: "inset 0 0 0 1.2px #CFC8C1", background: done ? "#1E1A1D" : "transparent", flexShrink: 0 }}>
+              {n === null && <span className="mp-chk" style={{ position: "absolute", inset: 0, borderRadius: 9, background: "#1E1A1D" }} />}
+            </span>
+            <span style={{ ...mpTxt(7.5, 500), flex: 1 }}>{name}</span>
+            {n === null ? <MpDigits vals={["0", "1", "2"]} style={mpTxt(8, 600)} /> : <span style={{ ...mpTxt(8, 600), color: n ? "#1E1A1D" : "#8C8389" }}>{n}</span>}
+            <span style={{ ...mpTxt(8, 400), color: "#A39C98" }}>›</span>
+          </div>
+        ))}
+      </div>
+      <div className="mp-scrim" style={{ position: "absolute", inset: 0, background: "rgba(30,26,29,.3)" }} />
+      <div className="mp-sheet" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 150, background: "#fff", borderRadius: "12px 12px 0 0", padding: "5px 0 0" }}>
+        <div style={{ width: 18, height: 2.5, borderRadius: 3, background: "#D9D3CC", margin: "0 auto 6px" }} />
+        <div className="flex items-baseline justify-between" style={{ padding: "0 9px 4px" }}>
+          <div>
+            <div style={{ ...mpTxt(5.5, 600), letterSpacing: ".1em", color: "#625A60" }}>ORIGINAL</div>
+            <div style={{ ...mpTxt(12, 500), fontFamily: SERIF, marginTop: 2 }}>Inissia</div>
+          </div>
+          <MpDigits vals={["0", "1", "2"]} style={{ ...mpTxt(12, 500), fontFamily: SERIF }} />
+        </div>
+        <div style={{ ...mpTxt(5.5, 600), letterSpacing: ".1em", color: "#625A60", padding: "3px 9px 1px" }}>KRUPS</div>
+        {row("Blanca", "#F4F1EC", ["0", "1", "2"])}
+        {row("Roja", "#C8102E", 0)}
+        <div style={{ ...mpTxt(5.5, 600), letterSpacing: ".1em", color: "#625A60", padding: "3px 9px 1px" }}>DE'LONGHI</div>
+        {row("Crema", "#EADBC0", 0)}
+        <div style={{ position: "absolute", left: 8, right: 8, bottom: 9, height: 16, borderRadius: 16, background: "#1E1A1D", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", ...mpTxt(7, 600) }}>Listo</div>
+      </div>
+      <span className="mp-finger" />
+    </div>
+  );
+}
+
 function Splash() {
   return (
     <div aria-hidden="true" className="st-splash fixed inset-0 flex items-center justify-center" style={{ background: "#5E2750", zIndex: 0 }}>
@@ -371,6 +512,11 @@ export default function InventarioNespresso() {
   const [offerLoad, setOfferLoad] = useState(null);
   const [showMenu, setShowMenu] = useState(false);
   const [showReview, setShowReview] = useState(false);
+  const [prefs, setPrefs] = useState({ zones: true, hidden: {}, view: "lista" });
+  const [showHidden, setShowHidden] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  // «Modelo a modelo»: el modelo abierto en la hoja ({ catId, name })
+  const [openModel, setOpenModel] = useState(null);
   // pantalla de inicio (≈1,5 s); no se muestra si el móvil pide reducir el movimiento
   const [splash, setSplash] = useState(() => {
     try { return !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
@@ -426,6 +572,11 @@ export default function InventarioNespresso() {
               historyRef.current = norm;
               setHistory(norm);
             }
+          }
+          const pr = await window.storage.get(PREFS_KEY);
+          if (pr && pr.value) {
+            const v = JSON.parse(pr.value);
+            setPrefs({ zones: v.zones !== false, hidden: v.hidden && typeof v.hidden === "object" ? v.hidden : {}, view: v.view === "modelo" ? "modelo" : "lista" });
           }
           const u = await window.storage.get(USAGE_KEY);
           if (u && u.value) usageRef.current = { ...blankUsage(), ...JSON.parse(u.value) };
@@ -729,7 +880,7 @@ export default function InventarioNespresso() {
     const next = { ...reviewed };
     if (on) next[key] = true; else delete next[key];
     persist(counts, extras, next);
-    const order = CATEGORIES.flatMap((c) => c.models.map((m) => reviewKey(c.id, m.name)));
+    const order = shownModels.map((x) => x.key);
     const nextKey = on ? order.slice(order.indexOf(key) + 1).find((k) => !next[k]) : null;
     setCollapsed((c) => ({ ...c, [key]: on, ...(nextKey ? { [nextKey]: false } : {}) }));
     if (nextKey) {
@@ -764,6 +915,31 @@ export default function InventarioNespresso() {
     buzz();
   };
 
+  /* ajustes del teléfono */
+  const savePrefs = (next) => {
+    setPrefs(next);
+    (async () => {
+      try { if (window.storage) await window.storage.set(PREFS_KEY, JSON.stringify(next)); } catch (e) {}
+    })();
+  };
+  /* «Cuento todo junto»: lo que hubiera en la otra zona se suma aquí y todo queda en una sola lista */
+  const setZonesOn = (on) => {
+    if (!on && (zone !== "fuera" || parked)) {
+      const o = parked || emptyZone();
+      const oHas = CATEGORIES.some((c) => catTotalIn(o.counts, c) > 0) || o.extras.some((e) => e.qty > 0);
+      const rv = oHas ? Object.fromEntries(Object.keys(reviewed).filter((k) => o.reviewed && o.reviewed[k]).map((k) => [k, true])) : reviewed;
+      persist(addCounts(counts, o.counts), mergeExtras(extras, o.extras), rv, "fuera", null);
+      setCollapsed(rv);
+      setUndo(null);
+    }
+    savePrefs({ ...prefs, zones: on });
+  };
+  const toggleHidden = (key) => {
+    const hidden = { ...prefs.hidden };
+    if (hidden[key]) delete hidden[key]; else hidden[key] = true;
+    savePrefs({ ...prefs, hidden });
+  };
+
   const makeUsage = (via, at) => {
     const u = usageRef.current;
     const models = CATEGORIES.reduce((n, c) => n + c.models.length, 0);
@@ -780,6 +956,9 @@ export default function InventarioNespresso() {
       hideZeros: hideZeros === true,
       extrasNames: allExtras.filter((e) => e.qty > 0).length,
       zoneSwitches: u.zoneSwitches || 0,
+      zonesOff: !zonesOn,
+      hiddenModels: Object.keys(prefs.hidden).length,
+      view: prefs.view || "lista",
       zones: ZONES.map(([z]) => z).filter((z) => zoneSum(z) + zoneOf(z).extras.reduce((s, e) => s + (e.qty || 0), 0) > 0),
       ...deviceInfo(),
     };
@@ -929,8 +1108,10 @@ export default function InventarioNespresso() {
   const allExtras = mergeExtras(extras, other.extras);
   const grandTotal = CATEGORIES.reduce((s, c) => s + catTotalIn(allCounts, c), 0);
   const extrasTotal = allExtras.reduce((s, e) => s + e.qty, 0);
+  const zonesOn = prefs.zones !== false;
+  const byModel = prefs.view === "modelo";
   /* lo que enseña y envía el resumen: todo junto o una zona sola */
-  const bothZones = ZONES.every(([z]) => zoneSum(z) + zoneOf(z).extras.reduce((t, e) => t + (e.qty || 0), 0) > 0);
+  const bothZones = zonesOn && ZONES.every(([z]) => zoneSum(z) + zoneOf(z).extras.reduce((t, e) => t + (e.qty || 0), 0) > 0);
   const vScope = bothZones ? scope : "todo";
   const view = vScope === "todo" ? { counts: allCounts, extras: allExtras } : zoneOf(vScope);
   const vC = view.counts, vX = view.extras;
@@ -938,7 +1119,12 @@ export default function InventarioNespresso() {
   const vModel = (catId, model) => modelTotalIn(vC, catId, model);
   const vTotal = CATEGORIES.reduce((s, c) => s + vCat(c), 0);
   const vXTotal = vX.reduce((s, e) => s + (e.qty || 0), 0);
-  const reviewedCount = Object.keys(reviewed).length;
+  /* modelos que se cuentan en este teléfono: los ocultos no salen, salvo si tienen algo contado */
+  const shownModel = (catId, m) => !prefs.hidden[reviewKey(catId, m.name)] || modelTotalIn(counts, catId, m) > 0;
+  const shownModels = CATEGORIES.flatMap((c) => c.models.filter((m) => shownModel(c.id, m)).map((m) => ({ cat: c, m, key: reviewKey(c.id, m.name) })));
+  const shownCount = shownModels.length;
+  const hiddenCount = Object.keys(prefs.hidden).length;
+  const reviewedCount = shownModels.filter((x) => reviewed[x.key]).length;
   /* cada apodo ve solo sus conteos (los antiguos sin apodo se ven siempre) */
   const visibleHistory = history.filter((h) => !h.deleted && (!h.nick || nickKey(h.nick) === nickKey(nick)));
   const lastEntry = visibleHistory[0] || null;
@@ -949,7 +1135,7 @@ export default function InventarioNespresso() {
   /* cada fila se compara con la misma zona del último conteo. Los conteos de antes de las zonas
      eran una sola lista (la zona por defecto, mostrador): se comparan solo con el mostrador. */
   const zoneIn = (entry, z) => (!entry ? null : entry.zones ? entry.zones[z] || null : z === "fuera" ? entry : null);
-  const prevZone = zoneIn(prevEntry, zone);
+  const prevZone = zonesOn ? zoneIn(prevEntry, zone) : prevEntry;
   const prevDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : "";
 
   /* al abrir otro día: si lo que hay en el contador ya está guardado, se empieza un conteo nuevo
@@ -1271,6 +1457,7 @@ export default function InventarioNespresso() {
     .st-sp-word { animation: sp-word .3s .74s cubic-bezier(.22,1,.36,1) both; }
     .st-app-in { animation: sp-sheet .5s 1.05s cubic-bezier(.76,0,.24,1) both; border-radius: 28px 28px 0 0; }
 
+    ${MP_CSS}
     @media (prefers-reduced-motion: reduce) { .tapbtn:active, .rowbtn:active { animation: none; } .toast, .st-sheet { animation: none; } }
   `;
 
@@ -1299,9 +1486,10 @@ export default function InventarioNespresso() {
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   /* desde la revisión: abre el modelo y baja hasta él */
-  const goToModel = (catId, mName) => {
+  const goToModel = (catId, mName, openSheet = true) => {
     const key = reviewKey(catId, mName);
     setShowReview(false);
+    if (byModel && openSheet) setOpenModel({ catId, name: mName });
     setCollapsed((c) => ({ ...c, [key]: false }));
     setTimeout(() => {
       const el = document.getElementById(`card-${key}`);
@@ -1313,10 +1501,10 @@ export default function InventarioNespresso() {
      Un segundo toque (o «Ver resumen igual») lo abre de todos modos. */
   const openSummary = (force = false) => {
     setUndo(null);
-    const missing = CATEGORIES.flatMap((c) => c.models.filter((m) => !reviewed[reviewKey(c.id, m.name)]).map((m) => [c.id, m.name]));
+    const missing = shownModels.filter((x) => !reviewed[x.key]).map((x) => [x.cat.id, x.m.name]);
     if (missing.length && !force && !reviewNag) {
       const [catId, mName] = missing[0];
-      goToModel(catId, mName);
+      goToModel(catId, mName, false);
       setReviewNag({ missing: missing.length });
       clearTimeout(nagTimer.current);
       nagTimer.current = setTimeout(() => setReviewNag(null), 6000);
@@ -1552,6 +1740,16 @@ export default function InventarioNespresso() {
   const dangerBtn = { ...pillBtn, background: "transparent", border: "1.5px solid var(--st-danger)", color: "var(--st-danger)" };
   const primaryBtn = { ...pillBtn, background: ACCENT, color: "var(--st-on-accent)" };
   const allModels = CATEGORIES.flatMap((c) => c.models.map((m) => ({ cat: c, m, key: reviewKey(c.id, m.name) })));
+  /* «Modelos que no tengo»: primero los que más veces salieron a 0 en los últimos conteos guardados */
+  const recentCounts = visibleHistory.filter((h) => h.counts).slice(0, 8);
+  const hideList = allModels
+    .map((x, i) => ({ ...x, i, zeros: recentCounts.filter((h) => modelTotalIn(h.counts, x.cat.id, x.m) === 0).length }))
+    .sort((a, b) => b.zeros - a.zeros || a.i - b.i);
+  const Toggle = ({ on }) => (
+    <span aria-hidden="true" className="rounded-full flex-shrink-0 relative" style={{ width: 44, height: 26, background: on ? INK : LINE, transition: "background .15s ease" }}>
+      <span className="rounded-full absolute" style={{ top: 3, left: on ? 21 : 3, width: 20, height: 20, background: SURFACE, boxShadow: "0 1px 3px rgba(0,0,0,.2)", transition: "left .15s ease" }} />
+    </span>
+  );
 
   return (
     <>
@@ -1575,7 +1773,7 @@ export default function InventarioNespresso() {
               <span style={{ ...serif(17, 500, true) }}>máquinas</span>
             </div>
             <button onClick={() => setShowReview(true)} className="linkbtn st-num flex items-center gap-1" style={{ minHeight: 34, fontSize: 13, color: MUTED, background: "transparent" }}>
-              {reviewedCount}/{MODEL_COUNT} revisados <ChevronRight size={14} />
+              {reviewedCount}/{shownCount} revisados <ChevronRight size={14} />
             </button>
           </div>
           <div className="text-xs st-num" style={{ color: MUTED, marginTop: 6 }}>{shortToday}{savedTime ? ` · guardado ${savedTime}` : ""}{prevZone ? ` · comparado con el ${prevDay}` : ""}</div>
@@ -1583,7 +1781,7 @@ export default function InventarioNespresso() {
 
         {/* Barra fija: zona (Mostrador / Depósito, con lo contado en cada una) + revisados de esa zona */}
         <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: STICKY_H + 6, background: PAPER, padding: "0 16px" }}>
-          <div role="group" aria-label="Zona que estás contando" className="flex rounded-full flex-shrink-0" style={{ padding: 3, background: LINE }}>
+          {zonesOn && <div role="group" aria-label="Zona que estás contando" className="flex rounded-full flex-shrink-0" style={{ padding: 3, background: LINE }}>
             {ZONES.map(([id, name]) => {
               const on = zone === id;
               return (
@@ -1594,10 +1792,10 @@ export default function InventarioNespresso() {
                 </button>
               );
             })}
-          </div>
-          <button onClick={() => setShowReview(true)} aria-label={`${zoneName(zone)}: ${reviewedCount} de ${MODEL_COUNT} modelos revisados. Abrir revisión`}
-            className="linkbtn grid flex-1" style={{ gridTemplateColumns: `repeat(${MODEL_COUNT}, minmax(0, 1fr))`, gap: 3, background: "transparent", height: 24, alignItems: "center" }}>
-            {allModels.map(({ key }) => (
+          </div>}
+          <button onClick={() => setShowReview(true)} aria-label={`${zonesOn ? `${zoneName(zone)}: ` : ""}${reviewedCount} de ${shownCount} modelos revisados. Abrir revisión`}
+            className="linkbtn grid flex-1" style={{ gridTemplateColumns: `repeat(${shownCount}, minmax(0, 1fr))`, gap: 3, background: "transparent", height: 24, alignItems: "center" }}>
+            {shownModels.map(({ key }) => (
               <span key={key} className="rounded-full" style={{ height: 5, background: reviewed[key] ? INK : LINE, transition: "background .2s ease" }} />
             ))}
           </button>
@@ -1617,14 +1815,36 @@ export default function InventarioNespresso() {
             <button onClick={() => setFreshFrom(null)} aria-label="Cerrar aviso" className="linkbtn rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 34, height: 34, color: MUTED, background: "transparent" }}><X size={16} /></button>
           </div>
         )}
-        {CATEGORIES.map((cat) => (
+        {CATEGORIES.map((cat) => { const models = cat.models.filter((m) => shownModel(cat.id, m)); return (
           <div key={cat.id} id={`sec-${cat.id}`} style={{ paddingTop: 18, scrollMarginTop: 96 }}>
             <StickyHead name={cat.name} count={catTotal(cat)} unit="máq." />
-            {cat.models.map((model, mi) => {
+            {byModel ? (
+              <section style={{ background: SURFACE, borderRadius: 12, overflow: "hidden", boxShadow: "var(--st-shadow)" }}>
+                {models.map((model, mi) => {
+                  const key = reviewKey(cat.id, model.name);
+                  const isReviewed = !!reviewed[key];
+                  const t = modelTotal(cat.id, model);
+                  return (
+                    <button key={model.name} id={`card-${key}`} onClick={() => setOpenModel({ catId: cat.id, name: model.name })}
+                      aria-label={`${model.name}: ${t} máquinas${isReviewed ? ", revisado" : ""}. Contar`}
+                      className="rowbtn w-full flex items-center gap-3 text-left"
+                      style={{ height: 56, padding: "0 12px 0 16px", background: "transparent", color: INK, borderTop: mi ? "1px solid var(--st-row-line)" : "none", scrollMarginTop: 100 }}>
+                      <span className="rounded-full flex items-center justify-center flex-shrink-0"
+                        style={{ width: 24, height: 24, background: isReviewed ? INK : "transparent", boxShadow: isReviewed ? "none" : "inset 0 0 0 1.5px var(--st-btn-line)", color: SURFACE, transition: "background .2s ease" }}>
+                        {isReviewed && <Check size={14} strokeWidth={3} />}
+                      </span>
+                      <span className="flex-1 truncate" style={{ fontSize: 16.5, fontWeight: isReviewed ? 500 : 600 }}>{model.name}</span>
+                      <span className="st-num" style={{ fontSize: 19, fontWeight: 600, color: t ? INK : "var(--st-faint)" }}>{t}</span>
+                      <ChevronRight size={17} style={{ color: MUTED, flexShrink: 0 }} />
+                    </button>
+                  );
+                })}
+              </section>
+            ) : models.map((model, mi) => {
               const key = reviewKey(cat.id, model.name);
               const isReviewed = !!reviewed[key];
               const open = !collapsed[key];
-              const prevOpen = mi > 0 && !collapsed[reviewKey(cat.id, cat.models[mi - 1].name)];
+              const prevOpen = mi > 0 && !collapsed[reviewKey(cat.id, models[mi - 1].name)];
               const t = modelTotal(cat.id, model);
               const single = allSingle(model);
               return (
@@ -1660,7 +1880,7 @@ export default function InventarioNespresso() {
                     </div>
                   )))}
                   {open && !isReviewed && (() => {
-                    const hasNext = MODEL_COUNT - reviewedCount > 1;
+                    const hasNext = shownCount - reviewedCount > 1;
                     return (
                       <div className="flex items-center gap-3" style={{ height: 52, padding: "0 8px 0 16px", background: "var(--st-band)" }}>
                         <span className="flex-1 truncate" style={{ fontSize: 13, color: MUTED }}>¿Todo contado?</span>
@@ -1677,7 +1897,7 @@ export default function InventarioNespresso() {
               );
             })}
           </div>
-        ))}
+        ); })}
 
         {/* Otros productos */}
         <div id="sec-otros" style={{ paddingTop: 18, scrollMarginTop: 96 }}>
@@ -1759,7 +1979,7 @@ export default function InventarioNespresso() {
               <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
             </button>
           )}
-          <button onClick={() => setShowMenu(true)} aria-label="Más: resúmenes guardados, revisión, nombre, reiniciar"
+          <button onClick={() => setShowMenu(true)} aria-label="Más: resúmenes guardados, revisión, nombre, ajustes, reiniciar"
             className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
             style={{ width: 52, height: 52, border: `1px solid ${LINE}`, background: "var(--st-chip)", color: INK }}>
             <MoreHorizontal size={22} />
@@ -1776,7 +1996,7 @@ export default function InventarioNespresso() {
                 { icon: <History size={22} />, title: "Resúmenes guardados", sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{lastEntry ? <>Último: {new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {lastEntry.total} máq.</> : "Aún no hay ninguno"}</>,
                   right: visibleHistory.length ? String(visibleHistory.length) : null,
                   onClick: () => { setShowMenu(false); setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); } },
-                { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${MODEL_COUNT}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
+                { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${shownCount}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
                 { icon: <User size={22} />, title: "Tu nombre", sub: nick || "Se pide al guardar el primer conteo", right: nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
               ].map((it, i) => (
                 <button key={it.title} onClick={it.onClick} className="linkbtn flex items-center gap-3.5 text-left"
@@ -1791,6 +2011,19 @@ export default function InventarioNespresso() {
                 </button>
               ))}
             </div>
+            <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
+              <button onClick={() => { setShowMenu(false); setShowSettings(true); }} className="linkbtn flex items-center gap-3.5 text-left"
+                style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent" }}>
+                <Settings size={22} />
+                <span className="flex-1 min-w-0 flex flex-col">
+                  <span style={{ fontSize: 16, fontWeight: 600 }}>Ajustes</span>
+                  <span className="truncate" style={{ fontSize: 13, color: MUTED }}>
+                    {[byModel ? "Modelo a modelo" : "Lista completa", zonesOn ? "Mostrador y depósito" : "Todo junto", hiddenCount ? `${hiddenCount} ocultos` : null].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+                <ChevronRight size={16} style={{ color: MUTED }} />
+              </button>
+            </div>
             <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               <button onClick={() => { setShowMenu(false); setShowReset(true); }} className="linkbtn w-full flex items-center gap-3.5 text-left"
                 style={{ minHeight: 56, padding: "0 16px", color: "var(--st-danger)", background: "transparent" }}>
@@ -1802,19 +2035,161 @@ export default function InventarioNespresso() {
         </Sheet>
       )}
 
+      {/* Ajustes: forma de contar (con vista previa), zonas y modelos que no tengo */}
+      {showSettings && (
+        <Sheet label="Ajustes" full onClose={() => setShowSettings(false)}>
+          <div className="flex-shrink-0" style={{ padding: "14px 20px 6px" }}>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes</h2>
+          </div>
+          <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 12px" }}>
+            <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>FORMA DE CONTAR</span>
+            <div role="radiogroup" aria-label="Forma de contar" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", padding: "18px 8px 14px" }}>
+              <div className="flex justify-around">
+                {[["lista", "Lista completa"], ["modelo", "Modelo a modelo"]].map(([id, label]) => {
+                  const on = (prefs.view || "lista") === id;
+                  return (
+                    <button key={id} role="radio" aria-checked={on} onClick={() => { if (!on) { savePrefs({ ...prefs, view: id }); setOpenModel(null); buzz(); } }}
+                      className={`linkbtn flex flex-col items-center gap-2.5${on ? " mp-on" : ""}`} style={{ background: "transparent", color: INK, padding: 4 }}>
+                      <span className="mp-phone" style={{ transform: on ? "none" : "scale(.94)", opacity: on ? 1 : 0.6, boxShadow: on ? "0 10px 24px rgba(30,26,29,.22)" : "none" }}>
+                        <ModePreview mode={id} />
+                      </span>
+                      <span style={{ fontSize: 14.5, fontWeight: 600 }}>{label}</span>
+                      <span className="rounded-full flex items-center justify-center" style={{ width: 24, height: 24, background: on ? INK : "transparent", boxShadow: on ? "none" : "inset 0 0 0 1.5px var(--st-btn-line)", color: SURFACE, transition: "background .2s ease" }}>
+                        {on && <Check size={14} strokeWidth={3} />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p style={{ margin: "12px 10px 0", fontSize: 13.5, color: MUTED, textAlign: "center", minHeight: 38 }}>
+                {byModel ? "Una lista corta de modelos. Tocas uno, sube una hoja con sus colores y lo cuentas ahí." : "Todos los modelos abiertos con sus colores. Bajas y vas sumando."}
+              </p>
+            </div>
+            <span style={{ padding: "8px 8px 0", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>TU TIENDA</span>
+            <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
+              <button onClick={() => setZonesOn(!zonesOn)} role="switch" aria-checked={zonesOn} className="linkbtn flex items-center gap-3.5 text-left"
+                style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent" }}>
+                <Split size={22} />
+                <span className="flex-1 min-w-0 flex flex-col">
+                  <span style={{ fontSize: 16, fontWeight: 600 }}>Separar mostrador y depósito</span>
+                  <span style={{ fontSize: 13, color: MUTED }}>{zonesOn ? "Cuentas cada zona por separado" : "Cuentas todo junto"}</span>
+                </span>
+                <Toggle on={zonesOn} />
+              </button>
+              <button onClick={() => setShowHidden(true)} className="linkbtn flex items-center gap-3.5 text-left"
+                style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: "1px solid var(--st-row-line)" }}>
+                <EyeOff size={22} />
+                <span className="flex-1 min-w-0 flex flex-col">
+                  <span style={{ fontSize: 16, fontWeight: 600 }}>Modelos que no tengo</span>
+                  <span className="truncate" style={{ fontSize: 13, color: MUTED }}>{hiddenCount ? "Ocultos al contar, a 0 en el resumen" : "Oculta los que no hay en tu tienda"}</span>
+                </span>
+                {hiddenCount > 0 && <span className="st-num" style={{ fontSize: 14, fontWeight: 600, color: MUTED }}>{hiddenCount}</span>}
+                <ChevronRight size={16} style={{ color: MUTED }} />
+              </button>
+            </div>
+            <p style={{ margin: "0 8px", fontSize: 13, color: MUTED }}>Se guardan en este móvil. El resumen de WhatsApp sale siempre con todos los modelos, como en GESIMO.</p>
+          </div>
+          <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
+            <button onClick={() => setShowSettings(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>
+          </div>
+        </Sheet>
+      )}
+
+      {/* Modelo a modelo: la hoja con los colores y contadores de un modelo */}
+      {openModel && (() => {
+        const cat = CATEGORIES.find((c) => c.id === openModel.catId);
+        const model = cat && cat.models.find((m) => m.name === openModel.name);
+        if (!model) return null;
+        const key = reviewKey(cat.id, model.name);
+        const isReviewed = !!reviewed[key];
+        const t = modelTotal(cat.id, model);
+        const done = () => { if (!isReviewed) toggleReviewed(cat.id, model.name); else buzz(); setOpenModel(null); };
+        return (
+          <Sheet label={model.name} onClose={() => setOpenModel(null)}>
+            <div className="flex-shrink-0 flex items-end justify-between gap-3" style={{ padding: "12px 20px 10px" }}>
+              <div className="min-w-0">
+                <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", color: MUTED }}>{cat.name.toUpperCase()}{zonesOn ? ` · ${zoneName(zone).toUpperCase()}` : ""}</div>
+                <h2 className="truncate" style={{ margin: "2px 0 0", ...serif(30, 500), lineHeight: 1.05, letterSpacing: "-0.02em" }}>{model.name}</h2>
+              </div>
+              <span className="st-num" style={{ ...serif(34, 500), lineHeight: 1, color: t ? INK : "var(--st-faint)" }}>{t}</span>
+            </div>
+            <div className="overflow-y-auto" style={{ background: SURFACE, borderTop: "1px solid var(--st-row-line)", minHeight: 0 }}>
+              {allSingle(model) ? (
+                <div>{modelBrands(model).map((b) => renderCounter(cat.id, model, b.id, ""))}</div>
+              ) : modelBrands(model).map((b, bi) => (
+                <div key={b.id} style={{ borderTop: bi ? "1px solid var(--st-row-line)" : "none" }}>
+                  <div className="flex items-end justify-between" style={{ height: 26, padding: "0 16px", fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", color: MUTED }}>
+                    <span>{b.label.toUpperCase()}</span><span className="st-num">{brandTotal(cat.id, model, b.id)}</span>
+                  </div>
+                  {keysFor(model, b.id).map((k) => renderCounter(cat.id, model, b.id, k))}
+                </div>
+              ))}
+            </div>
+            <div className="flex-shrink-0 flex gap-2.5" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
+              {isReviewed && (
+                <button onClick={() => toggleReviewed(cat.id, model.name)} className="linkbtn" style={{ ...ghostBtn, flex: "0 0 auto", padding: "0 18px", fontSize: 15 }}>Quitar revisado</button>
+              )}
+              <button onClick={done} className="linkbtn flex-1 flex items-center justify-center gap-2" style={{ ...pillBtn, background: INK, color: SURFACE }}>
+                <Check size={18} strokeWidth={3} /> {isReviewed ? "Listo" : t ? "Listo, revisado" : "No hay ninguna"}
+              </button>
+            </div>
+          </Sheet>
+        );
+      })()}
+
+      {/* Modelos que no tengo */}
+      {showHidden && (
+        <Sheet label="Modelos que no tengo" full z={50} onClose={() => setShowHidden(false)}>
+          <div className="flex-shrink-0 flex flex-col gap-1.5" style={{ padding: "14px 20px 10px" }}>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Modelos que no tengo</h2>
+            <p style={{ margin: 0, fontSize: 14, color: MUTED }}>
+              Apaga los que no hay en tu tienda y no saldrán para contar. En el resumen y en WhatsApp siguen saliendo a 0, como en GESIMO.
+              {recentCounts.length > 0 && " Arriba, los que más veces estuvieron a 0."}
+            </p>
+          </div>
+          <div className="flex-1 overflow-y-auto" style={{ padding: "4px 12px 12px" }}>
+            <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", overflow: "hidden" }}>
+              {hideList.map(({ cat, m, key, zeros }, i) => {
+                const on = !prefs.hidden[key];
+                const n = modelTotal(cat.id, m);
+                return (
+                  <button key={key} onClick={() => toggleHidden(key)} role="switch" aria-checked={on} aria-label={`${m.name}: ${on ? "lo tengo" : "oculto"}`}
+                    className="linkbtn w-full flex items-center gap-3 text-left" style={{ minHeight: 60, padding: "8px 14px 8px 16px", background: "transparent", color: INK, borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
+                    <span className="flex-1 min-w-0 flex flex-col">
+                      <span className="truncate" style={{ fontSize: 16, fontWeight: 600, color: on ? INK : MUTED }}>{m.name}</span>
+                      <span style={{ fontSize: 13, color: MUTED }}>
+                        {cat.name}
+                        {zeros > 0 && (zeros === recentCounts.length
+                          ? <> · a 0 en {zeros === 1 ? "el último conteo" : <>los últimos <span className="st-num">{zeros}</span></>}</>
+                          : <> · a 0 en <span className="st-num">{zeros}</span> de <span className="st-num">{recentCounts.length}</span></>)}
+                        {!on && n > 0 && <> · hoy <span className="st-num">{n}</span>, sigue visible</>}
+                      </span>
+                    </span>
+                    <Toggle on={on} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
+            <button onClick={() => setShowHidden(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>
+          </div>
+        </Sheet>
+      )}
+
       {/* Revisión de modelos */}
       {showReview && (() => {
-        const pending = allModels.filter((x) => !reviewed[x.key]);
-        const done = allModels.filter((x) => reviewed[x.key]);
+        const pending = shownModels.filter((x) => !reviewed[x.key]);
+        const done = shownModels.filter((x) => reviewed[x.key]);
         return (
           <Sheet label="Revisión de modelos" full onClose={() => setShowReview(false)}>
             <div className="flex-shrink-0 flex flex-col gap-2.5" style={{ padding: "14px 20px 10px" }}>
               <div className="flex items-baseline justify-between">
                 <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Revisión</h2>
-                <span className="st-num" style={{ fontSize: 15, fontWeight: 600 }}>{reviewedCount} de {MODEL_COUNT}</span>
+                <span className="st-num" style={{ fontSize: 15, fontWeight: 600 }}>{reviewedCount} de {shownCount}</span>
               </div>
-              <div aria-hidden="true" className="grid" style={{ gridTemplateColumns: `repeat(${MODEL_COUNT}, minmax(0, 1fr))`, gap: 4 }}>
-                {allModels.map(({ key }) => <span key={key} className="rounded-full" style={{ height: 5, background: reviewed[key] ? INK : LINE }} />)}
+              <div aria-hidden="true" className="grid" style={{ gridTemplateColumns: `repeat(${shownCount}, minmax(0, 1fr))`, gap: 4 }}>
+                {shownModels.map(({ key }) => <span key={key} className="rounded-full" style={{ height: 5, background: reviewed[key] ? INK : LINE }} />)}
               </div>
               <p style={{ margin: 0, fontSize: 14, color: MUTED }}>Toca un modelo para ir a contarlo. Se marca como revisado al final de cada modelo.</p>
             </div>

@@ -291,6 +291,65 @@ describe("zonas mostrador y depósito", () => {
   });
 });
 
+describe("ajustes del menú", () => {
+  const openMenu = () => { fireEvent.click(btn(/^Más:/)); fireEvent.click(screen.getByText("Ajustes")); };
+
+  test("«Separar mostrador y depósito» apagado: junta las dos zonas y quita el selector", async () => {
+    await start();
+    plus("Pop · Krups Blanca", 2);
+    fireEvent.click(btn(/^Contar depósito/));
+    plus("Pop · Krups Blanca", 3);
+    openMenu();
+    fireEvent.click(screen.getByRole("switch", { name: /Separar mostrador y depósito/ }));
+    await waitFor(() => expect(saved("conteo-ajustes").zones).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Listo" }));
+    expect(screen.queryByRole("button", { name: /^Contar depósito/ })).toBeNull();
+    expect(shown("Pop · Krups Blanca")).toBe(5);
+    const text = await whatsAppText();
+    expect(text).toContain("Krups: Blanca 5");
+    expect(text).not.toContain("Depósito");
+  });
+
+  test("un modelo oculto no sale para contar, pero el resumen lo sigue poniendo a 0", async () => {
+    await start();
+    openMenu();
+    fireEvent.click(screen.getByText("Modelos que no tengo"));
+    fireEvent.click(screen.getByRole("switch", { name: "Pixie: lo tengo" }));
+    await waitFor(() => expect(saved("conteo-ajustes").hidden).toEqual({ "original/Pixie": true }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Modelos que no tengo" })).getByRole("button", { name: "Listo" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Ajustes" })).getByRole("button", { name: "Listo" }));
+    expect(screen.queryByRole("button", { name: "Sumar 1 a Pixie · Krups" })).toBeNull();
+    expect(await whatsAppText()).toMatch(/Pixie/);
+  });
+
+  test("«Modelo a modelo»: lista corta, la hoja cuenta y «Listo» lo marca revisado", async () => {
+    await start();
+    openMenu();
+    fireEvent.click(screen.getByRole("radio", { name: /Modelo a modelo/ }));
+    await waitFor(() => expect(saved("conteo-ajustes").view).toBe("modelo"));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Ajustes" })).getByRole("button", { name: "Listo" }));
+    expect(screen.queryByRole("button", { name: "Sumar 1 a Pop · Krups Blanca" })).toBeNull();
+    fireEvent.click(btn(/^Pop: 0 máquinas\. Contar/));
+    const sheet = screen.getByRole("dialog", { name: "Pop" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Sumar Pop · Krups Blanca" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Sumar Pop · Krups Blanca" }));
+    fireEvent.click(within(sheet).getByText("Listo, revisado"));
+    expect(screen.queryByRole("dialog", { name: "Pop" })).toBeNull();
+    expect(btn(/^Pop: 2 máquinas, revisado/)).toBeTruthy();
+    expect(await whatsAppText()).toContain("Krups: Blanca 2");
+  });
+
+  test("la lista para ocultar pone primero los que más salieron a 0", async () => {
+    const all = { original: {}, vertuo: { Pop: { krups: { Blanca: 1 } } } };
+    seed({ history: [entry("1", LAST_WEEK, all)], nick: "Carlos" });
+    await start();
+    openMenu();
+    fireEvent.click(screen.getByText("Modelos que no tengo"));
+    const rows = screen.getAllByRole("switch").filter((el) => /: (lo tengo|oculto)$/.test(el.getAttribute("aria-label")!));
+    expect(rows[rows.length - 1].getAttribute("aria-label")).toBe("Pop: lo tengo");
+  });
+});
+
 /* Google Sheets falso: apunta cada llamada y contesta como el script */
 const fakeSheets = (reply: (b: any) => any = () => ({ ok: true, entries: [] })) => {
   const calls: any[] = [];
