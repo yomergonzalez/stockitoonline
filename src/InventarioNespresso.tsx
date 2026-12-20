@@ -1718,9 +1718,10 @@ export default function InventarioNespresso() {
 
   const SAFE_BOTTOM = "env(safe-area-inset-bottom, 0px)";
   const STICKY_H = 40;
+  const GLASS_CARD = { background: "rgba(255,255,255,.62)", WebkitBackdropFilter: "blur(18px) saturate(180%)", backdropFilter: "blur(18px) saturate(180%)", border: "1px solid rgba(255,255,255,.85)", borderRadius: 20, boxShadow: "inset 0 1px 0 #fff, 0 6px 20px rgba(30,26,29,.07)" };
   /* título de sección que se queda pegado arriba mientras se cuenta esa sección */
   const StickyHead = ({ name, count, unit }) => (
-    <div className="sticky z-[5] flex items-baseline gap-2" style={{ top: STICKY_H + 6, background: PAPER, margin: "0 -10px 0", padding: "6px 18px 10px", boxShadow: `0 1px 0 ${LINE}` }}>
+    <div className="sticky z-[5] flex items-baseline gap-2" style={{ top: STICKY_H + 6, background: "rgba(236,232,227,.84)", WebkitBackdropFilter: "blur(24px) saturate(180%)", backdropFilter: "blur(24px) saturate(180%)", margin: "0 -10px 0", padding: "6px 18px 10px", boxShadow: "0 1px 0 rgba(30,26,29,.06)" }}>
       <span style={{ ...serif(21, 600), letterSpacing: "-0.01em" }}>{name}</span>
       <span className="st-num" style={{ fontSize: 15, fontWeight: 600, color: count ? INK : MUTED }}>· {count}</span>
       <span style={{ fontSize: 13, color: MUTED }}>{unit}</span>
@@ -1755,8 +1756,14 @@ export default function InventarioNespresso() {
     <style>{SHELL_CSS}</style>
     {splash && <Splash />}
     <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}`}>
+      {/* fondo para el cristal: dos manchas suaves de ciruela y arena */}
+      <div aria-hidden="true" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
+        <div style={{ position: "absolute", width: 360, height: 360, left: -140, top: 480, borderRadius: "50%", background: "#C9A3BC", filter: "blur(80px)", opacity: 0.55 }} />
+        <div style={{ position: "absolute", width: 320, height: 320, right: -150, top: "48%", borderRadius: "50%", background: "#E3C6A6", filter: "blur(80px)", opacity: 0.6 }} />
+        <div style={{ position: "absolute", width: 300, height: 300, left: -80, bottom: -60, borderRadius: "50%", background: "#B58AA8", filter: "blur(90px)", opacity: 0.45 }} />
+      </div>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto" style={{ overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
+      <div ref={scrollRef} className="flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(92px + ${SAFE_BOTTOM})` }}>
       <div className="max-w-md mx-auto" style={{ paddingBottom: 96 }}>
         {/* Cabecera */}
         <div ref={headerRef} style={{ padding: "16px 16px 6px" }}>
@@ -1779,14 +1786,14 @@ export default function InventarioNespresso() {
         </div>
 
         {/* Barra fija: zona (Mostrador / Depósito, con lo contado en cada una) + revisados de esa zona */}
-        <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: STICKY_H + 6, background: PAPER, padding: "0 16px" }}>
-          {zonesOn && <div role="group" aria-label="Zona que estás contando" className="flex rounded-full flex-shrink-0" style={{ padding: 3, background: LINE }}>
+        <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: STICKY_H + 6, background: "rgba(236,232,227,.84)", WebkitBackdropFilter: "blur(24px) saturate(180%)", backdropFilter: "blur(24px) saturate(180%)", padding: "0 16px" }}>
+          {zonesOn && <div role="group" aria-label="Zona que estás contando" className="flex rounded-full flex-shrink-0" style={{ padding: 3, background: "rgba(255,255,255,.5)", border: "1px solid rgba(255,255,255,.8)", boxShadow: "inset 0 1px 0 #fff, 0 4px 14px rgba(30,26,29,.08)" }}>
             {ZONES.map(([id, name]) => {
               const on = zone === id;
               return (
                 <button key={id} onClick={() => switchZone(id)} aria-pressed={on} aria-label={`Contar ${name.toLowerCase()}: ${zoneSum(id)} máquinas`}
                   className="linkbtn rounded-full flex items-center gap-1.5"
-                  style={{ height: 32, padding: "0 12px", fontSize: 13.5, fontWeight: 650, background: on ? INK : "transparent", color: on ? SURFACE : "#4A4347", transition: "background .15s ease" }}>
+                  style={{ height: 32, padding: "0 12px", fontSize: 13.5, fontWeight: 650, background: on ? "#fff" : "transparent", color: on ? INK : "#4A4347", boxShadow: on ? "0 2px 8px rgba(30,26,29,.16)" : "none", transition: "background .2s ease, box-shadow .2s ease" }}>
                   {name}<span className="st-num" style={{ fontWeight: 600, opacity: on ? 0.7 : 0.75 }}>{zoneSum(id)}</span>
                 </button>
               );
@@ -1818,7 +1825,7 @@ export default function InventarioNespresso() {
           <div key={cat.id} id={`sec-${cat.id}`} style={{ paddingTop: 18, scrollMarginTop: 96 }}>
             <StickyHead name={cat.name} count={catTotal(cat)} unit="máq." />
             {byModel ? (
-              <section style={{ background: SURFACE, borderRadius: 12, overflow: "hidden", boxShadow: "var(--st-shadow)" }}>
+              <section style={{ ...GLASS_CARD, overflow: "hidden" }}>
                 {models.map((model, mi) => {
                   const key = reviewKey(cat.id, model.name);
                   const isReviewed = !!reviewed[key];
@@ -1848,8 +1855,8 @@ export default function InventarioNespresso() {
               const single = allSingle(model);
               return (
                 <section key={model.name} id={`card-${key}`}
-                  style={{ marginTop: mi === 0 ? 0 : (!open && !prevOpen ? 4 : 10), background: SURFACE, borderRadius: 12, overflow: "hidden", boxShadow: "var(--st-shadow)", scrollMarginTop: 100 }}>
-                  <div className="flex items-center gap-1.5" style={{ height: open ? 50 : 46, padding: "0 10px 0 6px", background: "var(--st-band)", borderBottom: `1px solid ${open ? "var(--st-band-line)" : "transparent"}` }}>
+                  style={{ marginTop: mi === 0 ? 0 : (!open && !prevOpen ? 4 : 10), ...GLASS_CARD, overflow: "hidden", scrollMarginTop: 100 }}>
+                  <div className="flex items-center gap-1.5" style={{ height: open ? 50 : 46, padding: "0 10px 0 6px", background: "rgba(255,255,255,.38)", borderBottom: `1px solid ${open ? "var(--st-band-line)" : "transparent"}` }}>
                     <button onClick={() => toggleCollapsed(cat.id, model.name)} aria-expanded={open}
                       aria-label={`${model.name}: ${t} máquinas. ${open ? "Plegar" : "Abrir"}`}
                       className="linkbtn flex-1 min-w-0 self-stretch flex items-center gap-2 text-left" style={{ background: "transparent", color: INK, paddingLeft: 10 }}>
@@ -1901,7 +1908,7 @@ export default function InventarioNespresso() {
         {/* Otros productos */}
         <div id="sec-otros" style={{ paddingTop: 18, scrollMarginTop: 96 }}>
           <StickyHead name="Otros productos" count={zoneExtrasTotal} unit="uds." />
-          <section style={{ background: SURFACE, borderRadius: 12, overflow: "hidden", boxShadow: "var(--st-shadow)" }}>
+          <section style={{ ...GLASS_CARD, overflow: "hidden" }}>
             {extras.map((e) => (
               <div key={e.name} style={{ borderBottom: "1px solid var(--st-row-line)" }}>
                 {renderRow({
@@ -1964,8 +1971,8 @@ export default function InventarioNespresso() {
       )}
 
       {/* Barra inferior */}
-      <div className="flex-shrink-0 z-20" style={{ background: PAPER, borderTop: `1px solid ${LINE}`, paddingBottom: SAFE_BOTTOM }}>
-        <div className="max-w-md mx-auto flex gap-2.5" style={{ padding: "12px 16px" }}>
+      <div className="absolute left-0 right-0 bottom-0 z-20 pointer-events-none" style={{ padding: "0 12px", paddingBottom: `calc(10px + ${SAFE_BOTTOM})` }}>
+        <div className="max-w-md mx-auto flex gap-2 pointer-events-auto rounded-full" style={{ padding: 6, background: "rgba(255,255,255,.5)", WebkitBackdropFilter: "blur(22px) saturate(180%)", backdropFilter: "blur(22px) saturate(180%)", border: "1px solid rgba(255,255,255,.8)", boxShadow: "inset 0 1px 0 #fff, 0 10px 30px rgba(30,26,29,.16)" }}>
           <button onClick={() => openSummary()}
             className="linkbtn flex-1 flex items-center justify-center gap-2.5" style={primaryBtn}>
             Resumen <ArrowRight size={18} />
@@ -1973,14 +1980,14 @@ export default function InventarioNespresso() {
           {visibleHistory.length > 0 && (
             <button onClick={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} aria-label="Resúmenes guardados"
               className="linkbtn rounded-full flex flex-col items-center justify-center flex-shrink-0"
-              style={{ width: 80, height: 52, gap: 2, border: `1px solid ${LINE}`, background: "var(--st-chip)", color: INK }}>
+              style={{ width: 80, height: 52, gap: 2, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.7)", color: INK }}>
               <History size={19} />
               <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
             </button>
           )}
           <button onClick={() => setShowMenu(true)} aria-label="Más: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
             className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
-            style={{ width: 52, height: 52, border: `1px solid ${LINE}`, background: "var(--st-chip)", color: INK }}>
+            style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.7)", color: INK }}>
             <MoreHorizontal size={22} />
           </button>
         </div>
