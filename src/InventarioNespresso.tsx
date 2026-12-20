@@ -938,9 +938,22 @@ export default function InventarioNespresso() {
     setNickDraft("");
     setShowNick(true);
   };
-  const applyNick = () => {
+  const applyNick = async () => {
     const n = nickDraft.trim().slice(0, 30);
     if (n.length < 2) return;
+    // la clave del escáner escrita como nombre lo activa en este móvil (sirve en la app instalada, donde
+    // iOS no abre el enlace ?registrar=) y el nombre no cambia
+    if (/^[0-9a-f]{10}$/i.test(n)) {
+      try {
+        if ((await shortHash("registrar:" + n.toLowerCase())) === REGISTRAR_LINK) {
+          await window.storage.set(REGISTRAR_KEY, "1");
+          setCanRegister(true);
+          setNickDraft(nickRef.current || "");
+          setShowNick(false);
+          return;
+        }
+      } catch (e) {}
+    }
     const first = !nickRef.current;
     ensureDevice();
     nickRef.current = n;
