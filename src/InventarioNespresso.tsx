@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { MachineIcon } from "./machines";
 import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
@@ -562,10 +562,16 @@ export default function InventarioNespresso() {
   // diagnóstico (solo móviles con escáner): cuánto tarda de verdad en pintarse Ajustes desde el toque
   const menuTapRef = useRef(0);
   const [menuMs, setMenuMs] = useState(null);
-  useEffect(() => {
+  const menuClickRef = useRef(0);
+  useLayoutEffect(() => {
     if (!showMenu || !menuTapRef.current) return;
-    const t0 = menuTapRef.current; menuTapRef.current = 0;
-    requestAnimationFrame(() => requestAnimationFrame(() => setMenuMs(Math.round(performance.now() - t0))));
+    const t0 = menuTapRef.current, t1 = menuClickRef.current || t0, t2 = performance.now();
+    menuTapRef.current = 0; menuClickRef.current = 0;
+    requestAnimationFrame((a) => requestAnimationFrame(() => {
+      const t3 = performance.now();
+      // toque→clic · clic→React listo · React→pintado
+      setMenuMs(`${Math.round(t3 - t0)} ms (${Math.round(t1 - t0)}+${Math.round(t2 - t1)}+${Math.round(t3 - t2)})`);
+    }));
   }, [showMenu]);
   useEffect(() => {
     if (!showMenu) { setMenuPreviews(false); return; }
@@ -2220,7 +2226,7 @@ export default function InventarioNespresso() {
               <Barcode size={23} />
             </a>
           )}
-          <button onPointerDown={() => { menuTapRef.current = performance.now(); }} onClick={() => { if (!menuTapRef.current) menuTapRef.current = performance.now(); setMenuMs(null); setShowMenu(true); }} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
+          <button onPointerDown={() => { menuTapRef.current = performance.now(); }} onClick={() => { menuClickRef.current = performance.now(); if (!menuTapRef.current) menuTapRef.current = menuClickRef.current; setMenuMs(null); setShowMenu(true); }} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
             className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
             style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
             <Settings size={23} />
@@ -2232,7 +2238,7 @@ export default function InventarioNespresso() {
       {showMenu && (
         <Sheet label="Más opciones" full onClose={() => setShowMenu(false)}>
           <div className="flex-shrink-0" style={{ padding: "14px 20px 6px" }}>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes{canRegister && menuMs != null && <span className="st-num" style={{ marginLeft: 8, fontSize: 12, fontWeight: 500, color: MUTED }}>{menuMs} ms</span>}</h2>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes{canRegister && menuMs != null && <span className="st-num" style={{ marginLeft: 8, fontSize: 12, fontWeight: 500, color: MUTED }}>{menuMs}</span>}</h2>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
             <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>CÓMO CUENTAS</span>
