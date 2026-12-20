@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Minus, Plus, Coffee, RotateCcw, ClipboardList, Check, X, Trash2, Package, Send, Image as ImageIcon, ChevronDown, History, Undo2, CircleCheck, Circle, EyeOff, User, Cloud, CloudOff, Save, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, ListChecks, Split, Settings } from "lucide-react";
+import { Minus, Plus, Coffee, RotateCcw, ClipboardList, Check, X, Trash2, Package, Send, Image as ImageIcon, ChevronDown, History, Undo2, CircleCheck, Circle, EyeOff, User, Cloud, CloudOff, Save, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, ListChecks, Split } from "lucide-react";
 
 /* ── Estructura real: modelo → marca → colores ─────────────── */
 const ORIGINAL_MODELS = [
@@ -514,7 +514,6 @@ export default function InventarioNespresso() {
   const [showReview, setShowReview] = useState(false);
   const [prefs, setPrefs] = useState({ zones: true, hidden: {}, view: "lista" });
   const [showHidden, setShowHidden] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
   // «Modelo a modelo»: el modelo abierto en la hoja ({ catId, name })
   const [openModel, setOpenModel] = useState(null);
   // pantalla de inicio (≈1,5 s); no se muestra si el móvil pide reducir el movimiento
@@ -1979,7 +1978,7 @@ export default function InventarioNespresso() {
               <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
             </button>
           )}
-          <button onClick={() => setShowMenu(true)} aria-label="Más: resúmenes guardados, revisión, nombre, ajustes, reiniciar"
+          <button onClick={() => setShowMenu(true)} aria-label="Más: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
             className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
             style={{ width: 52, height: 52, border: `1px solid ${LINE}`, background: "var(--st-chip)", color: INK }}>
             <MoreHorizontal size={22} />
@@ -1987,10 +1986,13 @@ export default function InventarioNespresso() {
         </div>
       </div>
 
-      {/* Menú «Más» */}
+      {/* Menú «Más»: accesos (guardados, revisión, nombre) y ajustes del móvil en una sola pantalla */}
       {showMenu && (
-        <Sheet label="Más opciones" onClose={() => setShowMenu(false)}>
-          <div className="flex flex-col gap-3" style={{ padding: "12px 12px", paddingBottom: `calc(20px + ${SAFE_BOTTOM})` }}>
+        <Sheet label="Más opciones" full onClose={() => setShowMenu(false)}>
+          <div className="flex-shrink-0" style={{ padding: "14px 20px 6px" }}>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Menú</h2>
+          </div>
+          <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
             <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               {[
                 { icon: <History size={22} />, title: "Resúmenes guardados", sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{lastEntry ? <>Último: {new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {lastEntry.total} máq.</> : "Aún no hay ninguno"}</>,
@@ -2011,38 +2013,7 @@ export default function InventarioNespresso() {
                 </button>
               ))}
             </div>
-            <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
-              <button onClick={() => { setShowMenu(false); setShowSettings(true); }} className="linkbtn flex items-center gap-3.5 text-left"
-                style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent" }}>
-                <Settings size={22} />
-                <span className="flex-1 min-w-0 flex flex-col">
-                  <span style={{ fontSize: 16, fontWeight: 600 }}>Ajustes</span>
-                  <span className="truncate" style={{ fontSize: 13, color: MUTED }}>
-                    {[byModel ? "Modelo a modelo" : "Lista completa", zonesOn ? "Mostrador y depósito" : "Todo junto", hiddenCount ? `${hiddenCount} ocultos` : null].filter(Boolean).join(" · ")}
-                  </span>
-                </span>
-                <ChevronRight size={16} style={{ color: MUTED }} />
-              </button>
-            </div>
-            <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
-              <button onClick={() => { setShowMenu(false); setShowReset(true); }} className="linkbtn w-full flex items-center gap-3.5 text-left"
-                style={{ minHeight: 56, padding: "0 16px", color: "var(--st-danger)", background: "transparent" }}>
-                <RotateCcw size={22} /><span style={{ fontSize: 16, fontWeight: 600 }}>Reiniciar conteo</span>
-              </button>
-            </div>
-            <button onClick={() => setShowMenu(false)} className="linkbtn" style={ghostBtn}>Cerrar</button>
-          </div>
-        </Sheet>
-      )}
-
-      {/* Ajustes: forma de contar (con vista previa), zonas y modelos que no tengo */}
-      {showSettings && (
-        <Sheet label="Ajustes" full onClose={() => setShowSettings(false)}>
-          <div className="flex-shrink-0" style={{ padding: "14px 20px 6px" }}>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes</h2>
-          </div>
-          <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 12px" }}>
-            <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>FORMA DE CONTAR</span>
+            <span style={{ padding: "8px 8px 0", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>FORMA DE CONTAR</span>
             <div role="radiogroup" aria-label="Forma de contar" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", padding: "18px 8px 14px" }}>
               <div className="flex justify-around">
                 {[["lista", "Lista completa"], ["modelo", "Modelo a modelo"]].map(([id, label]) => {
@@ -2088,9 +2059,15 @@ export default function InventarioNespresso() {
               </button>
             </div>
             <p style={{ margin: "0 8px", fontSize: 13, color: MUTED }}>Se guardan en este móvil. El resumen de WhatsApp sale siempre con todos los modelos, como en GESIMO.</p>
+            <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
+              <button onClick={() => { setShowMenu(false); setShowReset(true); }} className="linkbtn w-full flex items-center gap-3.5 text-left"
+                style={{ minHeight: 56, padding: "0 16px", color: "var(--st-danger)", background: "transparent" }}>
+                <RotateCcw size={22} /><span style={{ fontSize: 16, fontWeight: 600 }}>Reiniciar conteo</span>
+              </button>
+            </div>
           </div>
           <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
-            <button onClick={() => setShowSettings(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>
+            <button onClick={() => setShowMenu(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>
           </div>
         </Sheet>
       )}

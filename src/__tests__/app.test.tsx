@@ -291,8 +291,8 @@ describe("zonas mostrador y depósito", () => {
   });
 });
 
-describe("ajustes del menú", () => {
-  const openMenu = () => { fireEvent.click(btn(/^Más:/)); fireEvent.click(screen.getByText("Ajustes")); };
+describe("menú: forma de contar y tu tienda", () => {
+  const openMenu = () => fireEvent.click(btn(/^Más:/));
 
   test("«Separar mostrador y depósito» apagado: junta las dos zonas y quita el selector", async () => {
     await start();
@@ -317,7 +317,7 @@ describe("ajustes del menú", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Pixie: lo tengo" }));
     await waitFor(() => expect(saved("conteo-ajustes").hidden).toEqual({ "original/Pixie": true }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Modelos que no tengo" })).getByRole("button", { name: "Listo" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Ajustes" })).getByRole("button", { name: "Listo" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Más opciones" })).getByRole("button", { name: "Listo" }));
     expect(screen.queryByRole("button", { name: "Sumar 1 a Pixie · Krups" })).toBeNull();
     expect(await whatsAppText()).toMatch(/Pixie/);
   });
@@ -327,7 +327,7 @@ describe("ajustes del menú", () => {
     openMenu();
     fireEvent.click(screen.getByRole("radio", { name: /Modelo a modelo/ }));
     await waitFor(() => expect(saved("conteo-ajustes").view).toBe("modelo"));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Ajustes" })).getByRole("button", { name: "Listo" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Más opciones" })).getByRole("button", { name: "Listo" }));
     expect(screen.queryByRole("button", { name: "Sumar 1 a Pop · Krups Blanca" })).toBeNull();
     fireEvent.click(btn(/^Pop: 0 máquinas\. Contar/));
     const sheet = screen.getByRole("dialog", { name: "Pop" });
