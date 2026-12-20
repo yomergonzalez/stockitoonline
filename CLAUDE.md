@@ -34,7 +34,8 @@ Live at **https://stockito.online**.
   1-4, the slash makes 5, then Contar slides up. Skipped with prefers-reduced-motion.
 - **Cristal** (20 Dec 2026, Yomer): bottom bar is a floating glass capsule (list scrolls under it), zone switch is a
   glass pill with a white thumb, sticky bars are translucent, model cards use `GLASS_CARD` over soft plum/sand blobs
-  painted behind the scroll area. Numbers, + buttons and colour dots stay solid for legibility.
+  painted behind the scroll area. Numbers and colour dots stay solid for legibility. Former solid-ink buttons (filled +,
+  «Revisado», «Revisado · siguiente», Cancelar) use `INK_GLASS` (translucent ink + blur, Yomer 20 Dec).
 - Reviewed models collapse into one line with their total; tap to reopen.
 - **Zones Mostrador / Depósito** (29 Nov 2026, from Carlos: he counts outside the POS, then inside; internal ids `fuera` / `dentro`). `counts`/`extras`/`reviewed`
   are the active zone; the other zone waits in `parked` (stored as `zone` + `other` in `conteo-actual`). History entries keep
