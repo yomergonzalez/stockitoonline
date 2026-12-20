@@ -87,6 +87,9 @@ const shortHash = async (s) => {
   const b = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode("stockito:" + s));
   return Array.from(new Uint8Array(b).slice(0, 8), (x) => x.toString(16).padStart(2, "0")).join("");
 };
+/* PRUEBA TEMPORAL (Yomer, 20 dic): Ajustes tarda ~2,3 s en pintarse en Safari/Chrome (no en la app instalada).
+   ?prueba=a sin quitar el cristal de detrás · b sin manchas de fondo · c sin ningún desenfoque · d sin animación de la hoja */
+const PRUEBA = (() => { try { const q = new URLSearchParams(window.location.search).get("prueba"); if (q) sessionStorage.setItem("st-prueba", q); return sessionStorage.getItem("st-prueba") || ""; } catch (e) { return ""; } })();
 const OFFER_KEY = "conteo-oferta-vista"; // último conteo que ya se ofreció cargar (o se reinició)
 const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver blankUsage)
 /* ajustes de este teléfono: { zones: false → cuenta todo junto (sin Mostrador/Depósito),
@@ -1650,6 +1653,9 @@ export default function InventarioNespresso() {
     .st-sheet { animation: sheetin .22s cubic-bezier(.22,1,.36,1); }
     .chips::-webkit-scrollbar { display: none; }
     .app-shell { height: 100vh; height: 100dvh; }
+    .st-prueba-b .st-blobs { display: none; }
+    .st-prueba-c, .st-prueba-c * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+    .st-prueba-d .st-sheet { animation: none !important; }
     /* con una hoja grande abierta, el cristal de detrás no se ve (queda bajo el velo): sin desenfoque, Safari pinta mucho menos */
     .st-covered .st-under, .st-covered .st-under * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
     .st-num { font-family: ${NUM}; font-variant-numeric: tabular-nums; }
@@ -1980,9 +1986,9 @@ export default function InventarioNespresso() {
     <>
     <style>{SHELL_CSS}</style>
     {splash && <Splash />}
-    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}${showMenu || showHistory || showSummary || showHidden || showReview ? " st-covered" : ""}`}>
+    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}${PRUEBA !== "a" && (showMenu || showHistory || showSummary || showHidden || showReview) ? " st-covered" : ""}${PRUEBA ? " st-prueba-" + PRUEBA : ""}`}>
       {/* fondo para el cristal: dos manchas suaves de ciruela y arena */}
-      <div aria-hidden="true" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
+      <div aria-hidden="true" className="st-blobs" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
         <div style={{ position: "absolute", width: 360, height: 360, left: -140, top: 480, borderRadius: "50%", background: "#C9A3BC", filter: "blur(80px)", opacity: 0.55 }} />
         <div style={{ position: "absolute", width: 320, height: 320, right: -150, top: "48%", borderRadius: "50%", background: "#E3C6A6", filter: "blur(80px)", opacity: 0.6 }} />
         <div style={{ position: "absolute", width: 300, height: 300, left: -80, bottom: -60, borderRadius: "50%", background: "#B58AA8", filter: "blur(90px)", opacity: 0.45 }} />
@@ -2238,7 +2244,7 @@ export default function InventarioNespresso() {
       {showMenu && (
         <Sheet label="Más opciones" full onClose={() => setShowMenu(false)}>
           <div className="flex-shrink-0" style={{ padding: "14px 20px 6px" }}>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes{canRegister && menuMs != null && <span className="st-num" style={{ marginLeft: 8, fontSize: 12, fontWeight: 500, color: MUTED }}>{menuMs}</span>}</h2>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes{canRegister && menuMs != null && <span className="st-num" style={{ marginLeft: 8, fontSize: 12, fontWeight: 500, color: MUTED }}>{menuMs}{PRUEBA ? ` · ${PRUEBA}` : ""}</span>}</h2>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
             <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>CÓMO CUENTAS</span>
