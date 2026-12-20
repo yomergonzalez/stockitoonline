@@ -3,7 +3,7 @@ import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, C
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
 /* revisado = hecho: verde suave; «Revisado · siguiente» = por hacer: cristal blanco (Yomer, 20 dic) */
-const HEAD_CHIP = { height: 30, padding: "0 11px", fontSize: 13, color: "#5A5257", border: "1px solid rgba(30,26,29,.12)", background: "rgba(255,255,255,.35)" };
+const HEAD_CHIP = { height: 26, padding: "0 10px", fontSize: 12.5, color: "#5A5257", border: "1px solid rgba(30,26,29,.12)", background: "rgba(255,255,255,.35)" };
 const DONE_DOT = { background: "#2E8B57", boxShadow: "inset 0 1px 0 rgba(255,255,255,.3)" };
 const TODO_GLASS = { background: "rgba(255,255,255,.75)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", color: "var(--st-ink)", boxShadow: "inset 0 0 0 1px rgba(30,26,29,.16), inset 0 1px 0 #fff, 0 2px 8px rgba(30,26,29,.08)" };
 
@@ -1864,10 +1864,12 @@ export default function InventarioNespresso() {
 
   const SAFE_BOTTOM = "env(safe-area-inset-bottom, 0px)";
   const STICKY_H = 40;
+  // sin zonas la barra fija solo lleva la tira de revisados: más baja
+  const barH = zonesOn ? STICKY_H + 6 : 26;
   const GLASS_CARD = { background: "rgba(255,255,255,.62)", WebkitBackdropFilter: "blur(18px) saturate(180%)", backdropFilter: "blur(18px) saturate(180%)", border: "1px solid rgba(255,255,255,.85)", borderRadius: 20, boxShadow: "inset 0 1px 0 #fff, 0 6px 20px rgba(30,26,29,.07)" };
   /* título de sección que se queda pegado arriba mientras se cuenta esa sección */
   const StickyHead = ({ name, count, unit }) => (
-    <div className="sticky z-[5] flex items-baseline gap-2" style={{ top: STICKY_H + 6, background: "linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.35) 70%, rgba(255,255,255,0))", WebkitBackdropFilter: "blur(30px) saturate(180%)", backdropFilter: "blur(30px) saturate(180%)", WebkitMaskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", maskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", margin: "0 -10px 0", padding: "6px 18px 14px" }}>
+    <div className="sticky z-[5] flex items-baseline gap-2" style={{ top: barH, background: "linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.35) 70%, rgba(255,255,255,0))", WebkitBackdropFilter: "blur(30px) saturate(180%)", backdropFilter: "blur(30px) saturate(180%)", WebkitMaskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", maskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", margin: "0 -10px 0", padding: "6px 18px 14px" }}>
       <span style={{ ...serif(21, 600), letterSpacing: "-0.01em" }}>{name}</span>
       <span className="st-num" style={{ fontSize: 15, fontWeight: 600, color: count ? INK : MUTED }}>· {count}</span>
       <span style={{ fontSize: 13, color: MUTED }}>{unit}</span>
@@ -1913,33 +1915,32 @@ export default function InventarioNespresso() {
       <div ref={scrollRef} className="flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(92px + ${SAFE_BOTTOM})` }}>
       <div className="max-w-md mx-auto" style={{ paddingBottom: 96 }}>
         {/* Cabecera */}
-        <div ref={headerRef} style={{ padding: "16px 16px 6px" }}>
-          <div className="flex items-center justify-between">
+        {/* compacta (Yomer, 20 dic): marca y revisados en una fila, total más pequeño, pastillas más bajas */}
+        <div ref={headerRef} style={{ padding: "12px 16px 2px" }}>
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <TallyMark size={28} />
-              <span style={wordmark(17)}>stockito</span>
-            </div>
-          </div>
-          <div className="flex items-end justify-between" style={{ marginTop: 14 }}>
-            <div className="flex items-baseline gap-2">
-              <span style={{ ...serif(60, 500), lineHeight: 0.85, letterSpacing: "-0.03em" }}>{grandTotal}</span>
-              <span style={{ ...serif(17, 500, true) }}>máquinas</span>
+              <TallyMark size={24} />
+              <span style={wordmark(15)}>stockito</span>
             </div>
             {(() => { const all = shownCount > 0 && reviewedCount === shownCount; return (
             <button onClick={() => setShowReview(true)} className="linkbtn st-num rounded-full flex items-center gap-1.5"
-              style={{ height: 32, padding: "0 10px 0 12px", fontSize: 13.5, fontWeight: 600, color: all ? "#2E7A50" : INK, background: all ? "rgba(46,139,87,.12)" : "rgba(255,255,255,.6)", border: `1px solid ${all ? "rgba(46,139,87,.18)" : "rgba(30,26,29,.1)"}`, marginBottom: 2 }}>
-              {all && <Check size={14} strokeWidth={3} />}{reviewedCount}/{shownCount} revisados <ChevronRight size={13} />
+              style={{ height: 30, padding: "0 9px 0 11px", fontSize: 13, fontWeight: 600, color: all ? "#2E7A50" : INK, background: all ? "rgba(46,139,87,.12)" : "rgba(255,255,255,.6)", border: `1px solid ${all ? "rgba(46,139,87,.18)" : "rgba(30,26,29,.1)"}` }}>
+              {all && <Check size={13} strokeWidth={3} />}{reviewedCount}/{shownCount} revisados <ChevronRight size={12} />
             </button>); })()}
           </div>
+          <div className="flex items-baseline gap-2" style={{ marginTop: 10 }}>
+            <span style={{ ...serif(46, 500), lineHeight: 0.85, letterSpacing: "-0.03em" }}>{grandTotal}</span>
+            <span style={{ ...serif(16, 500, true) }}>máquinas</span>
+          </div>
           {/* fecha y comparación: pastillas con borde fino (Yomer, 20 dic) */}
-          <div className="flex flex-wrap gap-2 st-num" style={{ marginTop: 12 }}>
-            <span className="rounded-full flex items-center gap-1.5" style={HEAD_CHIP}><Calendar size={14} />{!savedTime ? shortToday : savedTime.startsWith("el ") ? `Guardado ${savedTime}` : `${shortToday}, ${savedTime} · Guardado`}</span>
-            {prevZone && <span className="rounded-full flex items-center gap-1.5" style={HEAD_CHIP}><Compare size={14} />vs. {prevDay}</span>}
+          <div className="flex flex-wrap gap-1.5 st-num" style={{ marginTop: 10 }}>
+            <span className="rounded-full flex items-center gap-1.5" style={HEAD_CHIP}><Calendar size={13} />{!savedTime ? shortToday : savedTime.startsWith("el ") ? `Guardado ${savedTime}` : `Guardado hoy, ${savedTime}`}</span>
+            {prevZone && <span className="rounded-full flex items-center gap-1.5" style={HEAD_CHIP}><Compare size={13} />vs. {prevDay}</span>}
           </div>
         </div>
 
         {/* Barra fija: zona (Mostrador / Depósito, con lo contado en cada una) + revisados de esa zona */}
-        <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: STICKY_H + 6, background: "linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.35) 70%, rgba(255,255,255,0))", WebkitBackdropFilter: "blur(30px) saturate(180%)", backdropFilter: "blur(30px) saturate(180%)", WebkitMaskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", maskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", padding: "0 16px" }}>
+        <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: barH, background: "linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.35) 70%, rgba(255,255,255,0))", WebkitBackdropFilter: "blur(30px) saturate(180%)", backdropFilter: "blur(30px) saturate(180%)", WebkitMaskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", maskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", padding: "0 16px" }}>
           {zonesOn && <div role="group" aria-label="Zona que estás contando" className="flex rounded-full flex-shrink-0" style={{ padding: 3, background: "rgba(255,255,255,.5)", border: "1px solid rgba(255,255,255,.8)", boxShadow: "inset 0 1px 0 #fff, 0 4px 14px rgba(30,26,29,.08)" }}>
             {ZONES.map(([id, name]) => {
               const on = zone === id;
@@ -1974,8 +1975,8 @@ export default function InventarioNespresso() {
             <button onClick={() => setFreshFrom(null)} aria-label="Cerrar aviso" className="linkbtn rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 34, height: 34, color: MUTED, background: "transparent" }}><X size={16} /></button>
           </div>
         )}
-        {CATEGORIES.map((cat) => { const models = cat.models.filter((m) => shownModel(cat.id, m)); return (
-          <div key={cat.id} id={`sec-${cat.id}`} style={{ paddingTop: 18, scrollMarginTop: 96 }}>
+        {CATEGORIES.map((cat, ci) => { const models = cat.models.filter((m) => shownModel(cat.id, m)); return (
+          <div key={cat.id} id={`sec-${cat.id}`} style={{ paddingTop: ci ? 18 : 8, scrollMarginTop: 96 }}>
             <StickyHead name={cat.name} count={catTotal(cat)} unit="máq." />
             {byModel ? (
               <section style={{ ...GLASS_CARD, overflow: "hidden" }}>
