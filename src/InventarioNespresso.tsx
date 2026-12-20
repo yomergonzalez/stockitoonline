@@ -1887,7 +1887,7 @@ export default function InventarioNespresso() {
   const dangerBtn = { ...pillBtn, background: "transparent", border: "1.5px solid var(--st-danger)", color: "var(--st-danger)" };
   const primaryBtn = { ...pillBtn, background: ACCENT, color: "var(--st-on-accent)" };
   const allModels = CATEGORIES.flatMap((c) => c.models.map((m) => ({ cat: c, m, key: reviewKey(c.id, m.name) })));
-  /* «Modelos que no tengo»: primero los que más veces salieron a 0 en los últimos conteos guardados */
+  /* «Ocultar modelos»: primero los que más veces salieron a 0 en los últimos conteos guardados */
   const recentCounts = visibleHistory.filter((h) => h.counts).slice(0, 8);
   const hideList = allModels
     .map((x, i) => ({ ...x, i, zeros: recentCounts.filter((h) => modelTotalIn(h.counts, x.cat.id, x.m) === 0).length }))
@@ -2212,10 +2212,9 @@ export default function InventarioNespresso() {
                 style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: "1px solid var(--st-row-line)" }}>
                 <EyeOff size={22} />
                 <span className="flex-1 min-w-0 flex flex-col">
-                  <span style={{ fontSize: 16, fontWeight: 600 }}>Modelos que no tengo</span>
-                  <span className="truncate" style={{ fontSize: 13, color: MUTED }}>{hiddenCount ? "Ocultos al contar, a 0 en el resumen" : "Oculta los que no hay en tu tienda"}</span>
+                  <span style={{ fontSize: 16, fontWeight: 600 }}>Ocultar modelos</span>
+                  <span className="truncate" style={{ fontSize: 13, color: MUTED }}>{hiddenCount ? `${hiddenCount} ${hiddenCount === 1 ? "oculto" : "ocultos"} al contar` : "Los que no tienes en tu tienda"}</span>
                 </span>
-                {hiddenCount > 0 && <span className="st-num" style={{ fontSize: 14, fontWeight: 600, color: MUTED }}>{hiddenCount}</span>}
                 <ChevronRight size={16} style={{ color: MUTED }} />
               </button>
               <button onClick={() => { setShowMenu(false); setShowReset(true); }} className="linkbtn w-full flex items-center gap-3.5 text-left"
@@ -2273,45 +2272,51 @@ export default function InventarioNespresso() {
         );
       })()}
 
-      {/* Modelos que no tengo */}
-      {showHidden && (
-        <Sheet label="Modelos que no tengo" full z={50} onClose={() => setShowHidden(false)}>
+      {/* Ocultar modelos (interruptor encendido = oculto, no sale al contar) */}
+      {showHidden && (() => {
+        /* arriba, los que estuvieron a 0 en todos los últimos conteos; el resto por categoría */
+        const always = recentCounts.length ? hideList.filter((x) => x.zeros === recentCounts.length) : [];
+        const groups = [
+          ...(always.length ? [{ id: "cero", title: recentCounts.length === 1 ? "A 0 en tu último conteo" : `A 0 en tus últimos ${recentCounts.length} conteos`, rows: always, showCat: true }] : []),
+          ...CATEGORIES.map((c) => ({ id: c.id, title: c.name, rows: allModels.filter((x) => x.cat.id === c.id && !always.some((y) => y.key === x.key)), showCat: false })),
+        ].filter((g) => g.rows.length);
+        return (
+        <Sheet label="Ocultar modelos" full z={50} onClose={() => setShowHidden(false)}>
           <div className="flex-shrink-0 flex flex-col gap-1.5" style={{ padding: "14px 20px 10px" }}>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Modelos que no tengo</h2>
-            <p style={{ margin: 0, fontSize: 14, color: MUTED }}>
-              Apaga los que no hay en tu tienda y no saldrán para contar. En el resumen y en WhatsApp siguen saliendo a 0, como en GESIMO.
-              {recentCounts.length > 0 && " Arriba, los que más veces estuvieron a 0."}
-            </p>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ocultar modelos</h2>
+            <p style={{ margin: 0, fontSize: 15, color: MUTED }}>Enciende los que no tienes en tu tienda. No saldrán al contar.</p>
           </div>
-          <div className="flex-1 overflow-y-auto" style={{ padding: "4px 12px 12px" }}>
-            <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", overflow: "hidden" }}>
-              {hideList.map(({ cat, m, key, zeros }, i) => {
-                const on = !prefs.hidden[key];
-                const n = modelTotal(cat.id, m);
-                return (
-                  <button key={key} onClick={() => toggleHidden(key)} role="switch" aria-checked={on} aria-label={`${m.name}: ${on ? "lo tengo" : "oculto"}`}
-                    className="linkbtn w-full flex items-center gap-3 text-left" style={{ minHeight: 60, padding: "8px 14px 8px 16px", background: "transparent", color: INK, borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
-                    <span className="flex-1 min-w-0 flex flex-col">
-                      <span className="truncate" style={{ fontSize: 16, fontWeight: 600, color: on ? INK : MUTED }}>{m.name}</span>
-                      <span style={{ fontSize: 13, color: MUTED }}>
-                        {cat.name}
-                        {zeros > 0 && (zeros === recentCounts.length
-                          ? <> · a 0 en {zeros === 1 ? "el último conteo" : <>los últimos <span className="st-num">{zeros}</span></>}</>
-                          : <> · a 0 en <span className="st-num">{zeros}</span> de <span className="st-num">{recentCounts.length}</span></>)}
-                        {!on && n > 0 && <> · hoy <span className="st-num">{n}</span>, sigue visible</>}
-                      </span>
-                    </span>
-                    <Toggle on={on} />
-                  </button>
-                );
-              })}
-            </div>
+          <div className="flex-1 overflow-y-auto flex flex-col gap-4" style={{ padding: "6px 12px 12px" }}>
+            {groups.map((g) => (
+              <div key={g.id} role="group" aria-label={g.title} className="flex flex-col gap-1.5">
+                <span style={{ fontSize: 13, fontWeight: 600, color: MUTED, padding: "0 8px" }}>{g.title}</span>
+                <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", overflow: "hidden" }}>
+                  {g.rows.map(({ cat, m, key }, i) => {
+                    const off = !!prefs.hidden[key];
+                    const n = modelTotal(cat.id, m);
+                    const sub = [g.showCat && cat.name, off && n > 0 && `hoy hay ${n}, sigue visible`].filter(Boolean).join(" · ");
+                    return (
+                      <button key={key} onClick={() => toggleHidden(key)} role="switch" aria-checked={off} aria-label={g.showCat ? `${m.name} (${cat.name})` : m.name}
+                        className="linkbtn w-full flex items-center gap-3 text-left" style={{ minHeight: 54, padding: "8px 16px", background: "transparent", color: INK, borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
+                        <span className="flex-1 min-w-0 flex flex-col">
+                          <span className="truncate" style={{ fontSize: 16, fontWeight: 600, color: off ? MUTED : INK }}>{m.name}</span>
+                          {sub && <span style={{ fontSize: 13, color: MUTED }}>{sub}</span>}
+                        </span>
+                        <Toggle on={off} />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+            <p style={{ margin: 0, fontSize: 13, color: MUTED, padding: "0 8px" }}>En el resumen y en WhatsApp todos siguen saliendo, los ocultos a 0, como en GESIMO.</p>
           </div>
           <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
             <button onClick={() => setShowHidden(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>
           </div>
         </Sheet>
-      )}
+        );
+      })()}
 
       {/* Revisión de modelos */}
       {showReview && (() => {
