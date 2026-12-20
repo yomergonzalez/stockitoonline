@@ -1,7 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import { Minus, Plus, RotateCcw, Check, X, Trash2, History, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
-const INK_GLASS = { background: "rgba(30,26,29,.66)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
+const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
+/* revisado = hecho: verde suave; «Revisado · siguiente» = por hacer: cristal blanco (Yomer, 20 dic) */
+const DONE_PILL = { background: "rgba(46,139,87,.14)", color: "#1F6B45", boxShadow: "inset 0 0 0 1px rgba(46,139,87,.28)" };
+const DONE_DOT = { background: "#2E8B57", boxShadow: "inset 0 1px 0 rgba(255,255,255,.3)" };
+const TODO_GLASS = { background: "rgba(255,255,255,.75)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", color: "var(--st-ink)", boxShadow: "inset 0 0 0 1px rgba(30,26,29,.16), inset 0 1px 0 #fff, 0 2px 8px rgba(30,26,29,.08)" };
 
 /* ── Estructura real: modelo → marca → colores ─────────────── */
 const ORIGINAL_MODELS = [
@@ -1975,7 +1979,7 @@ export default function InventarioNespresso() {
                       className="rowbtn w-full flex items-center gap-3 text-left"
                       style={{ height: 56, padding: "0 12px 0 16px", background: "transparent", color: INK, borderTop: mi ? "1px solid var(--st-row-line)" : "none", scrollMarginTop: 100 }}>
                       <span className="rounded-full flex items-center justify-center flex-shrink-0"
-                        style={{ width: 24, height: 24, ...(isReviewed ? INK_GLASS : { background: "transparent" }), boxShadow: isReviewed ? "none" : "inset 0 0 0 1.5px var(--st-btn-line)", color: SURFACE, transition: "background .2s ease" }}>
+                        style={{ width: 24, height: 24, ...(isReviewed ? DONE_DOT : { background: "transparent" }), boxShadow: isReviewed ? "none" : "inset 0 0 0 1.5px var(--st-btn-line)", color: SURFACE, transition: "background .2s ease" }}>
                         {isReviewed && <Check size={14} strokeWidth={3} />}
                       </span>
                       <span className="flex-1 truncate" style={{ fontSize: 16.5, fontWeight: isReviewed ? 500 : 600 }}>{model.name}</span>
@@ -2007,7 +2011,7 @@ export default function InventarioNespresso() {
                       <button onClick={() => toggleReviewed(cat.id, model.name)}
                         role="checkbox" aria-checked="true" aria-label={`Quitar revisado de ${model.name}`}
                         className="tapbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
-                        style={{ height: 30, padding: "0 11px 0 8px", fontSize: 12.5, fontWeight: 600, ...INK_GLASS, color: SURFACE }}>
+                        style={{ height: 30, padding: "0 11px 0 8px", fontSize: 12.5, fontWeight: 600, ...DONE_PILL }}>
                         <Check size={13} strokeWidth={3} /> Revisado
                       </button>
                     )}
@@ -2032,7 +2036,7 @@ export default function InventarioNespresso() {
                         <button onClick={() => toggleReviewed(cat.id, model.name)}
                           role="checkbox" aria-checked="false" aria-label={`Marcar ${model.name} como revisado${hasNext ? " e ir al siguiente" : ""}`}
                           className="tapbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
-                          style={{ height: 36, padding: hasNext ? "0 12px 0 11px" : "0 14px 0 11px", fontSize: 13.5, fontWeight: 650, ...INK_GLASS, color: SURFACE }}>
+                          style={{ height: 36, padding: hasNext ? "0 12px 0 11px" : "0 14px 0 11px", fontSize: 13.5, fontWeight: 650, ...TODO_GLASS }}>
                           <Check size={15} strokeWidth={3} /> Revisado{hasNext && <><span style={{ opacity: 0.55, margin: "0 1px" }}>·</span>siguiente <ArrowRight size={15} /></>}
                         </button>
                       </div>
@@ -2340,7 +2344,7 @@ export default function InventarioNespresso() {
                     {done.map(({ cat, m, key }, i) => (
                       <button key={key} onClick={() => goToModel(cat.id, m.name)} aria-label={`Ir a ${m.name}`}
                         className="linkbtn w-full flex items-center gap-3 text-left" style={{ minHeight: 50, padding: "0 12px 0 16px", background: "transparent", color: INK, borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
-                        <span className="rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 20, height: 20, ...INK_GLASS, color: SURFACE }}><Check size={12} strokeWidth={3.2} /></span>
+                        <span className="rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 20, height: 20, ...DONE_DOT, color: SURFACE }}><Check size={12} strokeWidth={3.2} /></span>
                         <span className="flex-1 truncate" style={{ fontSize: 15 }}>{m.name}</span>
                         <span className="st-num" style={{ fontSize: 15, fontWeight: 600 }}>{modelTotal(cat.id, m)}</span>
                         <ChevronRight size={17} style={{ color: MUTED, flexShrink: 0 }} />
