@@ -292,7 +292,7 @@ describe("zonas mostrador y depósito", () => {
 });
 
 describe("ajustes del menú", () => {
-  const openMenu = () => fireEvent.click(btn(/^Más:/));
+  const openMenu = () => { fireEvent.click(btn(/^Más:/)); fireEvent.click(screen.getByText("Ajustes")); };
 
   test("«Separar mostrador y depósito» apagado: junta las dos zonas y quita el selector", async () => {
     await start();
@@ -302,7 +302,7 @@ describe("ajustes del menú", () => {
     openMenu();
     fireEvent.click(screen.getByRole("switch", { name: /Separar mostrador y depósito/ }));
     await waitFor(() => expect(saved("conteo-ajustes").zones).toBe(false));
-    fireEvent.click(screen.getByText("Cerrar"));
+    fireEvent.click(screen.getByRole("button", { name: "Listo" }));
     expect(screen.queryByRole("button", { name: /^Contar depósito/ })).toBeNull();
     expect(shown("Pop · Krups Blanca")).toBe(5);
     const text = await whatsAppText();
@@ -316,9 +316,27 @@ describe("ajustes del menú", () => {
     fireEvent.click(screen.getByText("Modelos que no tengo"));
     fireEvent.click(screen.getByRole("switch", { name: "Pixie: lo tengo" }));
     await waitFor(() => expect(saved("conteo-ajustes").hidden).toEqual({ "original/Pixie": true }));
-    fireEvent.click(screen.getByText("Listo"));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Modelos que no tengo" })).getByRole("button", { name: "Listo" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Ajustes" })).getByRole("button", { name: "Listo" }));
     expect(screen.queryByRole("button", { name: "Sumar 1 a Pixie · Krups" })).toBeNull();
     expect(await whatsAppText()).toMatch(/Pixie/);
+  });
+
+  test("«Modelo a modelo»: lista corta, la hoja cuenta y «Listo» lo marca revisado", async () => {
+    await start();
+    openMenu();
+    fireEvent.click(screen.getByRole("radio", { name: /Modelo a modelo/ }));
+    await waitFor(() => expect(saved("conteo-ajustes").view).toBe("modelo"));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Ajustes" })).getByRole("button", { name: "Listo" }));
+    expect(screen.queryByRole("button", { name: "Sumar 1 a Pop · Krups Blanca" })).toBeNull();
+    fireEvent.click(btn(/^Pop: 0 máquinas\. Contar/));
+    const sheet = screen.getByRole("dialog", { name: "Pop" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Sumar Pop · Krups Blanca" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Sumar Pop · Krups Blanca" }));
+    fireEvent.click(within(sheet).getByText("Listo, revisado"));
+    expect(screen.queryByRole("dialog", { name: "Pop" })).toBeNull();
+    expect(btn(/^Pop: 2 máquinas, revisado/)).toBeTruthy();
+    expect(await whatsAppText()).toContain("Krups: Blanca 2");
   });
 
   test("la lista para ocultar pone primero los que más salieron a 0", async () => {
