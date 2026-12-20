@@ -5,7 +5,7 @@
 import {
   Minus as PMinus, Plus as PPlus, ArrowCounterClockwise, Check as PCheck, X as PX, Trash, ClockCounterClockwise,
   EyeSlash, UserCircle, CloudCheck, CloudSlash, CaretRight, CaretLeft, ArrowRight as PArrowRight, DotsThree,
-  ListChecks as PListChecks, ArrowsSplit, GearSix,
+  ListChecks as PListChecks, ArrowsSplit, GearSix, CalendarBlank, ArrowsLeftRight,
 } from "@phosphor-icons/react";
 
 const make = (C, weight = "regular") => {
@@ -33,3 +33,5 @@ export const MoreHorizontal = make(DotsThree, "bold");
 export const ListChecks = make(PListChecks);
 export const Split = make(ArrowsSplit);
 export const Settings = make(GearSix);
+export const Calendar = make(CalendarBlank);
+export const Compare = make(ArrowsLeftRight);

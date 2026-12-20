@@ -436,7 +436,7 @@ describe("sin nombre («Ahora no»)", () => {
     freezeClock();
     store.set("conteo-actual", JSON.stringify({ counts: { vertuo: { Pop: { krups: { Blanca: 5 } } } }, extras: [], reviewed: {}, savedAt: LAST_WEEK }));
     await start();
-    expect(screen.getByText(/guardado el 21 nov/)).toBeTruthy();
+    expect(screen.getByText(/guardado el 21 nov/i)).toBeTruthy();
   });
 });
 

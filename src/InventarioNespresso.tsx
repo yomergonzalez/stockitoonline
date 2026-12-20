@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from "react";
-import { Minus, Plus, RotateCcw, Check, X, Trash2, History, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split } from "./icons";
+import { Minus, Plus, RotateCcw, Check, X, Trash2, History, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
 /* revisado = hecho: verde suave; «Revisado · siguiente» = por hacer: cristal blanco (Yomer, 20 dic) */
+const HEAD_CHIP = { height: 30, padding: "0 11px", fontSize: 13, color: "#5A5257", border: "1px solid rgba(30,26,29,.12)", background: "rgba(255,255,255,.35)" };
 const DONE_DOT = { background: "#2E8B57", boxShadow: "inset 0 1px 0 rgba(255,255,255,.3)" };
 const TODO_GLASS = { background: "rgba(255,255,255,.75)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", color: "var(--st-ink)", boxShadow: "inset 0 0 0 1px rgba(30,26,29,.16), inset 0 1px 0 #fff, 0 2px 8px rgba(30,26,29,.08)" };
 
@@ -1924,11 +1925,17 @@ export default function InventarioNespresso() {
               <span style={{ ...serif(60, 500), lineHeight: 0.85, letterSpacing: "-0.03em" }}>{grandTotal}</span>
               <span style={{ ...serif(17, 500, true) }}>máquinas</span>
             </div>
-            <button onClick={() => setShowReview(true)} className="linkbtn st-num flex items-center gap-1" style={{ minHeight: 34, fontSize: 13, color: MUTED, background: "transparent" }}>
-              {reviewedCount}/{shownCount} revisados <ChevronRight size={14} />
-            </button>
+            {(() => { const all = shownCount > 0 && reviewedCount === shownCount; return (
+            <button onClick={() => setShowReview(true)} className="linkbtn st-num rounded-full flex items-center gap-1.5"
+              style={{ height: 32, padding: "0 10px 0 12px", fontSize: 13.5, fontWeight: 600, color: all ? "#2E7A50" : INK, background: all ? "rgba(46,139,87,.12)" : "rgba(255,255,255,.6)", border: `1px solid ${all ? "rgba(46,139,87,.18)" : "rgba(30,26,29,.1)"}`, marginBottom: 2 }}>
+              {all && <Check size={14} strokeWidth={3} />}{reviewedCount}/{shownCount} revisados <ChevronRight size={13} />
+            </button>); })()}
           </div>
-          <div className="text-xs st-num" style={{ color: MUTED, marginTop: 6 }}>{shortToday}{savedTime ? ` · guardado ${savedTime}` : ""}{prevZone ? ` · comparado con el ${prevDay}` : ""}</div>
+          {/* fecha y comparación: pastillas con borde fino (Yomer, 20 dic) */}
+          <div className="flex flex-wrap gap-2 st-num" style={{ marginTop: 12 }}>
+            <span className="rounded-full flex items-center gap-1.5" style={HEAD_CHIP}><Calendar size={14} />{!savedTime ? shortToday : savedTime.startsWith("el ") ? `Guardado ${savedTime}` : `${shortToday}, ${savedTime} · Guardado`}</span>
+            {prevZone && <span className="rounded-full flex items-center gap-1.5" style={HEAD_CHIP}><Compare size={14} />vs. {prevDay}</span>}
+          </div>
         </div>
 
         {/* Barra fija: zona (Mostrador / Depósito, con lo contado en cada una) + revisados de esa zona */}
@@ -1948,7 +1955,7 @@ export default function InventarioNespresso() {
           <button onClick={() => setShowReview(true)} aria-label={`${zonesOn ? `${zoneName(zone)}: ` : ""}${reviewedCount} de ${shownCount} modelos revisados. Abrir revisión`}
             className="linkbtn grid flex-1" style={{ gridTemplateColumns: `repeat(${shownCount}, minmax(0, 1fr))`, gap: 3, background: "transparent", height: 24, alignItems: "center" }}>
             {shownModels.map(({ key }) => (
-              <span key={key} className="rounded-full" style={{ height: 5, background: reviewed[key] ? INK : LINE, transition: "background .2s ease" }} />
+              <span key={key} className="rounded-full" style={{ height: 5, background: reviewed[key] ? ACCENT : LINE, transition: "background .2s ease" }} />
             ))}
           </button>
         </div>
