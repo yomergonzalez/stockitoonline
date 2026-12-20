@@ -1720,7 +1720,7 @@ export default function InventarioNespresso() {
   const STICKY_H = 40;
   /* título de sección que se queda pegado arriba mientras se cuenta esa sección */
   const StickyHead = ({ name, count, unit }) => (
-    <div className="sticky z-[5] flex items-baseline gap-2" style={{ top: STICKY_H + 6, background: PAPER, margin: "0 -10px 0", padding: "6px 18px 10px", boxShadow: `0 1px 0 ${LINE}` }}>
+    <div className="sticky z-[5] flex items-baseline gap-2" style={{ top: STICKY_H + 6, background: "rgba(236,232,227,.84)", WebkitBackdropFilter: "blur(24px) saturate(180%)", backdropFilter: "blur(24px) saturate(180%)", margin: "0 -10px 0", padding: "6px 18px 10px", boxShadow: "0 1px 0 rgba(30,26,29,.06)" }}>
       <span style={{ ...serif(21, 600), letterSpacing: "-0.01em" }}>{name}</span>
       <span className="st-num" style={{ fontSize: 15, fontWeight: 600, color: count ? INK : MUTED }}>· {count}</span>
       <span style={{ fontSize: 13, color: MUTED }}>{unit}</span>
@@ -1756,7 +1756,7 @@ export default function InventarioNespresso() {
     {splash && <Splash />}
     <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}`}>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto" style={{ overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
+      <div ref={scrollRef} className="flex-1 overflow-y-auto" style={{ overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(92px + ${SAFE_BOTTOM})` }}>
       <div className="max-w-md mx-auto" style={{ paddingBottom: 96 }}>
         {/* Cabecera */}
         <div ref={headerRef} style={{ padding: "16px 16px 6px" }}>
@@ -1779,14 +1779,14 @@ export default function InventarioNespresso() {
         </div>
 
         {/* Barra fija: zona (Mostrador / Depósito, con lo contado en cada una) + revisados de esa zona */}
-        <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: STICKY_H + 6, background: PAPER, padding: "0 16px" }}>
-          {zonesOn && <div role="group" aria-label="Zona que estás contando" className="flex rounded-full flex-shrink-0" style={{ padding: 3, background: LINE }}>
+        <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: STICKY_H + 6, background: "rgba(236,232,227,.84)", WebkitBackdropFilter: "blur(24px) saturate(180%)", backdropFilter: "blur(24px) saturate(180%)", padding: "0 16px" }}>
+          {zonesOn && <div role="group" aria-label="Zona que estás contando" className="flex rounded-full flex-shrink-0" style={{ padding: 3, background: "rgba(255,255,255,.5)", border: "1px solid rgba(255,255,255,.8)", boxShadow: "inset 0 1px 0 #fff, 0 4px 14px rgba(30,26,29,.08)" }}>
             {ZONES.map(([id, name]) => {
               const on = zone === id;
               return (
                 <button key={id} onClick={() => switchZone(id)} aria-pressed={on} aria-label={`Contar ${name.toLowerCase()}: ${zoneSum(id)} máquinas`}
                   className="linkbtn rounded-full flex items-center gap-1.5"
-                  style={{ height: 32, padding: "0 12px", fontSize: 13.5, fontWeight: 650, background: on ? INK : "transparent", color: on ? SURFACE : "#4A4347", transition: "background .15s ease" }}>
+                  style={{ height: 32, padding: "0 12px", fontSize: 13.5, fontWeight: 650, background: on ? "#fff" : "transparent", color: on ? INK : "#4A4347", boxShadow: on ? "0 2px 8px rgba(30,26,29,.16)" : "none", transition: "background .2s ease, box-shadow .2s ease" }}>
                   {name}<span className="st-num" style={{ fontWeight: 600, opacity: on ? 0.7 : 0.75 }}>{zoneSum(id)}</span>
                 </button>
               );
@@ -1964,8 +1964,8 @@ export default function InventarioNespresso() {
       )}
 
       {/* Barra inferior */}
-      <div className="flex-shrink-0 z-20" style={{ background: PAPER, borderTop: `1px solid ${LINE}`, paddingBottom: SAFE_BOTTOM }}>
-        <div className="max-w-md mx-auto flex gap-2.5" style={{ padding: "12px 16px" }}>
+      <div className="absolute left-0 right-0 bottom-0 z-20 pointer-events-none" style={{ padding: "0 12px", paddingBottom: `calc(10px + ${SAFE_BOTTOM})` }}>
+        <div className="max-w-md mx-auto flex gap-2 pointer-events-auto rounded-full" style={{ padding: 6, background: "rgba(255,255,255,.5)", WebkitBackdropFilter: "blur(22px) saturate(180%)", backdropFilter: "blur(22px) saturate(180%)", border: "1px solid rgba(255,255,255,.8)", boxShadow: "inset 0 1px 0 #fff, 0 10px 30px rgba(30,26,29,.16)" }}>
           <button onClick={() => openSummary()}
             className="linkbtn flex-1 flex items-center justify-center gap-2.5" style={primaryBtn}>
             Resumen <ArrowRight size={18} />
@@ -1973,14 +1973,14 @@ export default function InventarioNespresso() {
           {visibleHistory.length > 0 && (
             <button onClick={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} aria-label="Resúmenes guardados"
               className="linkbtn rounded-full flex flex-col items-center justify-center flex-shrink-0"
-              style={{ width: 80, height: 52, gap: 2, border: `1px solid ${LINE}`, background: "var(--st-chip)", color: INK }}>
+              style={{ width: 80, height: 52, gap: 2, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.7)", color: INK }}>
               <History size={19} />
               <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
             </button>
           )}
           <button onClick={() => setShowMenu(true)} aria-label="Más: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
             className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
-            style={{ width: 52, height: 52, border: `1px solid ${LINE}`, background: "var(--st-chip)", color: INK }}>
+            style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.7)", color: INK }}>
             <MoreHorizontal size={22} />
           </button>
         </div>
