@@ -3,7 +3,6 @@ import { Minus, Plus, RotateCcw, Check, X, Trash2, History, EyeOff, User, Cloud,
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
 /* revisado = hecho: verde suave; «Revisado · siguiente» = por hacer: cristal blanco (Yomer, 20 dic) */
-const DONE_PILL = { background: "rgba(46,139,87,.14)", color: "#1F6B45", boxShadow: "inset 0 0 0 1px rgba(46,139,87,.28)" };
 const DONE_DOT = { background: "#2E8B57", boxShadow: "inset 0 1px 0 rgba(255,255,255,.3)" };
 const TODO_GLASS = { background: "rgba(255,255,255,.75)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", color: "var(--st-ink)", boxShadow: "inset 0 0 0 1px rgba(30,26,29,.16), inset 0 1px 0 #fff, 0 2px 8px rgba(30,26,29,.08)" };
 
@@ -2010,9 +2009,9 @@ export default function InventarioNespresso() {
                     {isReviewed && (
                       <button onClick={() => toggleReviewed(cat.id, model.name)}
                         role="checkbox" aria-checked="true" aria-label={`Quitar revisado de ${model.name}`}
-                        className="tapbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
-                        style={{ height: 30, padding: "0 11px 0 8px", fontSize: 12.5, fontWeight: 600, ...DONE_PILL }}>
-                        <Check size={13} strokeWidth={3} /> Revisado
+                        className="tapbtn rounded-full flex items-center justify-center flex-shrink-0"
+                        style={{ width: 36, height: 44, marginRight: -6, background: "transparent" }}>
+                        <span className="rounded-full flex items-center justify-center" style={{ width: 22, height: 22, ...DONE_DOT, color: "#fff" }}><Check size={12} strokeWidth={3.2} /></span>
                       </button>
                     )}
                   </div>

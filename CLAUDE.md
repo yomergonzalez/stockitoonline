@@ -35,7 +35,7 @@ Live at **https://stockito.online**.
 - **Cristal** (20 Dec 2026, Yomer): bottom bar is a floating glass capsule (list scrolls under it), zone switch is a
   glass pill with a white thumb, sticky bars are translucent, model cards use `GLASS_CARD` over soft plum/sand blobs
   painted behind the scroll area. Numbers and colour dots stay solid for legibility. Former solid-ink buttons (filled +,
-  Cancelar) use `INK_GLASS` (ink 88% + blur). Done vs to-do must differ: reviewed badge/dot use `DONE_PILL`/`DONE_DOT`
+  Cancelar) use `INK_GLASS` (ink 88% + blur). Done vs to-do must differ: reviewed models show a small green check (`DONE_DOT`, not a «Revisado» label: 12 labels were noise)
   (soft green), «Revisado · siguiente» uses `TODO_GLASS` (white glass). Yomer 20 Dec.
 - Reviewed models collapse into one line with their total; tap to reopen.
 - **Zones Mostrador / Depósito** (29 Nov 2026, from Carlos: he counts outside the POS, then inside; internal ids `fuera` / `dentro`). `counts`/`extras`/`reviewed`
