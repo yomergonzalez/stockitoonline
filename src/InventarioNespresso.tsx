@@ -557,6 +557,8 @@ export default function InventarioNespresso() {
   const dismissedRef = useRef("");
   const forceOfferRef = useRef(false);
   const undoTimer = useRef(null);
+  // al abrir o cerrar la hoja de un modelo no queda un «Deshacer» pendiente de lo de dentro
+  useEffect(() => { setUndo(null); }, [openModel]);
   const historyRef = useRef([]);
   const nickRef = useRef("");
   const deviceRef = useRef("");
@@ -2083,8 +2085,8 @@ export default function InventarioNespresso() {
       </div>
       </div>
 
-      {/* Aviso de deshacer */}
-      {undo && (
+      {/* Aviso de deshacer: no sale con la hoja de un modelo abierta (taparía sus contadores; ahí el − ya corrige) */}
+      {undo && !openModel && (
         <div className="fixed left-0 right-0 px-4 pointer-events-none"
           style={showSummary || showHistory
             ? { zIndex: 60, top: "calc(12px + env(safe-area-inset-top, 0px))" }
