@@ -41,6 +41,10 @@ Live at **https://stockito.online**.
 - Header (Yomer, 20 Dec, from his reference image; compacted the same day: wordmark and «N/M revisados» share the top row, total 46 px, 26 px chips, shorter sticky bar when zones are off): «N/M revisados» is a pill (green with ✓ when all done), date/saved time and
   «vs. <día>» are thin-bordered chips (`HEAD_CHIP`, Phosphor calendar/arrows icons), and the review strip fills in plum (`ACCENT`).
 - Reviewed models collapse into one line with their total; tap to reopen.
+- **Siluetas** (Yomer, 20 Dec 2026): [src/machines.tsx](src/machines.tsx) has one simple line drawing per model (`MachineIcon`,
+  viewBox 64, own drawings, no logos; unknown models fall back to a generic machine, `"?"` = unknown code). Shown in the
+  «Modelo a modelo» sheet header (stone fill) and in the scanner: a read box draws the machine and fills it with the colour
+  swatch (+1), a new code wobbles the «?» and the «¿Qué modelo es?» sheet shows it. Add a shape to `SHAPES` when a model is added.
 - **Zones Mostrador / Depósito** (29 Nov 2026, from Carlos: he counts outside the POS, then inside; internal ids `fuera` / `dentro`). `counts`/`extras`/`reviewed`
   are the active zone; the other zone waits in `parked` (stored as `zone` + `other` in `conteo-actual`). History entries keep
   `counts`/`extras` as the sum of both (Sheet stays compatible) plus `zones` and `zoneTotals`. The summary can send

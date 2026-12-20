@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { MachineIcon } from "./machines";
 import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
@@ -2296,8 +2297,12 @@ export default function InventarioNespresso() {
         return (
           <Sheet label={model.name} onClose={() => setOpenModel(null)}>
             {/* cabecera en una línea (Yomer, 20 dic: el título ocupaba mucho) */}
-            <div className="flex-shrink-0 flex items-baseline justify-between gap-3" style={{ padding: "8px 20px 10px" }}>
-              <div className="min-w-0 flex items-baseline gap-2">
+            <div className="flex-shrink-0 flex items-center justify-between gap-3" style={{ padding: "6px 20px 10px 16px" }}>
+              {/* silueta del modelo (Yomer, 20 dic) */}
+              <span className="flex-shrink-0 flex items-center justify-center" style={{ width: 46, height: 46, borderRadius: 12, background: SURFACE, boxShadow: "var(--st-shadow)" }}>
+                <MachineIcon model={model.name} size={38} />
+              </span>
+              <div className="min-w-0 flex-1 flex items-baseline gap-2">
                 <h2 className="truncate" style={{ flexShrink: 0, maxWidth: "100%", margin: 0, ...serif(22, 500), lineHeight: 1.1, letterSpacing: "-0.01em" }}>{model.name}</h2>
                 <span className="truncate min-w-0" style={{ fontSize: 13, color: MUTED }}>{cat.name}{zonesOn ? ` · ${zoneName(zone)}` : ""}</span>
               </div>
