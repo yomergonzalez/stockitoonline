@@ -193,7 +193,7 @@ describe("historial", () => {
       current: { vertuo: { Pop: { krups: { Blanca: 4 } } } },
     });
     await start();
-    fireEvent.click(btn(/^Más:/));
+    fireEvent.click(btn(/^Ajustes:/));
     fireEvent.click(screen.getByText("Resúmenes guardados").closest("button")!);
     const hist = await screen.findByRole("dialog", { name: "Resúmenes guardados" });
     fireEvent.click(within(hist).getByRole("button", { name: /^Eliminar conteo del/ }));
@@ -292,7 +292,7 @@ describe("zonas mostrador y depósito", () => {
 });
 
 describe("menú: forma de contar y tu tienda", () => {
-  const openMenu = () => fireEvent.click(btn(/^Más:/));
+  const openMenu = () => fireEvent.click(btn(/^Ajustes:/));
 
   test("«Separar mostrador y depósito» apagado: junta las dos zonas y quita el selector", async () => {
     await start();

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Minus, Plus, Coffee, RotateCcw, ClipboardList, Check, X, Trash2, Package, Send, Image as ImageIcon, ChevronDown, History, Undo2, CircleCheck, Circle, EyeOff, User, Cloud, CloudOff, Save, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, ListChecks, Split } from "lucide-react";
+import { Minus, Plus, RotateCcw, Check, X, Trash2, History, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split } from "./icons";
 
 /* ── Estructura real: modelo → marca → colores ─────────────── */
 const ORIGINAL_MODELS = [
@@ -1996,10 +1996,10 @@ export default function InventarioNespresso() {
               <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
             </button>
           )}
-          <button onClick={() => setShowMenu(true)} aria-label="Más: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
+          <button onClick={() => setShowMenu(true)} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
             className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
             style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.75)", background: "rgba(255,255,255,.5)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.9)", color: INK }}>
-            <MoreHorizontal size={22} />
+            <Settings size={23} />
           </button>
         </div>
       </div>
@@ -2008,7 +2008,7 @@ export default function InventarioNespresso() {
       {showMenu && (
         <Sheet label="Más opciones" full onClose={() => setShowMenu(false)}>
           <div className="flex-shrink-0" style={{ padding: "14px 20px 6px" }}>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Menú</h2>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes</h2>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
             <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>FORMA DE CONTAR</span>
