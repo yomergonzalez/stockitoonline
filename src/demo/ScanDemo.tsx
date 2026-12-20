@@ -313,8 +313,8 @@ export default function ScanDemo() {
       <style>{CSS + MACHINE_CSS}</style>
       {/* manchas suaves detrás, como en la app */}
       <div aria-hidden="true" className="pointer-events-none" style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
-        <div style={{ position: "absolute", width: 360, height: 360, left: -140, top: 420, borderRadius: "50%", background: "#C9A3BC", filter: "blur(80px)", opacity: 0.5 }} />
-        <div style={{ position: "absolute", width: 320, height: 320, right: -150, top: "55%", borderRadius: "50%", background: "#E3C6A6", filter: "blur(80px)", opacity: 0.55 }} />
+        <div style={{ position: "absolute", width: 520, height: 520, left: -220, top: 340, background: "radial-gradient(closest-side, rgba(201,163,188,0.5) 0%, rgba(201,163,188,0.5) 32%, rgba(201,163,188,0.250) 66%, rgba(201,163,188,0) 100%)" }} />
+        <div style={{ position: "absolute", width: 480, height: 480, right: -230, top: `calc(55% - 80px)`, background: "radial-gradient(closest-side, rgba(227,198,166,0.55) 0%, rgba(227,198,166,0.55) 32%, rgba(227,198,166,0.275) 66%, rgba(227,198,166,0) 100%)" }} />
       </div>
 
       <div className="relative" style={{ maxWidth: 480, margin: "0 auto", padding: "14px 16px 0" }}>
