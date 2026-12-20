@@ -81,7 +81,7 @@ const newDeviceId = () => {
    Se guarda el hash de su id, nunca el id (el id es la llave de sus conteos en Sheets).
    Otro teléfono se activa una vez abriendo stockito.online/?registrar=<clave> (también solo su hash aquí). */
 const REGISTRAR_KEY = "conteo-registrar";
-const REGISTRAR_DEVICES = ["ddd24851b9450561", "baf4313df3bd2c5a", "38ba2e4b1ff42cb1"];
+const REGISTRAR_DEVICES = ["ddd24851b9450561", "baf4313df3bd2c5a", "38ba2e4b1ff42cb1", "fb543fb0f549a783"];
 const REGISTRAR_LINK = "55e31b99abc2b832";
 const shortHash = async (s) => {
   const b = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode("stockito:" + s));
