@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Minus, Plus, RotateCcw, Check, X, Trash2, History, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split } from "./icons";
+/* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
+const INK_GLASS = { background: "rgba(30,26,29,.66)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
 
 /* ── Estructura real: modelo → marca → colores ─────────────── */
 const ORIGINAL_MODELS = [
@@ -465,7 +467,7 @@ function AddInput({ value, onChange, onCancel, onAdd, placeholder }) {
         className="inp flex-1 min-w-0 rounded-full"
         style={{ height: 44, padding: "0 14px", border: `1.5px solid ${INK}`, background: PAPER, color: INK, fontSize: 16 }}
       />
-      <button onClick={onAdd} className="linkbtn rounded-full font-semibold" style={{ height: 44, padding: "0 16px", background: INK, color: SURFACE, fontSize: 15 }}>Añadir</button>
+      <button onClick={onAdd} className="linkbtn rounded-full font-semibold" style={{ height: 44, padding: "0 16px", ...INK_GLASS, color: SURFACE, fontSize: 15 }}>Añadir</button>
       <button aria-label="Cancelar" onClick={onCancel} className="linkbtn rounded-full flex items-center justify-center" style={{ width: 40, height: 44, color: MUTED }}><X size={18} /></button>
     </div>
   );
@@ -1578,7 +1580,7 @@ export default function InventarioNespresso() {
       {renderValue(id, value, apply, label)}
       <button aria-label={`Sumar ${label}`} onClick={onPlus}
         className="tapbtn rounded-full flex items-center justify-center flex-shrink-0"
-        style={{ width: 44, height: 44, marginLeft: 4, border: `1px solid ${value ? INK : LINE}`, background: value ? INK : SURFACE, color: value ? SURFACE : INK }}>
+        style={{ width: 44, height: 44, marginLeft: 4, border: `1px solid ${value ? "transparent" : LINE}`, ...(value ? INK_GLASS : { background: SURFACE }), color: value ? SURFACE : INK }}>
         <Plus size={18} strokeWidth={2.4} />
       </button>
     </div>
@@ -1843,7 +1845,7 @@ export default function InventarioNespresso() {
                       className="rowbtn w-full flex items-center gap-3 text-left"
                       style={{ height: 56, padding: "0 12px 0 16px", background: "transparent", color: INK, borderTop: mi ? "1px solid var(--st-row-line)" : "none", scrollMarginTop: 100 }}>
                       <span className="rounded-full flex items-center justify-center flex-shrink-0"
-                        style={{ width: 24, height: 24, background: isReviewed ? INK : "transparent", boxShadow: isReviewed ? "none" : "inset 0 0 0 1.5px var(--st-btn-line)", color: SURFACE, transition: "background .2s ease" }}>
+                        style={{ width: 24, height: 24, ...(isReviewed ? INK_GLASS : { background: "transparent" }), boxShadow: isReviewed ? "none" : "inset 0 0 0 1.5px var(--st-btn-line)", color: SURFACE, transition: "background .2s ease" }}>
                         {isReviewed && <Check size={14} strokeWidth={3} />}
                       </span>
                       <span className="flex-1 truncate" style={{ fontSize: 16.5, fontWeight: isReviewed ? 500 : 600 }}>{model.name}</span>
@@ -1875,7 +1877,7 @@ export default function InventarioNespresso() {
                       <button onClick={() => toggleReviewed(cat.id, model.name)}
                         role="checkbox" aria-checked="true" aria-label={`Quitar revisado de ${model.name}`}
                         className="tapbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
-                        style={{ height: 30, padding: "0 11px 0 8px", fontSize: 12.5, fontWeight: 600, border: `1px solid ${INK}`, background: INK, color: SURFACE }}>
+                        style={{ height: 30, padding: "0 11px 0 8px", fontSize: 12.5, fontWeight: 600, ...INK_GLASS, color: SURFACE }}>
                         <Check size={13} strokeWidth={3} /> Revisado
                       </button>
                     )}
@@ -1900,7 +1902,7 @@ export default function InventarioNespresso() {
                         <button onClick={() => toggleReviewed(cat.id, model.name)}
                           role="checkbox" aria-checked="false" aria-label={`Marcar ${model.name} como revisado${hasNext ? " e ir al siguiente" : ""}`}
                           className="tapbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
-                          style={{ height: 36, padding: hasNext ? "0 12px 0 11px" : "0 14px 0 11px", fontSize: 13.5, fontWeight: 650, background: INK, color: SURFACE }}>
+                          style={{ height: 36, padding: hasNext ? "0 12px 0 11px" : "0 14px 0 11px", fontSize: 13.5, fontWeight: 650, ...INK_GLASS, color: SURFACE }}>
                           <Check size={15} strokeWidth={3} /> Revisado{hasNext && <><span style={{ opacity: 0.55, margin: "0 1px" }}>·</span>siguiente <ArrowRight size={15} /></>}
                         </button>
                       </div>
@@ -2119,7 +2121,7 @@ export default function InventarioNespresso() {
               {isReviewed && (
                 <button onClick={() => toggleReviewed(cat.id, model.name)} className="linkbtn" style={{ ...ghostBtn, flex: "0 0 auto", padding: "0 18px", fontSize: 15 }}>Quitar revisado</button>
               )}
-              <button onClick={done} className="linkbtn flex-1 flex items-center justify-center gap-2" style={{ ...pillBtn, background: INK, color: SURFACE }}>
+              <button onClick={done} className="linkbtn flex-1 flex items-center justify-center gap-2" style={{ ...pillBtn, ...INK_GLASS, color: SURFACE }}>
                 <Check size={18} strokeWidth={3} /> {isReviewed ? "Listo" : t ? "Listo, revisado" : "No hay ninguna"}
               </button>
             </div>
@@ -2208,7 +2210,7 @@ export default function InventarioNespresso() {
                     {done.map(({ cat, m, key }, i) => (
                       <button key={key} onClick={() => goToModel(cat.id, m.name)} aria-label={`Ir a ${m.name}`}
                         className="linkbtn w-full flex items-center gap-3 text-left" style={{ minHeight: 50, padding: "0 12px 0 16px", background: "transparent", color: INK, borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
-                        <span className="rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 20, height: 20, background: INK, color: SURFACE }}><Check size={12} strokeWidth={3.2} /></span>
+                        <span className="rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 20, height: 20, ...INK_GLASS, color: SURFACE }}><Check size={12} strokeWidth={3.2} /></span>
                         <span className="flex-1 truncate" style={{ fontSize: 15 }}>{m.name}</span>
                         <span className="st-num" style={{ fontSize: 15, fontWeight: 600 }}>{modelTotal(cat.id, m)}</span>
                         <ChevronRight size={17} style={{ color: MUTED, flexShrink: 0 }} />
@@ -2455,7 +2457,7 @@ export default function InventarioNespresso() {
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>¿Quitar «{removeExtraName}»?</h2>
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: MUTED }}>Se elimina de Otros productos y se borra su conteo.</p>
             <div className="flex gap-2.5">
-              <button onClick={() => setRemoveExtraName(null)} className="linkbtn flex-1" style={{ ...pillBtn, background: INK, color: PAPER }}>Cancelar</button>
+              <button onClick={() => setRemoveExtraName(null)} className="linkbtn flex-1" style={{ ...pillBtn, ...INK_GLASS, color: PAPER }}>Cancelar</button>
               <button onClick={() => removeExtra(removeExtraName)} className="linkbtn flex-1" style={dangerBtn}>Quitar</button>
             </div>
           </div>
@@ -2534,7 +2536,7 @@ export default function InventarioNespresso() {
               El conteo actual (<b className="st-num" style={{ color: INK }}>{grandTotal}</b> máquinas) se guarda en Resúmenes guardados y todo vuelve a 0, también los modelos revisados.
             </p>
             <div className="flex gap-2.5">
-              <button onClick={() => setShowReset(false)} className="linkbtn flex-1" style={{ ...pillBtn, background: INK, color: PAPER }}>Cancelar</button>
+              <button onClick={() => setShowReset(false)} className="linkbtn flex-1" style={{ ...pillBtn, ...INK_GLASS, color: PAPER }}>Cancelar</button>
               <button onClick={doReset} className="linkbtn flex-1" style={dangerBtn}>Reiniciar</button>
             </div>
           </div>
