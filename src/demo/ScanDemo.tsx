@@ -15,7 +15,11 @@ import {
 } from "./scanLogic";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
-prepareZXingModule({ overrides: { locateFile: (p, prefix) => (p.endsWith(".wasm") ? wasmUrl : prefix + p) } });
+const ZX = { locateFile: (p, prefix) => (p.endsWith(".wasm") ? wasmUrl : prefix + p) };
+prepareZXingModule({ overrides: ZX });
+// el lector pesa ~400 kB: se descarga y compila en cuanto la página ya se ve, no al primer escaneo
+const warmReader = () => { try { prepareZXingModule({ overrides: ZX, fireImmediately: true }).catch(() => {}); } catch {} };
+setTimeout(warmReader, 300);
 
 const TALLY_KEY = "scan-demo-conteo";
 const CODES_KEY = "scan-demo-codigos"; // aprendidos en este móvil
@@ -320,7 +324,10 @@ export default function ScanDemo() {
               <TallyMark size={24} ink={C.ink} slash={C.accent} />
               <span style={{ fontFamily: SANS, fontSize: 15, fontWeight: 700, letterSpacing: "0.14em", lineHeight: 1 }}>STOCKITO</span>
             </div>
-            <a href="../" className="flex items-center" style={{ height: 30, gap: 4, padding: "0 12px 0 8px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: C.ink, background: "rgba(255,255,255,.6)", border: "1px solid rgba(30,26,29,.1)" }}>
+            <a href="../" onClick={(e) => {
+              // venimos de la app: atrás del navegador la recupera al instante (sin recargar)
+              try { if (window.history.length > 1 && document.referrer && new URL(document.referrer).origin === window.location.origin && !new URL(document.referrer).pathname.includes("/demo/")) { e.preventDefault(); window.history.back(); } } catch {}
+            }} className="flex items-center" style={{ height: 30, gap: 4, padding: "0 12px 0 8px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: C.ink, background: "rgba(255,255,255,.6)", border: "1px solid rgba(30,26,29,.1)" }}>
               <CaretLeft size={12} weight="bold" /> Volver
             </a>
           </div>

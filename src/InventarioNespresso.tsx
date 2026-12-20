@@ -563,6 +563,11 @@ export default function InventarioNespresso() {
   const [openModel, setOpenModel] = useState(null);
   // pantalla de inicio (≈1,5 s); no se muestra si el móvil pide reducir el movimiento
   const [splash, setSplash] = useState(() => {
+    // solo al arrancar en frío: al volver del escáner (u otra recarga en la misma sesión) no se repite
+    try {
+      if (window.sessionStorage && window.sessionStorage.getItem("st-splash")) return false;
+      if (window.sessionStorage) window.sessionStorage.setItem("st-splash", "1");
+    } catch (e) {}
     try { return !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
   });
   const dismissedRef = useRef("");
@@ -663,7 +668,17 @@ export default function InventarioNespresso() {
         }
         if (q) window.history.replaceState(null, "", window.location.pathname + window.location.hash);
         if (!ok && deviceRef.current) ok = REGISTRAR_DEVICES.includes(await shortHash(deviceRef.current));
-        if (ok) setCanRegister(true);
+        if (ok) {
+          setCanRegister(true);
+          // precarga el escáner (html, js, css) para que abra al instante
+          setTimeout(async () => {
+            try {
+              const html = await (await fetch("./demo/")).text();
+              const urls = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((m) => new URL(m[1], new URL("./demo/", window.location.href)).href);
+              urls.forEach((u) => { const l = document.createElement("link"); l.rel = "prefetch"; l.href = u; document.head.appendChild(l); });
+            } catch (e) {}
+          }, 2500);
+        }
       } catch (e) {}
     })();
   }, []);
@@ -1600,6 +1615,8 @@ export default function InventarioNespresso() {
     .st-sheet { animation: sheetin .22s cubic-bezier(.22,1,.36,1); }
     .chips::-webkit-scrollbar { display: none; }
     .app-shell { height: 100vh; height: 100dvh; }
+    /* con una hoja grande abierta, el cristal de detrás no se ve (queda bajo el velo): sin desenfoque, Safari pinta mucho menos */
+    .st-covered .st-under, .st-covered .st-under * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
     .st-num { font-family: ${NUM}; font-variant-numeric: tabular-nums; }
     .st-up { color: var(--st-up); background: var(--st-up-bg); }
     .st-down { color: var(--st-down); background: var(--st-down-bg); }
@@ -1928,7 +1945,7 @@ export default function InventarioNespresso() {
     <>
     <style>{SHELL_CSS}</style>
     {splash && <Splash />}
-    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}`}>
+    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}${showMenu || showHistory || showSummary || showHidden || showReview ? " st-covered" : ""}`}>
       {/* fondo para el cristal: dos manchas suaves de ciruela y arena */}
       <div aria-hidden="true" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
         <div style={{ position: "absolute", width: 360, height: 360, left: -140, top: 480, borderRadius: "50%", background: "#C9A3BC", filter: "blur(80px)", opacity: 0.55 }} />
@@ -1936,7 +1953,7 @@ export default function InventarioNespresso() {
         <div style={{ position: "absolute", width: 300, height: 300, left: -80, bottom: -60, borderRadius: "50%", background: "#B58AA8", filter: "blur(90px)", opacity: 0.45 }} />
       </div>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(92px + ${SAFE_BOTTOM})` }}>
+      <div ref={scrollRef} className="st-under flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(92px + ${SAFE_BOTTOM})` }}>
       <div className="max-w-md mx-auto" style={{ paddingBottom: 96 }}>
         {/* Cabecera */}
         {/* compacta (Yomer, 20 dic): marca y revisados en una fila, total más pequeño, pastillas más bajas */}
@@ -2149,7 +2166,7 @@ export default function InventarioNespresso() {
       )}
 
       {/* Barra inferior */}
-      <div className="absolute left-0 right-0 bottom-0 z-20 pointer-events-none" style={{ padding: "0 12px", paddingBottom: `calc(10px + ${SAFE_BOTTOM})` }}>
+      <div className="st-under absolute left-0 right-0 bottom-0 z-20 pointer-events-none" style={{ padding: "0 12px", paddingBottom: `calc(10px + ${SAFE_BOTTOM})` }}>
         <div className="lg-bar max-w-md mx-auto flex gap-2 pointer-events-auto rounded-full relative" style={{ padding: 7 }}>
           {/* cristal tipo iOS 26: centro casi limpio, borde que deforma más, brillo en el canto */}
           <span aria-hidden="true" className="lg lg-body" />
