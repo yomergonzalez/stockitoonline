@@ -159,6 +159,10 @@ const NUM = SANS;
 // tipografía «Editorial»: Fraunces suave para el total, el nombre y «máquinas»
 const SERIF = "'Fraunces Variable', Fraunces, Georgia, 'Times New Roman', serif";
 // logotipo: versalitas en Geist 700, rectas como las rayas (Yomer, 20 dic 2026)
+// Títulos de sección al estilo iOS 26 (Yomer, 20 dic): minúsculas normales, seminegrita, sin espaciado extra.
+// El logotipo «STOCKITO» es lo único que sigue en mayúsculas espaciadas.
+const sectionTitle = (color = MUTED) => ({ fontSize: 15, fontWeight: 600, letterSpacing: "-0.01em", lineHeight: 1.25, color });
+const brandTitle = { fontSize: 13, fontWeight: 600, letterSpacing: "-0.005em", color: MUTED };
 const wordmark = (size) => ({ fontFamily: SANS, fontSize: size, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", lineHeight: 1 });
 const serif = (size, weight = 500, italic = false) => ({
   fontFamily: SERIF, fontSize: size, fontWeight: weight, fontStyle: italic ? "italic" : "normal",
@@ -413,15 +417,15 @@ function ModePreview({ mode }) {
         <div style={{ width: 18, height: 2.5, borderRadius: 3, background: "#D9D3CC", margin: "0 auto 6px" }} />
         <div className="flex items-baseline justify-between" style={{ padding: "0 9px 4px" }}>
           <div>
-            <div style={{ ...mpTxt(5.5, 600), letterSpacing: ".1em", color: "#625A60" }}>ORIGINAL</div>
+            <div style={{ ...mpTxt(6.5, 600), color: "#625A60" }}>Original</div>
             <div style={{ ...mpTxt(12, 500), fontFamily: SERIF, marginTop: 2 }}>Inissia</div>
           </div>
           <MpDigits vals={["0", "1", "2"]} style={{ ...mpTxt(12, 500), fontFamily: SERIF }} />
         </div>
-        <div style={{ ...mpTxt(5.5, 600), letterSpacing: ".1em", color: "#625A60", padding: "3px 9px 1px" }}>KRUPS</div>
+        <div style={{ ...mpTxt(6, 600), color: "#625A60", padding: "3px 9px 1px" }}>Krups</div>
         {row("Blanca", "#F4F1EC", ["0", "1", "2"])}
         {row("Roja", "#C8102E", 0)}
-        <div style={{ ...mpTxt(5.5, 600), letterSpacing: ".1em", color: "#625A60", padding: "3px 9px 1px" }}>DE'LONGHI</div>
+        <div style={{ ...mpTxt(6, 600), color: "#625A60", padding: "3px 9px 1px" }}>De'Longhi</div>
         {row("Crema", "#EADBC0", 0)}
         <div style={{ position: "absolute", left: 8, right: 8, bottom: 9, height: 16, borderRadius: 16, background: "#1E1A1D", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", ...mpTxt(7, 600) }}>Listo</div>
       </div>
@@ -1745,7 +1749,7 @@ export default function InventarioNespresso() {
 
   const SectionLabel = ({ children, right, color = ACCENT }) => (
     <div className="flex items-baseline justify-between" style={{ padding: "0 8px 10px" }}>
-      <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color }}>{children}</span>
+      <span style={sectionTitle(color)}>{children}</span>
       {right != null && <span className="st-num" style={{ fontSize: 12, color: MUTED }}>{right}</span>}
     </div>
   );
@@ -1800,7 +1804,7 @@ export default function InventarioNespresso() {
           return (
             <div key={cat.id}>
               <div className="flex items-center gap-2" style={{ padding: "12px 0 4px" }}>
-                <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.12em" }}>{cat.name.toUpperCase()}</span>
+                <span style={sectionTitle(INK)}>{cat.name}</span>
                 <span className="flex-1" style={{ height: 1, background: "var(--st-row-line)" }} />
                 <span className="st-num" style={{ fontSize: 13, fontWeight: 700 }}>{catTotalIn(c, cat)}</span>
               </div>
@@ -1842,7 +1846,7 @@ export default function InventarioNespresso() {
         {ex.length > 0 && (
           <>
             <div className="flex items-center gap-2" style={{ padding: "14px 0 4px" }}>
-              <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.12em" }}>OTROS PRODUCTOS</span>
+              <span style={sectionTitle(INK)}>Otros productos</span>
               <span className="flex-1" style={{ height: 1, background: "var(--st-row-line)" }} />
               <span className="st-num" style={{ fontSize: 13, fontWeight: 700 }}>{exTotal}</span>
             </div>
@@ -2032,8 +2036,8 @@ export default function InventarioNespresso() {
                     </div>
                   ) : modelBrands(model).map((b) => (
                     <div key={b.id} style={{ borderBottom: "1px solid var(--st-row-line)" }}>
-                      <div className="flex items-end justify-between" style={{ height: 24, padding: "0 16px", fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", color: MUTED }}>
-                        <span>{b.label.toUpperCase()}</span><span className="st-num">{brandTotal(cat.id, model, b.id)}</span>
+                      <div className="flex items-end justify-between" style={{ height: 26, padding: "0 16px", ...brandTitle }}>
+                        <span>{b.label}</span><span className="st-num">{brandTotal(cat.id, model, b.id)}</span>
                       </div>
                       {keysFor(model, b.id).map((k) => renderCounter(cat.id, model, b.id, k))}
                     </div>
@@ -2157,7 +2161,7 @@ export default function InventarioNespresso() {
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes</h2>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
-            <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>FORMA DE CONTAR</span>
+            <span style={{ padding: "0 8px", ...sectionTitle() }}>Forma de contar</span>
             <div role="radiogroup" aria-label="Forma de contar" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", padding: "18px 8px 14px" }}>
               <div className="flex justify-around">
                 {[["lista", "Lista completa"], ["modelo", "Modelo a modelo"]].map(([id, label]) => {
@@ -2244,7 +2248,7 @@ export default function InventarioNespresso() {
           <Sheet label={model.name} onClose={() => setOpenModel(null)}>
             <div className="flex-shrink-0 flex items-end justify-between gap-3" style={{ padding: "12px 20px 10px" }}>
               <div className="min-w-0">
-                <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", color: MUTED }}>{cat.name.toUpperCase()}{zonesOn ? ` · ${zoneName(zone).toUpperCase()}` : ""}</div>
+                <div style={sectionTitle()}>{cat.name}{zonesOn ? ` · ${zoneName(zone)}` : ""}</div>
                 <h2 className="truncate" style={{ margin: "2px 0 0", ...serif(30, 500), lineHeight: 1.05, letterSpacing: "-0.02em" }}>{model.name}</h2>
               </div>
               <span className="st-num" style={{ ...serif(34, 500), lineHeight: 1, color: t ? INK : "var(--st-faint)" }}>{t}</span>
@@ -2254,8 +2258,8 @@ export default function InventarioNespresso() {
                 <div>{modelBrands(model).map((b) => renderCounter(cat.id, model, b.id, ""))}</div>
               ) : modelBrands(model).map((b, bi) => (
                 <div key={b.id} style={{ borderTop: bi ? "1px solid var(--st-row-line)" : "none" }}>
-                  <div className="flex items-end justify-between" style={{ height: 26, padding: "0 16px", fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", color: MUTED }}>
-                    <span>{b.label.toUpperCase()}</span><span className="st-num">{brandTotal(cat.id, model, b.id)}</span>
+                  <div className="flex items-end justify-between" style={{ height: 26, padding: "0 16px", ...brandTitle }}>
+                    <span>{b.label}</span><span className="st-num">{brandTotal(cat.id, model, b.id)}</span>
                   </div>
                   {keysFor(model, b.id).map((k) => renderCounter(cat.id, model, b.id, k))}
                 </div>
@@ -2332,7 +2336,7 @@ export default function InventarioNespresso() {
             <div className="flex-1 overflow-y-auto flex flex-col gap-3" style={{ padding: "4px 12px 12px" }}>
               {pending.length > 0 && (
                 <div className="flex flex-col gap-1.5">
-                  <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: ACCENT }}>FALTAN</span>
+                  <span style={{ padding: "0 8px", ...sectionTitle(ACCENT) }}>Faltan</span>
                   <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", overflow: "hidden" }}>
                     {pending.map(({ cat, m, key }, i) => (
                       <button key={key} onClick={() => goToModel(cat.id, m.name)} aria-label={`Ir a contar ${m.name}`}
@@ -2349,7 +2353,7 @@ export default function InventarioNespresso() {
               )}
               {done.length > 0 && (
                 <div className="flex flex-col gap-1.5">
-                  <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>REVISADOS</span>
+                  <span style={{ padding: "0 8px", ...sectionTitle() }}>Revisados</span>
                   <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", overflow: "hidden" }}>
                     {done.map(({ cat, m, key }, i) => (
                       <button key={key} onClick={() => goToModel(cat.id, m.name)} aria-label={`Ir a ${m.name}`}
@@ -2376,13 +2380,13 @@ export default function InventarioNespresso() {
         // se compara con el último conteo de otro día (no con el que se acaba de guardar hoy)
         const base = vScope === "todo" ? prevEntry : zoneIn(prevEntry, vScope);
         const changes = changesVs(vC, base);
-        const baseDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }).toUpperCase() : "";
+        const baseDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : "";
         return (
           <Sheet label="Resumen" full onClose={() => setShowSummary(false)}>
             <div className="flex-shrink-0 flex flex-col gap-3" style={{ padding: "8px 16px 14px 20px" }}>
               <div className="flex items-center gap-2.5">
                 <TallyMark size={26} />
-                <span className="flex-1" style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", color: MUTED }}>RESUMEN · {shortToday.toUpperCase()}</span>
+                <span className="flex-1" style={sectionTitle()}>Resumen · {shortToday}</span>
                 <button onClick={() => setShowSummary(false)} aria-label="Cerrar" className="linkbtn rounded-full flex items-center justify-center"
                   style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><X size={20} /></button>
               </div>
@@ -2415,7 +2419,7 @@ export default function InventarioNespresso() {
             <div className="flex-1 overflow-y-auto flex flex-col gap-3" style={{ padding: "0 16px 16px" }}>
               {base && (
                 <div className="flex flex-col gap-2" style={{ background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 16, padding: "12px 16px" }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.1em", color: MUTED }}>QUÉ HA CAMBIADO DESDE EL {baseDay}</span>
+                  <span style={sectionTitle()}>Qué ha cambiado desde el {baseDay}</span>
                   {changes.length === 0 ? (
                     <span style={{ fontSize: 14, color: MUTED }}>Sin cambios en las máquinas.</span>
                   ) : (
@@ -2432,7 +2436,7 @@ export default function InventarioNespresso() {
                 </div>
               )}
               <div className="flex items-center justify-between">
-                <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.1em", color: MUTED }}>DETALLE</span>
+                <span style={sectionTitle()}>Detalle</span>
                 {renderSegmented()}
               </div>
               {renderSummaryBody(vC, vX)}
@@ -2486,7 +2490,7 @@ export default function InventarioNespresso() {
                     <button onClick={() => setOpenEntry(null)} aria-label="Volver a Resúmenes guardados" className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
                       style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><ChevronLeft size={20} /></button>
                     <div className="flex-1 min-w-0 flex flex-col">
-                      <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", color: MUTED }}>CONTEO GUARDADO</span>
+                      <span style={sectionTitle()}>Conteo guardado</span>
                       <span className="truncate" style={{ fontSize: 17, fontWeight: 650 }}>{fmtDateTime(entry.at)}</span>
                     </div>
                     {SHEETS_URL && (

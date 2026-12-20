@@ -20,7 +20,8 @@ Live at **https://stockito.online**.
   drawn by hand on a canvas (`makeInventoryImage`), always in the light theme.
 - Type is **"Editorial"** (Yomer, 29 Nov 2026): **Fraunces** (soft serif, `serif()` helper, `SOFT` 100) for the
   big totals and italic "máquinas"; **Geist** with tabular numbers for everything else.
-  No monospace (it read as "robotic"). The wordmark is **«STOCKITO» in Geist 700 caps, tracking 0.14em** (`wordmark()`;
+  No monospace (it read as "robotic"). Section titles are iOS 26 style (Yomer, 20 Dec 2026): sentence case, Geist 600, ~15px, no letter-spacing
+  (`sectionTitle()` / `brandTitle`); only the wordmark stays in spaced caps. The wordmark is **«STOCKITO» in Geist 700 caps, tracking 0.14em** (`wordmark()`;
   Yomer, 20 Dec 2026: straight like the tally lines), in the header, splash, mini previews and the shared image. Fonts via `@fontsource-variable/*`, imported in `src/index.css`.
 
 ## Look ("Ciruela")
