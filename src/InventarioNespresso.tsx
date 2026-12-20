@@ -2157,7 +2157,7 @@ export default function InventarioNespresso() {
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes</h2>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
-            <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>FORMA DE CONTAR</span>
+            <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>CÓMO CUENTAS</span>
             <div role="radiogroup" aria-label="Forma de contar" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", padding: "18px 8px 14px" }}>
               <div className="flex justify-around">
                 {[["lista", "Lista completa"], ["modelo", "Modelo a modelo"]].map(([id, label]) => {
@@ -2181,6 +2181,28 @@ export default function InventarioNespresso() {
               </p>
             </div>
             <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
+              <button onClick={() => setZonesOn(!zonesOn)} role="switch" aria-checked={zonesOn} className="linkbtn flex items-center gap-3.5 text-left"
+                style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent" }}>
+                <Split size={22} />
+                <span className="flex-1 min-w-0 flex flex-col">
+                  <span style={{ fontSize: 16, fontWeight: 600 }}>Separar mostrador y depósito</span>
+                  <span style={{ fontSize: 13, color: MUTED }}>{zonesOn ? "Cuentas cada zona por separado" : "Cuentas todo junto"}</span>
+                </span>
+                <Toggle on={zonesOn} />
+              </button>
+              <button onClick={() => setShowHidden(true)} className="linkbtn flex items-center gap-3.5 text-left"
+                style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: "1px solid var(--st-row-line)" }}>
+                <EyeOff size={22} />
+                <span className="flex-1 min-w-0 flex flex-col">
+                  <span style={{ fontSize: 16, fontWeight: 600 }}>Ocultar modelos</span>
+                  <span className="truncate" style={{ fontSize: 13, color: MUTED }}>{hiddenCount ? `${hiddenCount} ${hiddenCount === 1 ? "oculto" : "ocultos"} al contar` : "Los que no tienes en tu tienda"}</span>
+                </span>
+                <ChevronRight size={16} style={{ color: MUTED }} />
+              </button>
+            </div>
+            <p style={{ margin: "0 8px", fontSize: 13, color: MUTED }}>Se guardan en este móvil. El resumen de WhatsApp sale siempre con todos los modelos, como en GESIMO.</p>
+            <span style={{ padding: "0 8px", marginTop: 10, fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>TUS CONTEOS</span>
+            <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               {[
                 { icon: <History size={22} />, title: "Resúmenes guardados", sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{lastEntry ? <>Último: {new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {lastEntry.total} máq.</> : "Aún no hay ninguno"}</>,
                   right: visibleHistory.length ? String(visibleHistory.length) : null,
@@ -2199,30 +2221,13 @@ export default function InventarioNespresso() {
                   <ChevronRight size={16} style={{ color: MUTED }} />
                 </button>
               ))}
-              <button onClick={() => setZonesOn(!zonesOn)} role="switch" aria-checked={zonesOn} className="linkbtn flex items-center gap-3.5 text-left"
-                style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: "1px solid var(--st-row-line)" }}>
-                <Split size={22} />
-                <span className="flex-1 min-w-0 flex flex-col">
-                  <span style={{ fontSize: 16, fontWeight: 600 }}>Separar mostrador y depósito</span>
-                  <span style={{ fontSize: 13, color: MUTED }}>{zonesOn ? "Cuentas cada zona por separado" : "Cuentas todo junto"}</span>
-                </span>
-                <Toggle on={zonesOn} />
-              </button>
-              <button onClick={() => setShowHidden(true)} className="linkbtn flex items-center gap-3.5 text-left"
-                style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: "1px solid var(--st-row-line)" }}>
-                <EyeOff size={22} />
-                <span className="flex-1 min-w-0 flex flex-col">
-                  <span style={{ fontSize: 16, fontWeight: 600 }}>Ocultar modelos</span>
-                  <span className="truncate" style={{ fontSize: 13, color: MUTED }}>{hiddenCount ? `${hiddenCount} ${hiddenCount === 1 ? "oculto" : "ocultos"} al contar` : "Los que no tienes en tu tienda"}</span>
-                </span>
-                <ChevronRight size={16} style={{ color: MUTED }} />
-              </button>
+            </div>
+            <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               <button onClick={() => { setShowMenu(false); setShowReset(true); }} className="linkbtn w-full flex items-center gap-3.5 text-left"
-                style={{ minHeight: 56, padding: "0 16px", color: "var(--st-danger)", background: "transparent", borderTop: "1px solid var(--st-row-line)" }}>
+                style={{ minHeight: 56, padding: "0 16px", color: "var(--st-danger)", background: "transparent" }}>
                 <RotateCcw size={22} /><span style={{ fontSize: 16, fontWeight: 600 }}>Reiniciar conteo</span>
               </button>
             </div>
-            <p style={{ margin: "0 8px", fontSize: 13, color: MUTED }}>Se guardan en este móvil. El resumen de WhatsApp sale siempre con todos los modelos, como en GESIMO.</p>
           </div>
           <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
             <button onClick={() => setShowMenu(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>
