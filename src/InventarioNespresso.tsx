@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { MachineIcon } from "./machines";
 import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
@@ -87,9 +87,6 @@ const shortHash = async (s) => {
   const b = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode("stockito:" + s));
   return Array.from(new Uint8Array(b).slice(0, 8), (x) => x.toString(16).padStart(2, "0")).join("");
 };
-/* PRUEBA TEMPORAL (Yomer, 20 dic): Ajustes tarda ~2,3 s en pintarse en Safari/Chrome (no en la app instalada).
-   ?prueba=a sin quitar el cristal de detrás · b sin manchas de fondo · c sin ningún desenfoque · d sin animación de la hoja */
-const PRUEBA = (() => { try { const q = new URLSearchParams(window.location.search).get("prueba"); if (q) sessionStorage.setItem("st-prueba", q); return sessionStorage.getItem("st-prueba") || ""; } catch (e) { return ""; } })();
 const OFFER_KEY = "conteo-oferta-vista"; // último conteo que ya se ofreció cargar (o se reinició)
 const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver blankUsage)
 /* ajustes de este teléfono: { zones: false → cuenta todo junto (sin Mostrador/Depósito),
@@ -562,20 +559,6 @@ export default function InventarioNespresso() {
   const [showMenu, setShowMenu] = useState(false);
   // los móviles animados de «Forma de contar» se montan cuando la hoja ya subió: abrir Ajustes no espera por ellos
   const [menuPreviews, setMenuPreviews] = useState(false);
-  // diagnóstico (solo móviles con escáner): cuánto tarda de verdad en pintarse Ajustes desde el toque
-  const menuTapRef = useRef(0);
-  const [menuMs, setMenuMs] = useState(null);
-  const menuClickRef = useRef(0);
-  useLayoutEffect(() => {
-    if (!showMenu || !menuTapRef.current) return;
-    const t0 = menuTapRef.current, t1 = menuClickRef.current || t0, t2 = performance.now();
-    menuTapRef.current = 0; menuClickRef.current = 0;
-    requestAnimationFrame((a) => requestAnimationFrame(() => {
-      const t3 = performance.now();
-      // toque→clic · clic→React listo · React→pintado
-      setMenuMs(`${Math.round(t3 - t0)} ms (${Math.round(t1 - t0)}+${Math.round(t2 - t1)}+${Math.round(t3 - t2)})`);
-    }));
-  }, [showMenu]);
   useEffect(() => {
     if (!showMenu) { setMenuPreviews(false); return; }
     const t = setTimeout(() => setMenuPreviews(true), 280);
@@ -1653,9 +1636,6 @@ export default function InventarioNespresso() {
     .st-sheet { animation: sheetin .22s cubic-bezier(.22,1,.36,1); }
     .chips::-webkit-scrollbar { display: none; }
     .app-shell { height: 100vh; height: 100dvh; }
-    .st-prueba-b .st-blobs { display: none; }
-    .st-prueba-c, .st-prueba-c * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-    .st-prueba-d .st-sheet { animation: none !important; }
     /* con una hoja grande abierta, el cristal de detrás no se ve (queda bajo el velo): sin desenfoque, Safari pinta mucho menos */
     .st-covered .st-under, .st-covered .st-under * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
     .st-num { font-family: ${NUM}; font-variant-numeric: tabular-nums; }
@@ -1986,12 +1966,12 @@ export default function InventarioNespresso() {
     <>
     <style>{SHELL_CSS}</style>
     {splash && <Splash />}
-    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}${PRUEBA !== "a" && (showMenu || showHistory || showSummary || showHidden || showReview) ? " st-covered" : ""}${PRUEBA ? " st-prueba-" + PRUEBA : ""}`}>
+    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}${showMenu || showHistory || showSummary || showHidden || showReview ? " st-covered" : ""}`}>
       {/* fondo para el cristal: dos manchas suaves de ciruela y arena */}
-      <div aria-hidden="true" className="st-blobs" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
-        <div style={{ position: "absolute", width: 360, height: 360, left: -140, top: 480, borderRadius: "50%", background: "#C9A3BC", filter: "blur(80px)", opacity: 0.55 }} />
-        <div style={{ position: "absolute", width: 320, height: 320, right: -150, top: "48%", borderRadius: "50%", background: "#E3C6A6", filter: "blur(80px)", opacity: 0.6 }} />
-        <div style={{ position: "absolute", width: 300, height: 300, left: -80, bottom: -60, borderRadius: "50%", background: "#B58AA8", filter: "blur(90px)", opacity: 0.45 }} />
+      <div aria-hidden="true" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
+        <div style={{ position: "absolute", width: 520, height: 520, left: -220, top: 400, background: "radial-gradient(closest-side, rgba(201,163,188,0.55) 0%, rgba(201,163,188,0.55) 32%, rgba(201,163,188,0.275) 66%, rgba(201,163,188,0) 100%)" }} />
+        <div style={{ position: "absolute", width: 480, height: 480, right: -230, top: `calc(48% - 80px)`, background: "radial-gradient(closest-side, rgba(227,198,166,0.6) 0%, rgba(227,198,166,0.6) 32%, rgba(227,198,166,0.300) 66%, rgba(227,198,166,0) 100%)" }} />
+        <div style={{ position: "absolute", width: 480, height: 480, left: -170, bottom: -150, background: "radial-gradient(closest-side, rgba(181,138,168,0.45) 0%, rgba(181,138,168,0.45) 32%, rgba(181,138,168,0.225) 66%, rgba(181,138,168,0) 100%)" }} />
       </div>
 
       <div ref={scrollRef} className="st-under flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(92px + ${SAFE_BOTTOM})` }}>
@@ -2232,7 +2212,7 @@ export default function InventarioNespresso() {
               <Barcode size={23} />
             </a>
           )}
-          <button onPointerDown={() => { menuTapRef.current = performance.now(); }} onClick={() => { menuClickRef.current = performance.now(); if (!menuTapRef.current) menuTapRef.current = menuClickRef.current; setMenuMs(null); setShowMenu(true); }} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
+          <button onClick={() => setShowMenu(true)} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
             className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
             style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
             <Settings size={23} />
@@ -2244,7 +2224,7 @@ export default function InventarioNespresso() {
       {showMenu && (
         <Sheet label="Más opciones" full onClose={() => setShowMenu(false)}>
           <div className="flex-shrink-0" style={{ padding: "14px 20px 6px" }}>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes{canRegister && menuMs != null && <span className="st-num" style={{ marginLeft: 8, fontSize: 12, fontWeight: 500, color: MUTED }}>{menuMs}{PRUEBA ? ` · ${PRUEBA}` : ""}</span>}</h2>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes</h2>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
             <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>CÓMO CUENTAS</span>

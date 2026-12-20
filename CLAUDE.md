@@ -35,7 +35,7 @@ Live at **https://stockito.online**.
   1-4, the slash makes 5, then Contar slides up. Skipped with prefers-reduced-motion.
 - **Cristal** (20 Dec 2026, Yomer): bottom bar is a floating glass capsule (list scrolls under it), zone switch is a
   glass pill with a white thumb, sticky bars are translucent, model cards use `GLASS_CARD` over soft plum/sand blobs
-  painted behind the scroll area. Numbers and colour dots stay solid for legibility. Former solid-ink buttons (filled +,
+  painted behind the scroll area (radial gradients, **never `filter: blur()`** on big elements: in Safari/Chrome tabs on iPhone it made opening a sheet take ~2.3 s to paint vs 0.12 s; measured 20 Dec 2026). Numbers and colour dots stay solid for legibility. Former solid-ink buttons (filled +,
   Cancelar) use `INK_GLASS` (ink 88% + blur). Done vs to-do must differ: reviewed models show a small green check (`DONE_DOT`, not a «Revisado» label: 12 labels were noise)
   (soft green), «Revisado · siguiente» uses `TODO_GLASS` (white glass). Yomer 20 Dec.
 - Header (Yomer, 20 Dec, from his reference image; compacted the same day: wordmark and «N/M revisados» share the top row, total 46 px, 26 px chips, shorter sticky bar when zones are off): «N/M revisados» is a pill (green with ✓ when all done), date/saved time and
