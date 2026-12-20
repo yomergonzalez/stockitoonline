@@ -47,7 +47,7 @@ Live at **https://stockito.online**.
   «Todo» or one zone (`scope`); row +N/−N compares with the same zone of the last count
   (counts saved before zones count as Mostrador).
 - **Ajustes del teléfono** (20 Dec 2026, `conteo-ajustes` = `{ zones, hidden }`): menu switch «Separar mostrador y depósito»
-  (off = one list, no zone selector; turning it off merges the other zone in) and «Ocultar modelos» (switch on = hidden; models at 0 in all recent saved counts are grouped on top, the rest by category; hidden models
+  (off = one list, no zone selector; turning it off merges the other zone in) and «Ocultar modelos» (each row has an eye chip «Visible» / ink «Oculto», hidden names struck through; a plain switch read as ambiguous; models at 0 in all recent saved counts are grouped on top, the rest by category; hidden models
   don't show for counting unless they already have units; summary/WhatsApp/image still list them at 0 for GESIMO).
   Review progress counts only shown models.
   These live in the single «Más» menu sheet (titled «Ajustes», opened by the gear in the bottom bar; no separate Ajustes screen since 20 Dec) : grouped iOS-style (Yomer, 20 Dec): «CÓMO CUENTAS» (Forma de contar card, then a card with Separar mostrador y depósito + Ocultar modelos), «TUS CONTEOS» (Resúmenes guardados, Revisión, Tu nombre), and Reiniciar alone in its own card at the end. It has «Forma de contar» (`view`): «Lista completa» (default,

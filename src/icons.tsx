@@ -4,7 +4,7 @@
    Un strokeWidth ≥ 3 (como se usaba con lucide) pide "bold". */
 import {
   Minus as PMinus, Plus as PPlus, ArrowCounterClockwise, Check as PCheck, X as PX, Trash, ClockCounterClockwise,
-  EyeSlash, UserCircle, CloudCheck, CloudSlash, CaretRight, CaretLeft, ArrowRight as PArrowRight, DotsThree,
+  Eye as PEye, EyeSlash, UserCircle, CloudCheck, CloudSlash, CaretRight, CaretLeft, ArrowRight as PArrowRight, DotsThree,
   ListChecks as PListChecks, ArrowsSplit, GearSix, CalendarBlank, ArrowsLeftRight,
 } from "@phosphor-icons/react";
 
@@ -23,6 +23,7 @@ export const X = make(PX, "bold");
 export const Trash2 = make(Trash);
 export const History = make(ClockCounterClockwise);
 export const EyeOff = make(EyeSlash);
+export const Eye = make(PEye);
 export const User = make(UserCircle);
 export const Cloud = make(CloudCheck, "fill");
 export const CloudOff = make(CloudSlash);

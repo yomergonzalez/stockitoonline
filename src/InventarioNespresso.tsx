@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Minus, Plus, RotateCcw, Check, X, Trash2, History, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare } from "./icons";
+import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
 /* revisado = hecho: verde suave; «Revisado · siguiente» = por hacer: cristal blanco (Yomer, 20 dic) */
@@ -2289,7 +2289,7 @@ export default function InventarioNespresso() {
         <Sheet label="Ocultar modelos" full z={50} onClose={() => setShowHidden(false)}>
           <div className="flex-shrink-0 flex flex-col gap-1.5" style={{ padding: "14px 20px 10px" }}>
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ocultar modelos</h2>
-            <p style={{ margin: 0, fontSize: 15, color: MUTED }}>Enciende los que no tienes en tu tienda. No saldrán al contar.</p>
+            <p style={{ margin: 0, fontSize: 15, color: MUTED }}>Toca los que no tienes en tu tienda para ocultarlos. No saldrán al contar.</p>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-4" style={{ padding: "6px 12px 12px" }}>
             {groups.map((g) => (
@@ -2304,10 +2304,13 @@ export default function InventarioNespresso() {
                       <button key={key} onClick={() => toggleHidden(key)} role="switch" aria-checked={off} aria-label={g.showCat ? `${m.name} (${cat.name})` : m.name}
                         className="linkbtn w-full flex items-center gap-3 text-left" style={{ minHeight: 54, padding: "8px 16px", background: "transparent", color: INK, borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
                         <span className="flex-1 min-w-0 flex flex-col">
-                          <span className="truncate" style={{ fontSize: 16, fontWeight: 600, color: off ? MUTED : INK }}>{m.name}</span>
+                          <span className="truncate" style={{ fontSize: 16, fontWeight: 600, color: off ? MUTED : INK, textDecoration: off ? "line-through" : "none" }}>{m.name}</span>
                           {sub && <span style={{ fontSize: 13, color: MUTED }}>{sub}</span>}
                         </span>
-                        <Toggle on={off} />
+                        <span aria-hidden="true" className="flex-shrink-0 flex items-center gap-1.5 rounded-full"
+                          style={{ height: 32, padding: "0 12px", fontSize: 13.5, fontWeight: 600, background: off ? INK : "transparent", color: off ? SURFACE : MUTED, boxShadow: off ? "none" : "inset 0 0 0 1.5px var(--st-btn-line)", transition: "background .15s ease" }}>
+                          {off ? <EyeOff size={17} /> : <Eye size={17} />}{off ? "Oculto" : "Visible"}
+                        </span>
                       </button>
                     );
                   })}
