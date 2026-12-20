@@ -1420,7 +1420,7 @@ export default function InventarioNespresso() {
 
   const SHELL_CSS = `
     .lg { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
-    .lg-body { -webkit-backdrop-filter: blur(2.5px) saturate(170%) brightness(1.05); backdrop-filter: blur(2.5px) saturate(170%) brightness(1.05); }
+    .lg-body { background: rgba(255,255,255,.42); -webkit-backdrop-filter: blur(10px) saturate(180%) brightness(1.05); backdrop-filter: blur(10px) saturate(180%) brightness(1.05); }
     .lg-edge { padding: 9px; -webkit-backdrop-filter: blur(6px) saturate(210%) brightness(1.04); backdrop-filter: blur(6px) saturate(210%) brightness(1.04);
       -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
     .lg-shine { box-shadow: inset 0 0 0 1px rgba(255,255,255,.5), inset 2px 2.5px 0 -1px rgba(255,255,255,.95), inset -2px -2.5px 0 -1px rgba(255,255,255,.75), inset 0 0 10px rgba(255,255,255,.28), 0 10px 28px rgba(30,26,29,.16), 0 1px 3px rgba(30,26,29,.12);
@@ -1991,14 +1991,14 @@ export default function InventarioNespresso() {
           {visibleHistory.length > 0 && (
             <button onClick={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} aria-label="Resúmenes guardados"
               className="linkbtn relative rounded-full flex flex-col items-center justify-center flex-shrink-0"
-              style={{ width: 80, height: 52, gap: 2, border: "1px solid rgba(255,255,255,.75)", background: "rgba(255,255,255,.5)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.9)", color: INK }}>
+              style={{ width: 80, height: 52, gap: 2, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
               <History size={19} />
               <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
             </button>
           )}
           <button onClick={() => setShowMenu(true)} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
             className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
-            style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.75)", background: "rgba(255,255,255,.5)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.9)", color: INK }}>
+            style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
             <Settings size={23} />
           </button>
         </div>
