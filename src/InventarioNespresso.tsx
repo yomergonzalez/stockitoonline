@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Minus, Plus, Coffee, RotateCcw, ClipboardList, Check, X, Trash2, Package, Send, Image as ImageIcon, ChevronDown, History, Undo2, CircleCheck, Circle, EyeOff, User, Cloud, CloudOff, Save, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, ListChecks } from "lucide-react";
+import { Minus, Plus, Coffee, RotateCcw, ClipboardList, Check, X, Trash2, Package, Send, Image as ImageIcon, ChevronDown, History, Undo2, CircleCheck, Circle, EyeOff, User, Cloud, CloudOff, Save, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, ListChecks, Split } from "lucide-react";
 
 /* ── Estructura real: modelo → marca → colores ─────────────── */
 const ORIGINAL_MODELS = [
@@ -72,13 +72,15 @@ const newDeviceId = () => {
 };
 const OFFER_KEY = "conteo-oferta-vista"; // último conteo que ya se ofreció cargar (o se reinició)
 const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver blankUsage)
-
+/* ajustes de este teléfono: { zones: false → cuenta todo junto (sin Mostrador/Depósito),
+   hidden: { "cat/modelo": true } → modelos que esta tienda no tiene (no salen para contar; el resumen los sigue poniendo a 0) } */
+const PREFS_KEY = "conteo-ajustes";
 /* ── Datos de uso (para mejorar la app) ──────────────────────────────
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
    JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
-const APP_VERSION = "2026-11-29-dispositivo";
-const USAGE_V = 2;
+const APP_VERSION = "2026-12-20-ajustes";
+const USAGE_V = 3;
 const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
   path: [], secs: {}, jumps: 0, maxScroll: 0 });
 const PATH_MAX = 60;
@@ -371,6 +373,8 @@ export default function InventarioNespresso() {
   const [offerLoad, setOfferLoad] = useState(null);
   const [showMenu, setShowMenu] = useState(false);
   const [showReview, setShowReview] = useState(false);
+  const [prefs, setPrefs] = useState({ zones: true, hidden: {} });
+  const [showHidden, setShowHidden] = useState(false);
   // pantalla de inicio (≈1,5 s); no se muestra si el móvil pide reducir el movimiento
   const [splash, setSplash] = useState(() => {
     try { return !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
@@ -426,6 +430,11 @@ export default function InventarioNespresso() {
               historyRef.current = norm;
               setHistory(norm);
             }
+          }
+          const pr = await window.storage.get(PREFS_KEY);
+          if (pr && pr.value) {
+            const v = JSON.parse(pr.value);
+            setPrefs({ zones: v.zones !== false, hidden: v.hidden && typeof v.hidden === "object" ? v.hidden : {} });
           }
           const u = await window.storage.get(USAGE_KEY);
           if (u && u.value) usageRef.current = { ...blankUsage(), ...JSON.parse(u.value) };
@@ -729,7 +738,7 @@ export default function InventarioNespresso() {
     const next = { ...reviewed };
     if (on) next[key] = true; else delete next[key];
     persist(counts, extras, next);
-    const order = CATEGORIES.flatMap((c) => c.models.map((m) => reviewKey(c.id, m.name)));
+    const order = shownModels.map((x) => x.key);
     const nextKey = on ? order.slice(order.indexOf(key) + 1).find((k) => !next[k]) : null;
     setCollapsed((c) => ({ ...c, [key]: on, ...(nextKey ? { [nextKey]: false } : {}) }));
     if (nextKey) {
@@ -764,6 +773,31 @@ export default function InventarioNespresso() {
     buzz();
   };
 
+  /* ajustes del teléfono */
+  const savePrefs = (next) => {
+    setPrefs(next);
+    (async () => {
+      try { if (window.storage) await window.storage.set(PREFS_KEY, JSON.stringify(next)); } catch (e) {}
+    })();
+  };
+  /* «Cuento todo junto»: lo que hubiera en la otra zona se suma aquí y todo queda en una sola lista */
+  const setZonesOn = (on) => {
+    if (!on && (zone !== "fuera" || parked)) {
+      const o = parked || emptyZone();
+      const oHas = CATEGORIES.some((c) => catTotalIn(o.counts, c) > 0) || o.extras.some((e) => e.qty > 0);
+      const rv = oHas ? Object.fromEntries(Object.keys(reviewed).filter((k) => o.reviewed && o.reviewed[k]).map((k) => [k, true])) : reviewed;
+      persist(addCounts(counts, o.counts), mergeExtras(extras, o.extras), rv, "fuera", null);
+      setCollapsed(rv);
+      setUndo(null);
+    }
+    savePrefs({ ...prefs, zones: on });
+  };
+  const toggleHidden = (key) => {
+    const hidden = { ...prefs.hidden };
+    if (hidden[key]) delete hidden[key]; else hidden[key] = true;
+    savePrefs({ ...prefs, hidden });
+  };
+
   const makeUsage = (via, at) => {
     const u = usageRef.current;
     const models = CATEGORIES.reduce((n, c) => n + c.models.length, 0);
@@ -780,6 +814,8 @@ export default function InventarioNespresso() {
       hideZeros: hideZeros === true,
       extrasNames: allExtras.filter((e) => e.qty > 0).length,
       zoneSwitches: u.zoneSwitches || 0,
+      zonesOff: !zonesOn,
+      hiddenModels: Object.keys(prefs.hidden).length,
       zones: ZONES.map(([z]) => z).filter((z) => zoneSum(z) + zoneOf(z).extras.reduce((s, e) => s + (e.qty || 0), 0) > 0),
       ...deviceInfo(),
     };
@@ -929,8 +965,9 @@ export default function InventarioNespresso() {
   const allExtras = mergeExtras(extras, other.extras);
   const grandTotal = CATEGORIES.reduce((s, c) => s + catTotalIn(allCounts, c), 0);
   const extrasTotal = allExtras.reduce((s, e) => s + e.qty, 0);
+  const zonesOn = prefs.zones !== false;
   /* lo que enseña y envía el resumen: todo junto o una zona sola */
-  const bothZones = ZONES.every(([z]) => zoneSum(z) + zoneOf(z).extras.reduce((t, e) => t + (e.qty || 0), 0) > 0);
+  const bothZones = zonesOn && ZONES.every(([z]) => zoneSum(z) + zoneOf(z).extras.reduce((t, e) => t + (e.qty || 0), 0) > 0);
   const vScope = bothZones ? scope : "todo";
   const view = vScope === "todo" ? { counts: allCounts, extras: allExtras } : zoneOf(vScope);
   const vC = view.counts, vX = view.extras;
@@ -938,7 +975,12 @@ export default function InventarioNespresso() {
   const vModel = (catId, model) => modelTotalIn(vC, catId, model);
   const vTotal = CATEGORIES.reduce((s, c) => s + vCat(c), 0);
   const vXTotal = vX.reduce((s, e) => s + (e.qty || 0), 0);
-  const reviewedCount = Object.keys(reviewed).length;
+  /* modelos que se cuentan en este teléfono: los ocultos no salen, salvo si tienen algo contado */
+  const shownModel = (catId, m) => !prefs.hidden[reviewKey(catId, m.name)] || modelTotalIn(counts, catId, m) > 0;
+  const shownModels = CATEGORIES.flatMap((c) => c.models.filter((m) => shownModel(c.id, m)).map((m) => ({ cat: c, m, key: reviewKey(c.id, m.name) })));
+  const shownCount = shownModels.length;
+  const hiddenCount = Object.keys(prefs.hidden).length;
+  const reviewedCount = shownModels.filter((x) => reviewed[x.key]).length;
   /* cada apodo ve solo sus conteos (los antiguos sin apodo se ven siempre) */
   const visibleHistory = history.filter((h) => !h.deleted && (!h.nick || nickKey(h.nick) === nickKey(nick)));
   const lastEntry = visibleHistory[0] || null;
@@ -949,7 +991,7 @@ export default function InventarioNespresso() {
   /* cada fila se compara con la misma zona del último conteo. Los conteos de antes de las zonas
      eran una sola lista (la zona por defecto, mostrador): se comparan solo con el mostrador. */
   const zoneIn = (entry, z) => (!entry ? null : entry.zones ? entry.zones[z] || null : z === "fuera" ? entry : null);
-  const prevZone = zoneIn(prevEntry, zone);
+  const prevZone = zonesOn ? zoneIn(prevEntry, zone) : prevEntry;
   const prevDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : "";
 
   /* al abrir otro día: si lo que hay en el contador ya está guardado, se empieza un conteo nuevo
@@ -1313,7 +1355,7 @@ export default function InventarioNespresso() {
      Un segundo toque (o «Ver resumen igual») lo abre de todos modos. */
   const openSummary = (force = false) => {
     setUndo(null);
-    const missing = CATEGORIES.flatMap((c) => c.models.filter((m) => !reviewed[reviewKey(c.id, m.name)]).map((m) => [c.id, m.name]));
+    const missing = shownModels.filter((x) => !reviewed[x.key]).map((x) => [x.cat.id, x.m.name]);
     if (missing.length && !force && !reviewNag) {
       const [catId, mName] = missing[0];
       goToModel(catId, mName);
@@ -1552,6 +1594,16 @@ export default function InventarioNespresso() {
   const dangerBtn = { ...pillBtn, background: "transparent", border: "1.5px solid var(--st-danger)", color: "var(--st-danger)" };
   const primaryBtn = { ...pillBtn, background: ACCENT, color: "var(--st-on-accent)" };
   const allModels = CATEGORIES.flatMap((c) => c.models.map((m) => ({ cat: c, m, key: reviewKey(c.id, m.name) })));
+  /* «Modelos que no tengo»: primero los que más veces salieron a 0 en los últimos conteos guardados */
+  const recentCounts = visibleHistory.filter((h) => h.counts).slice(0, 8);
+  const hideList = allModels
+    .map((x, i) => ({ ...x, i, zeros: recentCounts.filter((h) => modelTotalIn(h.counts, x.cat.id, x.m) === 0).length }))
+    .sort((a, b) => b.zeros - a.zeros || a.i - b.i);
+  const Toggle = ({ on }) => (
+    <span aria-hidden="true" className="rounded-full flex-shrink-0 relative" style={{ width: 44, height: 26, background: on ? INK : LINE, transition: "background .15s ease" }}>
+      <span className="rounded-full absolute" style={{ top: 3, left: on ? 21 : 3, width: 20, height: 20, background: SURFACE, boxShadow: "0 1px 3px rgba(0,0,0,.2)", transition: "left .15s ease" }} />
+    </span>
+  );
 
   return (
     <>
@@ -1575,7 +1627,7 @@ export default function InventarioNespresso() {
               <span style={{ ...serif(17, 500, true) }}>máquinas</span>
             </div>
             <button onClick={() => setShowReview(true)} className="linkbtn st-num flex items-center gap-1" style={{ minHeight: 34, fontSize: 13, color: MUTED, background: "transparent" }}>
-              {reviewedCount}/{MODEL_COUNT} revisados <ChevronRight size={14} />
+              {reviewedCount}/{shownCount} revisados <ChevronRight size={14} />
             </button>
           </div>
           <div className="text-xs st-num" style={{ color: MUTED, marginTop: 6 }}>{shortToday}{savedTime ? ` · guardado ${savedTime}` : ""}{prevZone ? ` · comparado con el ${prevDay}` : ""}</div>
@@ -1583,7 +1635,7 @@ export default function InventarioNespresso() {
 
         {/* Barra fija: zona (Mostrador / Depósito, con lo contado en cada una) + revisados de esa zona */}
         <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: STICKY_H + 6, background: PAPER, padding: "0 16px" }}>
-          <div role="group" aria-label="Zona que estás contando" className="flex rounded-full flex-shrink-0" style={{ padding: 3, background: LINE }}>
+          {zonesOn && <div role="group" aria-label="Zona que estás contando" className="flex rounded-full flex-shrink-0" style={{ padding: 3, background: LINE }}>
             {ZONES.map(([id, name]) => {
               const on = zone === id;
               return (
@@ -1594,10 +1646,10 @@ export default function InventarioNespresso() {
                 </button>
               );
             })}
-          </div>
-          <button onClick={() => setShowReview(true)} aria-label={`${zoneName(zone)}: ${reviewedCount} de ${MODEL_COUNT} modelos revisados. Abrir revisión`}
-            className="linkbtn grid flex-1" style={{ gridTemplateColumns: `repeat(${MODEL_COUNT}, minmax(0, 1fr))`, gap: 3, background: "transparent", height: 24, alignItems: "center" }}>
-            {allModels.map(({ key }) => (
+          </div>}
+          <button onClick={() => setShowReview(true)} aria-label={`${zonesOn ? `${zoneName(zone)}: ` : ""}${reviewedCount} de ${shownCount} modelos revisados. Abrir revisión`}
+            className="linkbtn grid flex-1" style={{ gridTemplateColumns: `repeat(${shownCount}, minmax(0, 1fr))`, gap: 3, background: "transparent", height: 24, alignItems: "center" }}>
+            {shownModels.map(({ key }) => (
               <span key={key} className="rounded-full" style={{ height: 5, background: reviewed[key] ? INK : LINE, transition: "background .2s ease" }} />
             ))}
           </button>
@@ -1617,14 +1669,14 @@ export default function InventarioNespresso() {
             <button onClick={() => setFreshFrom(null)} aria-label="Cerrar aviso" className="linkbtn rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 34, height: 34, color: MUTED, background: "transparent" }}><X size={16} /></button>
           </div>
         )}
-        {CATEGORIES.map((cat) => (
+        {CATEGORIES.map((cat) => { const models = cat.models.filter((m) => shownModel(cat.id, m)); return (
           <div key={cat.id} id={`sec-${cat.id}`} style={{ paddingTop: 18, scrollMarginTop: 96 }}>
             <StickyHead name={cat.name} count={catTotal(cat)} unit="máq." />
-            {cat.models.map((model, mi) => {
+            {models.map((model, mi) => {
               const key = reviewKey(cat.id, model.name);
               const isReviewed = !!reviewed[key];
               const open = !collapsed[key];
-              const prevOpen = mi > 0 && !collapsed[reviewKey(cat.id, cat.models[mi - 1].name)];
+              const prevOpen = mi > 0 && !collapsed[reviewKey(cat.id, models[mi - 1].name)];
               const t = modelTotal(cat.id, model);
               const single = allSingle(model);
               return (
@@ -1660,7 +1712,7 @@ export default function InventarioNespresso() {
                     </div>
                   )))}
                   {open && !isReviewed && (() => {
-                    const hasNext = MODEL_COUNT - reviewedCount > 1;
+                    const hasNext = shownCount - reviewedCount > 1;
                     return (
                       <div className="flex items-center gap-3" style={{ height: 52, padding: "0 8px 0 16px", background: "var(--st-band)" }}>
                         <span className="flex-1 truncate" style={{ fontSize: 13, color: MUTED }}>¿Todo contado?</span>
@@ -1677,7 +1729,7 @@ export default function InventarioNespresso() {
               );
             })}
           </div>
-        ))}
+        ); })}
 
         {/* Otros productos */}
         <div id="sec-otros" style={{ paddingTop: 18, scrollMarginTop: 96 }}>
@@ -1759,7 +1811,7 @@ export default function InventarioNespresso() {
               <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
             </button>
           )}
-          <button onClick={() => setShowMenu(true)} aria-label="Más: resúmenes guardados, revisión, nombre, reiniciar"
+          <button onClick={() => setShowMenu(true)} aria-label="Más: resúmenes guardados, revisión, nombre, ajustes, reiniciar"
             className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
             style={{ width: 52, height: 52, border: `1px solid ${LINE}`, background: "var(--st-chip)", color: INK }}>
             <MoreHorizontal size={22} />
@@ -1776,7 +1828,7 @@ export default function InventarioNespresso() {
                 { icon: <History size={22} />, title: "Resúmenes guardados", sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{lastEntry ? <>Último: {new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {lastEntry.total} máq.</> : "Aún no hay ninguno"}</>,
                   right: visibleHistory.length ? String(visibleHistory.length) : null,
                   onClick: () => { setShowMenu(false); setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); } },
-                { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${MODEL_COUNT}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
+                { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${shownCount}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
                 { icon: <User size={22} />, title: "Tu nombre", sub: nick || "Se pide al guardar el primer conteo", right: nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
               ].map((it, i) => (
                 <button key={it.title} onClick={it.onClick} className="linkbtn flex items-center gap-3.5 text-left"
@@ -1791,6 +1843,27 @@ export default function InventarioNespresso() {
                 </button>
               ))}
             </div>
+            <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
+              <button onClick={() => setZonesOn(!zonesOn)} role="switch" aria-checked={zonesOn} className="linkbtn flex items-center gap-3.5 text-left"
+                style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent" }}>
+                <Split size={22} />
+                <span className="flex-1 min-w-0 flex flex-col">
+                  <span style={{ fontSize: 16, fontWeight: 600 }}>Separar mostrador y depósito</span>
+                  <span style={{ fontSize: 13, color: MUTED }}>{zonesOn ? "Cuentas cada zona por separado" : "Cuentas todo junto"}</span>
+                </span>
+                <Toggle on={zonesOn} />
+              </button>
+              <button onClick={() => { setShowMenu(false); setShowHidden(true); }} className="linkbtn flex items-center gap-3.5 text-left"
+                style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: "1px solid var(--st-row-line)" }}>
+                <EyeOff size={22} />
+                <span className="flex-1 min-w-0 flex flex-col">
+                  <span style={{ fontSize: 16, fontWeight: 600 }}>Modelos que no tengo</span>
+                  <span className="truncate" style={{ fontSize: 13, color: MUTED }}>{hiddenCount ? "Ocultos al contar, a 0 en el resumen" : "Oculta los que no hay en tu tienda"}</span>
+                </span>
+                {hiddenCount > 0 && <span className="st-num" style={{ fontSize: 14, fontWeight: 600, color: MUTED }}>{hiddenCount}</span>}
+                <ChevronRight size={16} style={{ color: MUTED }} />
+              </button>
+            </div>
             <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               <button onClick={() => { setShowMenu(false); setShowReset(true); }} className="linkbtn w-full flex items-center gap-3.5 text-left"
                 style={{ minHeight: 56, padding: "0 16px", color: "var(--st-danger)", background: "transparent" }}>
@@ -1802,19 +1875,59 @@ export default function InventarioNespresso() {
         </Sheet>
       )}
 
+      {/* Modelos que no tengo */}
+      {showHidden && (
+        <Sheet label="Modelos que no tengo" full onClose={() => setShowHidden(false)}>
+          <div className="flex-shrink-0 flex flex-col gap-1.5" style={{ padding: "14px 20px 10px" }}>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Modelos que no tengo</h2>
+            <p style={{ margin: 0, fontSize: 14, color: MUTED }}>
+              Apaga los que no hay en tu tienda y no saldrán para contar. En el resumen y en WhatsApp siguen saliendo a 0, como en GESIMO.
+              {recentCounts.length > 0 && " Arriba, los que más veces estuvieron a 0."}
+            </p>
+          </div>
+          <div className="flex-1 overflow-y-auto" style={{ padding: "4px 12px 12px" }}>
+            <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", overflow: "hidden" }}>
+              {hideList.map(({ cat, m, key, zeros }, i) => {
+                const on = !prefs.hidden[key];
+                const n = modelTotal(cat.id, m);
+                return (
+                  <button key={key} onClick={() => toggleHidden(key)} role="switch" aria-checked={on} aria-label={`${m.name}: ${on ? "lo tengo" : "oculto"}`}
+                    className="linkbtn w-full flex items-center gap-3 text-left" style={{ minHeight: 60, padding: "8px 14px 8px 16px", background: "transparent", color: INK, borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
+                    <span className="flex-1 min-w-0 flex flex-col">
+                      <span className="truncate" style={{ fontSize: 16, fontWeight: 600, color: on ? INK : MUTED }}>{m.name}</span>
+                      <span style={{ fontSize: 13, color: MUTED }}>
+                        {cat.name}
+                        {zeros > 0 && (zeros === recentCounts.length
+                          ? <> · a 0 en {zeros === 1 ? "el último conteo" : <>los últimos <span className="st-num">{zeros}</span></>}</>
+                          : <> · a 0 en <span className="st-num">{zeros}</span> de <span className="st-num">{recentCounts.length}</span></>)}
+                        {!on && n > 0 && <> · hoy <span className="st-num">{n}</span>, sigue visible</>}
+                      </span>
+                    </span>
+                    <Toggle on={on} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
+            <button onClick={() => setShowHidden(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>
+          </div>
+        </Sheet>
+      )}
+
       {/* Revisión de modelos */}
       {showReview && (() => {
-        const pending = allModels.filter((x) => !reviewed[x.key]);
-        const done = allModels.filter((x) => reviewed[x.key]);
+        const pending = shownModels.filter((x) => !reviewed[x.key]);
+        const done = shownModels.filter((x) => reviewed[x.key]);
         return (
           <Sheet label="Revisión de modelos" full onClose={() => setShowReview(false)}>
             <div className="flex-shrink-0 flex flex-col gap-2.5" style={{ padding: "14px 20px 10px" }}>
               <div className="flex items-baseline justify-between">
                 <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Revisión</h2>
-                <span className="st-num" style={{ fontSize: 15, fontWeight: 600 }}>{reviewedCount} de {MODEL_COUNT}</span>
+                <span className="st-num" style={{ fontSize: 15, fontWeight: 600 }}>{reviewedCount} de {shownCount}</span>
               </div>
-              <div aria-hidden="true" className="grid" style={{ gridTemplateColumns: `repeat(${MODEL_COUNT}, minmax(0, 1fr))`, gap: 4 }}>
-                {allModels.map(({ key }) => <span key={key} className="rounded-full" style={{ height: 5, background: reviewed[key] ? INK : LINE }} />)}
+              <div aria-hidden="true" className="grid" style={{ gridTemplateColumns: `repeat(${shownCount}, minmax(0, 1fr))`, gap: 4 }}>
+                {shownModels.map(({ key }) => <span key={key} className="rounded-full" style={{ height: 5, background: reviewed[key] ? INK : LINE }} />)}
               </div>
               <p style={{ margin: 0, fontSize: 14, color: MUTED }}>Toca un modelo para ir a contarlo. Se marca como revisado al final de cada modelo.</p>
             </div>

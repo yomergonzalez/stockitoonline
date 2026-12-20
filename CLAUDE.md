@@ -37,6 +37,10 @@ Live at **https://stockito.online**.
   `counts`/`extras` as the sum of both (Sheet stays compatible) plus `zones` and `zoneTotals`. The summary can send
   «Todo» or one zone (`scope`); row +N/−N compares with the same zone of the last count
   (counts saved before zones count as Mostrador).
+- **Ajustes del teléfono** (20 Dec 2026, `conteo-ajustes` = `{ zones, hidden }`): menu switch «Separar mostrador y depósito»
+  (off = one list, no zone selector; turning it off merges the other zone in) and «Modelos que no tengo» (hidden models
+  don't show for counting unless they already have units; summary/WhatsApp/image still list them at 0 for GESIMO). The hide
+  list is ordered by how often each model was 0 in the last 8 saved counts. Review progress counts only shown models.
 
 ## Layout
 
