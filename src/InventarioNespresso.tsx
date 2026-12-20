@@ -2247,12 +2247,13 @@ export default function InventarioNespresso() {
         const done = () => { if (!isReviewed) toggleReviewed(cat.id, model.name); else buzz(); setOpenModel(null); };
         return (
           <Sheet label={model.name} onClose={() => setOpenModel(null)}>
-            <div className="flex-shrink-0 flex items-end justify-between gap-3" style={{ padding: "12px 20px 10px" }}>
-              <div className="min-w-0">
-                <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", color: MUTED }}>{cat.name.toUpperCase()}{zonesOn ? ` · ${zoneName(zone).toUpperCase()}` : ""}</div>
-                <h2 className="truncate" style={{ margin: "2px 0 0", ...serif(30, 500), lineHeight: 1.05, letterSpacing: "-0.02em" }}>{model.name}</h2>
+            {/* cabecera en una línea (Yomer, 20 dic: el título ocupaba mucho) */}
+            <div className="flex-shrink-0 flex items-baseline justify-between gap-3" style={{ padding: "8px 20px 10px" }}>
+              <div className="min-w-0 flex items-baseline gap-2">
+                <h2 className="truncate" style={{ flexShrink: 0, maxWidth: "100%", margin: 0, ...serif(22, 500), lineHeight: 1.1, letterSpacing: "-0.01em" }}>{model.name}</h2>
+                <span className="truncate min-w-0" style={{ fontSize: 13, color: MUTED }}>{cat.name}{zonesOn ? ` · ${zoneName(zone)}` : ""}</span>
               </div>
-              <span className="st-num" style={{ ...serif(34, 500), lineHeight: 1, color: t ? INK : "var(--st-faint)" }}>{t}</span>
+              <span className="st-num" style={{ ...serif(24, 500), lineHeight: 1, color: t ? INK : "var(--st-faint)" }}>{t}</span>
             </div>
             <div className="overflow-y-auto" style={{ background: SURFACE, borderTop: "1px solid var(--st-row-line)", minHeight: 0 }}>
               {allSingle(model) ? (
@@ -2266,7 +2267,7 @@ export default function InventarioNespresso() {
                 </div>
               ))}
             </div>
-            <div className="flex-shrink-0 flex gap-2.5" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
+            <div className="flex-shrink-0 flex gap-2.5" style={{ padding: "10px 16px", paddingBottom: `calc(10px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
               {isReviewed && (
                 <button onClick={() => toggleReviewed(cat.id, model.name)} className="linkbtn" style={{ ...ghostBtn, flex: "0 0 auto", padding: "0 18px", fontSize: 15 }}>Quitar revisado</button>
               )}
