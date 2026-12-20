@@ -9,6 +9,7 @@ import {
   Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus, CaretLeft, CaretRight,
 } from "@phosphor-icons/react";
 import { CATEGORIES, BRANDS, swatchFor, TallyMark } from "../InventarioNespresso";
+import { MachineIcon, MACHINE_CSS } from "../machines";
 import {
   FORMATS, acceptCode, SEED_CODES, mergeCodes, fetchSharedCodes, shareCode, targetLabel, isValidTarget, allTargets, targetKey,
   bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage,
@@ -39,11 +40,11 @@ const BOX = { w: 0.82, h: 0.5 }; // visor bajo (230 px): el recuadro ocupa media
 
 const CSS = `
 @keyframes sd-sweep { 0% { top: 8% } 50% { top: 88% } 100% { top: 8% } }
-@keyframes sd-pop { 0% { transform: translate(-50%,-50%) scale(.6); opacity: 0 } 25% { transform: translate(-50%,-50%) scale(1.08); opacity: 1 } 70% { opacity: 1 } 100% { transform: translate(-50%,-50%) scale(1); opacity: 0 } }
+@keyframes sd-pop { 0% { transform: translate(-50%,-50%) scale(.6); opacity: 0 } 15% { transform: translate(-50%,-50%) scale(1.06); opacity: 1 } 25% { transform: translate(-50%,-50%) scale(1) } 85% { opacity: 1 } 100% { transform: translate(-50%,-50%) scale(1); opacity: 0 } }
 @keyframes sd-ring { 0% { box-shadow: 0 0 0 0 rgba(94,39,80,.45) } 100% { box-shadow: 0 0 0 18px rgba(94,39,80,0) } }
 @keyframes sd-in { from { transform: translateY(8px); opacity: 0 } to { transform: none; opacity: 1 } }
 .sd-sweep { animation: sd-sweep 1.6s ease-in-out infinite }
-.sd-pop { animation: sd-pop .75s ease-out forwards }
+.sd-pop { animation: sd-pop 1.35s ease-out forwards }
 .sd-ring { animation: sd-ring 1s ease-out infinite }
 .sd-in { animation: sd-in .22s ease-out }
 @media (prefers-reduced-motion: reduce) { .sd-sweep, .sd-pop, .sd-ring, .sd-in { animation: none } }
@@ -160,7 +161,7 @@ export default function ScanDemo() {
   };
   useEffect(() => { sync(); window.addEventListener("online", sync); return () => window.removeEventListener("online", sync); }, []);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
-  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 800); return () => clearTimeout(t); }, [flash]);
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 1400); return () => clearTimeout(t); }, [flash]);
 
   const undoOne = (t) => { setTally((p) => bump(p, t, -1)); setLast(null); };
   const addOne = (t, text) => {
@@ -175,14 +176,14 @@ export default function ScanDemo() {
     if (modeRef.current === "registrar" && t && isValidTarget(t)) {
       // ya lo conocemos: decir cuál es, sin sumar nada
       buzz(); chime(true);
-      setFlash({ ok: true, key: Date.now(), text: "Ya registrado" });
+      setFlash({ ok: true, key: Date.now(), text: "Ya registrado", t });
       setRecent((r) => [{ code, t, isNew: false }, ...r.filter((x) => x.code !== code)].slice(0, 8));
       setToast({ text: `Ya registrado: ${targetLabel(t)}` });
       return;
     }
     if (t && isValidTarget(t)) {
       buzz(); chime(true);
-      setFlash({ ok: true, key: Date.now() });
+      setFlash({ ok: true, key: Date.now(), t });
       addOne(t, `+1 ${targetLabel(t)}`);
     } else {
       buzz(120); chime(false);
@@ -305,7 +306,7 @@ export default function ScanDemo() {
 
   return (
     <div className="relative" style={{ minHeight: "100%", background: C.bg, color: C.ink, paddingBottom: 48, overflow: "hidden" }}>
-      <style>{CSS}</style>
+      <style>{CSS + MACHINE_CSS}</style>
       {/* manchas suaves detrás, como en la app */}
       <div aria-hidden="true" className="pointer-events-none" style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
         <div style={{ position: "absolute", width: 360, height: 360, left: -140, top: 420, borderRadius: "50%", background: "#C9A3BC", filter: "blur(80px)", opacity: 0.5 }} />
@@ -358,8 +359,15 @@ export default function ScanDemo() {
                 {armed && <span className="sd-sweep absolute" style={{ left: "4%", right: "4%", height: 2, borderRadius: 2, background: "#E2B9D4", boxShadow: "0 0 12px 2px rgba(226,185,212,.8)" }} />}
               </div>
               {flash && (
-                <div key={flash.key} className="sd-pop absolute flex items-center pointer-events-none" style={{ left: "50%", top: "50%", gap: 8, borderRadius: 999, padding: "10px 16px", color: "#fff", fontWeight: 600, fontSize: 16, background: flash.ok ? "rgba(46,139,87,.92)" : "rgba(201,138,27,.94)", boxShadow: "0 6px 20px rgba(0,0,0,.3)", whiteSpace: "nowrap" }}>
-                  {flash.ok ? <><Check size={18} weight="bold" /> {flash.text || "+1"}</> : "Código nuevo"}
+                /* caja leída: la máquina se dibuja y se rellena con su color; código nuevo: la «?» (Yomer, 20 dic) */
+                <div key={flash.key} className="sd-pop absolute flex flex-col items-center pointer-events-none" style={{ left: "50%", top: "50%", gap: 6 }}>
+                  <span className={`${flash.ok ? "mc-pop" : "mc-wobble"} relative flex items-center justify-center`} style={{ width: 84, height: 84, borderRadius: 22, background: "rgba(255,255,255,.95)", boxShadow: "0 8px 24px rgba(0,0,0,.3)" }}>
+                    <MachineIcon model={flash.ok ? flash.t?.model : "?"} tint={(flash.ok && swatchFor(flash.t?.color)) || "#E8E3DD"} size={66} draw={flash.ok} />
+                    {flash.ok && !flash.text && <span className="absolute" style={{ top: -8, right: -10, borderRadius: 999, padding: "2px 8px", background: "#2E8B57", color: "#fff", fontWeight: 700, fontSize: 15, boxShadow: "0 2px 8px rgba(0,0,0,.25)" }}>+1</span>}
+                  </span>
+                  <span className="flex items-center" style={{ gap: 6, borderRadius: 999, padding: "5px 12px", color: "#fff", fontWeight: 600, fontSize: 14, background: flash.ok ? "rgba(46,139,87,.92)" : "rgba(201,138,27,.94)", whiteSpace: "nowrap" }}>
+                    {flash.ok ? <><Check size={15} weight="bold" /> {flash.text || flash.t?.model || "+1"}</> : "Código nuevo"}
+                  </span>
                 </div>
               )}
               {/* arriba: linterna y cerrar */}
@@ -594,6 +602,10 @@ function AssignSheet({ code, onPick, onSkip }) {
           <button onClick={() => setModel(null)} aria-label="Volver a modelos" className="flex items-center justify-center flex-shrink-0"
             style={{ width: 36, height: 36, borderRadius: 999, color: C.ink, ...WHITE_GLASS }}><CaretLeft size={18} weight="bold" /></button>
         )}
+        <span key={model?.model || "?"} className={model ? "mc-pop flex-shrink-0 flex items-center justify-center" : "mc-wobble flex-shrink-0 flex items-center justify-center"}
+          style={{ width: 52, height: 52, borderRadius: 14, background: "#fff", boxShadow: "0 1px 2px rgba(30,26,29,.06),0 4px 14px rgba(30,26,29,.06)" }}>
+          <MachineIcon model={model ? model.model : "?"} size={42} ink={model ? "#1E1A1D" : "#8A5F00"} />
+        </span>
         <div style={{ minWidth: 0 }}>
           <p style={{ fontSize: 12, fontWeight: 650, color: "#8A5F00", textTransform: "uppercase", letterSpacing: ".08em" }}>
             Código nuevo · paso {model ? 2 : 1} de 2
