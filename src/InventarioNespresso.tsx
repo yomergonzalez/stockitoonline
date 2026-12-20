@@ -2289,7 +2289,7 @@ export default function InventarioNespresso() {
         <Sheet label="Ocultar modelos" full z={50} onClose={() => setShowHidden(false)}>
           <div className="flex-shrink-0 flex flex-col gap-1.5" style={{ padding: "14px 20px 10px" }}>
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ocultar modelos</h2>
-            <p style={{ margin: 0, fontSize: 15, color: MUTED }}>Toca los que no tienes en tu tienda para ocultarlos. No saldrán al contar.</p>
+            <p style={{ margin: 0, fontSize: 15, color: MUTED }}>Apaga los que no tienes en tu tienda. No saldrán al contar.</p>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-4" style={{ padding: "6px 12px 12px" }}>
             {groups.map((g) => (
@@ -2301,15 +2301,16 @@ export default function InventarioNespresso() {
                     const n = modelTotal(cat.id, m);
                     const sub = [g.showCat && cat.name, off && n > 0 && `hoy hay ${n}, sigue visible`].filter(Boolean).join(" · ");
                     return (
-                      <button key={key} onClick={() => toggleHidden(key)} role="switch" aria-checked={off} aria-label={g.showCat ? `${m.name} (${cat.name})` : m.name}
+                      <button key={key} onClick={() => toggleHidden(key)} role="switch" aria-checked={!off} aria-label={g.showCat ? `${m.name} (${cat.name})` : m.name}
                         className="linkbtn w-full flex items-center gap-3 text-left" style={{ minHeight: 54, padding: "8px 16px", background: "transparent", color: INK, borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
                         <span className="flex-1 min-w-0 flex flex-col">
                           <span className="truncate" style={{ fontSize: 16, fontWeight: 600, color: off ? MUTED : INK, textDecoration: off ? "line-through" : "none" }}>{m.name}</span>
                           {sub && <span style={{ fontSize: 13, color: MUTED }}>{sub}</span>}
                         </span>
-                        <span aria-hidden="true" className="flex-shrink-0 flex items-center gap-1.5 rounded-full"
-                          style={{ height: 32, padding: "0 12px", fontSize: 13.5, fontWeight: 600, background: off ? INK : "transparent", color: off ? SURFACE : MUTED, boxShadow: off ? "none" : "inset 0 0 0 1.5px var(--st-btn-line)", transition: "background .15s ease" }}>
-                          {off ? <EyeOff size={17} /> : <Eye size={17} />}{off ? "Oculto" : "Visible"}
+                        <span aria-hidden="true" className="rounded-full flex-shrink-0 relative" style={{ width: 56, height: 32, background: off ? "#D3CCC5" : "var(--st-ok)", transition: "background .15s ease" }}>
+                          <span className="rounded-full absolute flex items-center justify-center" style={{ top: 3, left: off ? 3 : 27, width: 26, height: 26, background: SURFACE, color: off ? MUTED : "var(--st-ok-text)", boxShadow: "0 1px 3px rgba(0,0,0,.2)", transition: "left .15s ease" }}>
+                            {off ? <EyeOff size={16} /> : <Eye size={16} strokeWidth={3} />}
+                          </span>
                         </span>
                       </button>
                     );
