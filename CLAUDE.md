@@ -19,8 +19,9 @@ Live at **https://stockito.online**.
 - No backend, no router, no Redux. Persistence is `localStorage`. The shared summary image is
   drawn by hand on a canvas (`makeInventoryImage`), always in the light theme.
 - Type is **"Editorial"** (Yomer, 29 Nov 2026): **Fraunces** (soft serif, `serif()` helper, `SOFT` 100) for the
-  big totals, the "stockito" wordmark and italic "máquinas"; **Geist** with tabular numbers for everything else.
-  No monospace (it read as "robotic"). Fonts via `@fontsource-variable/*`, imported in `src/index.css`.
+  big totals and italic "máquinas"; **Geist** with tabular numbers for everything else.
+  No monospace (it read as "robotic"). The wordmark is **«STOCKITO» in Geist 700 caps, tracking 0.14em** (`wordmark()`;
+  Yomer, 20 Dec 2026: straight like the tally lines), in the header, splash, mini previews and the shared image. Fonts via `@fontsource-variable/*`, imported in `src/index.css`.
 
 ## Look ("Ciruela")
 

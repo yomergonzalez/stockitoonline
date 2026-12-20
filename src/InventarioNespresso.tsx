@@ -157,6 +157,8 @@ const SANS = "'Geist Variable', Geist, system-ui, -apple-system, 'Segoe UI', san
 const NUM = SANS;
 // tipografía «Editorial»: Fraunces suave para el total, el nombre y «máquinas»
 const SERIF = "'Fraunces Variable', Fraunces, Georgia, 'Times New Roman', serif";
+// logotipo: versalitas en Geist 700, rectas como las rayas (Yomer, 20 dic 2026)
+const wordmark = (size) => ({ fontFamily: SANS, fontSize: size, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", lineHeight: 1 });
 const serif = (size, weight = 500, italic = false) => ({
   fontFamily: SERIF, fontSize: size, fontWeight: weight, fontStyle: italic ? "italic" : "normal",
   fontVariationSettings: `'opsz' ${Math.min(144, Math.max(9, size))}, 'SOFT' 100`,
@@ -354,7 +356,7 @@ const MpDigits = ({ vals, style }) => <span className="mp-dg" style={style}>{val
 const MpDot = ({ c }) => <span style={{ width: 7, height: 7, borderRadius: 9, background: c, boxShadow: "inset 0 0 0 1px rgba(30,26,29,.18)", flexShrink: 0 }} />;
 const MpHeader = ({ total }) => (
   <div style={{ padding: "18px 9px 6px" }}>
-    <div style={{ ...mpTxt(8, 600), fontFamily: SERIF }}>stockito</div>
+    <div style={{ ...mpTxt(6, 700), fontFamily: SANS, letterSpacing: "0.14em", textTransform: "uppercase" }}>stockito</div>
     <div className="flex items-baseline gap-1" style={{ marginTop: 6 }}>
       <MpDigits vals={total} style={{ ...mpTxt(20, 500), fontFamily: SERIF }} />
       <span style={{ ...mpTxt(7, 500), fontFamily: SERIF, fontStyle: "italic" }}>máquinas</span>
@@ -444,7 +446,7 @@ function Splash() {
           <div className="absolute inset-0 flex items-center justify-center" style={{ fontFamily: NUM, fontSize: 22, fontWeight: 600, color: "#E2C6D8" }}>
             {[1, 2, 3, 4, 5].map((n) => <span key={n} className={`st-dg st-d${n} absolute`}>{n}</span>)}
           </div>
-          <span className="st-sp-word absolute inset-0 flex items-center justify-center" style={{ ...serif(40, 600), color: "#fff", letterSpacing: "-0.02em", lineHeight: 1 }}>stockito</span>
+          <span className="st-sp-word absolute inset-0 flex items-center justify-center" style={{ ...wordmark(30), color: "#fff", paddingLeft: "0.14em" }}>stockito</span>
         </div>
       </div>
     </div>
@@ -1400,7 +1402,7 @@ export default function InventarioNespresso() {
         ctx.strokeStyle = C.ink; ctx.beginPath(); for (const x of [5, 12, 19, 26]) { ctx.moveTo(x, 4); ctx.lineTo(x, 26); } ctx.stroke();
         ctx.strokeStyle = C.accent; ctx.beginPath(); ctx.moveTo(2, 22); ctx.lineTo(30, 8); ctx.stroke(); ctx.restore();
       }
-      T("stockito", X0 + 70, y + 12, `600 46px ${S}`, C.ink);
+      if (ctx) { ctx.font = `700 34px ${F}`; ctx.fillStyle = C.ink; ctx.textAlign = "left"; let lx = X0 + 72; for (const ch of "STOCKITO") { ctx.fillText(ch, lx, y + 8); lx += ctx.measureText(ch).width + 34 * 0.14; } }
       y += 66;
       for (const [l, r, mono] of [["Inventario POS", dateStr, true], ...(nickRef.current ? [["Contado por", nickRef.current, false]] : []), ...(vScope !== "todo" ? [["Zona", zoneName(vScope), false]] : bothZones ? [[ZONES.map(([, n]) => n).join(" · "), ZONES.map(([z]) => zoneSum(z)).join(" · "), true]] : [])]) {
         T(l, X0, y, `400 26px ${F}`, C.muted);
@@ -1912,7 +1914,7 @@ export default function InventarioNespresso() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TallyMark size={28} />
-              <span style={{ ...serif(22, 600), letterSpacing: "-0.02em" }}>stockito</span>
+              <span style={wordmark(17)}>stockito</span>
             </div>
           </div>
           <div className="flex items-end justify-between" style={{ marginTop: 14 }}>
