@@ -14,7 +14,8 @@ Live at **https://stockito.online**.
 - **Vite 6** + **React 18** + **TypeScript** (the component itself is untyped JSX-in-a-`.tsx`).
 - **Tailwind CSS v4** via the `@tailwindcss/vite` plugin — there is **no `tailwind.config`**;
   styling is `@import "tailwindcss"` in [src/index.css](src/index.css) plus inline `style={}` objects.
-- **lucide-react** icons.
+- Icons: **Phosphor** (`@phosphor-icons/react`) behind [src/icons.tsx](src/icons.tsx), which keeps the old lucide names
+  (regular by default, bold for + − ✓ and arrows, fill for done states). `src/demo/` still uses lucide-react.
 - No backend, no router, no Redux. Persistence is `localStorage`. The shared summary image is
   drawn by hand on a canvas (`makeInventoryImage`), always in the light theme.
 - Type is **"Editorial"** (Yomer, 29 Nov 2026): **Fraunces** (soft serif, `serif()` helper, `SOFT` 100) for the
@@ -44,7 +45,7 @@ Live at **https://stockito.online**.
   (off = one list, no zone selector; turning it off merges the other zone in) and «Modelos que no tengo» (hidden models
   don't show for counting unless they already have units; summary/WhatsApp/image still list them at 0 for GESIMO). The hide
   list is ordered by how often each model was 0 in the last 8 saved counts. Review progress counts only shown models.
-  These live in the single «Más» menu sheet (titled «Menú»; no separate Ajustes screen since 20 Dec) : «Forma de contar» first, then one card with Resúmenes guardados, Revisión, Tu nombre, the two store switches and Reiniciar. It has «Forma de contar» (`view`): «Lista completa» (default,
+  These live in the single «Más» menu sheet (titled «Ajustes», opened by the gear in the bottom bar; no separate Ajustes screen since 20 Dec) : «Forma de contar» first, then one card with Resúmenes guardados, Revisión, Tu nombre, the two store switches and Reiniciar. It has «Forma de contar» (`view`): «Lista completa» (default,
   the classic scroll) or «Modelo a modelo» (design B: one row per model; tapping opens a sheet with its counters and
   «Listo, revisado»). Each option has an animated mini phone (`ModePreview` + `MP_CSS`, plain CSS keyframes, off with
   prefers-reduced-motion).

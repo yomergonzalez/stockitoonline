@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Minus, Plus, Coffee, RotateCcw, ClipboardList, Check, X, Trash2, Package, Send, Image as ImageIcon, ChevronDown, History, Undo2, CircleCheck, Circle, EyeOff, User, Cloud, CloudOff, Save, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, ListChecks, Split } from "lucide-react";
+import { Minus, Plus, RotateCcw, Check, X, Trash2, History, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split } from "./icons";
 
 /* ── Estructura real: modelo → marca → colores ─────────────── */
 const ORIGINAL_MODELS = [
@@ -1419,6 +1419,12 @@ export default function InventarioNespresso() {
   }, [loading]);
 
   const SHELL_CSS = `
+    .lg { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+    .lg-body { -webkit-backdrop-filter: blur(2.5px) saturate(170%) brightness(1.05); backdrop-filter: blur(2.5px) saturate(170%) brightness(1.05); }
+    .lg-edge { padding: 9px; -webkit-backdrop-filter: blur(6px) saturate(210%) brightness(1.04); backdrop-filter: blur(6px) saturate(210%) brightness(1.04);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+    .lg-shine { box-shadow: inset 0 0 0 1px rgba(255,255,255,.5), inset 2px 2.5px 0 -1px rgba(255,255,255,.95), inset -2px -2.5px 0 -1px rgba(255,255,255,.75), inset 0 0 10px rgba(255,255,255,.28), 0 10px 28px rgba(30,26,29,.16), 0 1px 3px rgba(30,26,29,.12);
+      background: radial-gradient(60% 120% at 8% 0%, rgba(255,255,255,.32), transparent 50%), radial-gradient(40% 100% at 96% 100%, rgba(255,255,255,.22), transparent 55%); }
     ${THEME_CSS}
     @keyframes pop { 0%{transform:scale(1)} 40%{transform:scale(.84)} 100%{transform:scale(1)} }
     @keyframes rowflash { 0%{background:var(--st-accent-soft)} 100%{background:transparent} }
@@ -1973,23 +1979,27 @@ export default function InventarioNespresso() {
 
       {/* Barra inferior */}
       <div className="absolute left-0 right-0 bottom-0 z-20 pointer-events-none" style={{ padding: "0 12px", paddingBottom: `calc(10px + ${SAFE_BOTTOM})` }}>
-        <div className="max-w-md mx-auto flex gap-2 pointer-events-auto rounded-full" style={{ padding: 6, background: "rgba(255,255,255,.5)", WebkitBackdropFilter: "blur(22px) saturate(180%)", backdropFilter: "blur(22px) saturate(180%)", border: "1px solid rgba(255,255,255,.8)", boxShadow: "inset 0 1px 0 #fff, 0 10px 30px rgba(30,26,29,.16)" }}>
+        <div className="lg-bar max-w-md mx-auto flex gap-2 pointer-events-auto rounded-full relative" style={{ padding: 7 }}>
+          {/* cristal tipo iOS 26: centro casi limpio, borde que deforma más, brillo en el canto */}
+          <span aria-hidden="true" className="lg lg-body" />
+          <span aria-hidden="true" className="lg lg-edge" />
+          <span aria-hidden="true" className="lg lg-shine" />
           <button onClick={() => openSummary()}
-            className="linkbtn flex-1 flex items-center justify-center gap-2.5" style={primaryBtn}>
+            className="linkbtn relative flex-1 flex items-center justify-center gap-2.5" style={primaryBtn}>
             Resumen <ArrowRight size={18} />
           </button>
           {visibleHistory.length > 0 && (
             <button onClick={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} aria-label="Resúmenes guardados"
-              className="linkbtn rounded-full flex flex-col items-center justify-center flex-shrink-0"
-              style={{ width: 80, height: 52, gap: 2, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.7)", color: INK }}>
+              className="linkbtn relative rounded-full flex flex-col items-center justify-center flex-shrink-0"
+              style={{ width: 80, height: 52, gap: 2, border: "1px solid rgba(255,255,255,.75)", background: "rgba(255,255,255,.5)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.9)", color: INK }}>
               <History size={19} />
               <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
             </button>
           )}
-          <button onClick={() => setShowMenu(true)} aria-label="Más: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
-            className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
-            style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.7)", color: INK }}>
-            <MoreHorizontal size={22} />
+          <button onClick={() => setShowMenu(true)} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
+            className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
+            style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.75)", background: "rgba(255,255,255,.5)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.9)", color: INK }}>
+            <Settings size={23} />
           </button>
         </div>
       </div>
@@ -1998,7 +2008,7 @@ export default function InventarioNespresso() {
       {showMenu && (
         <Sheet label="Más opciones" full onClose={() => setShowMenu(false)}>
           <div className="flex-shrink-0" style={{ padding: "14px 20px 6px" }}>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Menú</h2>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes</h2>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
             <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>FORMA DE CONTAR</span>
