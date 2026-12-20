@@ -1718,6 +1718,7 @@ export default function InventarioNespresso() {
 
   const SAFE_BOTTOM = "env(safe-area-inset-bottom, 0px)";
   const STICKY_H = 40;
+  const GLASS_CARD = { background: "rgba(255,255,255,.62)", WebkitBackdropFilter: "blur(18px) saturate(180%)", backdropFilter: "blur(18px) saturate(180%)", border: "1px solid rgba(255,255,255,.85)", borderRadius: 20, boxShadow: "inset 0 1px 0 #fff, 0 6px 20px rgba(30,26,29,.07)" };
   /* título de sección que se queda pegado arriba mientras se cuenta esa sección */
   const StickyHead = ({ name, count, unit }) => (
     <div className="sticky z-[5] flex items-baseline gap-2" style={{ top: STICKY_H + 6, background: "rgba(236,232,227,.84)", WebkitBackdropFilter: "blur(24px) saturate(180%)", backdropFilter: "blur(24px) saturate(180%)", margin: "0 -10px 0", padding: "6px 18px 10px", boxShadow: "0 1px 0 rgba(30,26,29,.06)" }}>
@@ -1755,8 +1756,14 @@ export default function InventarioNespresso() {
     <style>{SHELL_CSS}</style>
     {splash && <Splash />}
     <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}`}>
+      {/* fondo para el cristal: dos manchas suaves de ciruela y arena */}
+      <div aria-hidden="true" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
+        <div style={{ position: "absolute", width: 360, height: 360, left: -140, top: 480, borderRadius: "50%", background: "#C9A3BC", filter: "blur(80px)", opacity: 0.55 }} />
+        <div style={{ position: "absolute", width: 320, height: 320, right: -150, top: "48%", borderRadius: "50%", background: "#E3C6A6", filter: "blur(80px)", opacity: 0.6 }} />
+        <div style={{ position: "absolute", width: 300, height: 300, left: -80, bottom: -60, borderRadius: "50%", background: "#B58AA8", filter: "blur(90px)", opacity: 0.45 }} />
+      </div>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto" style={{ overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(92px + ${SAFE_BOTTOM})` }}>
+      <div ref={scrollRef} className="flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(92px + ${SAFE_BOTTOM})` }}>
       <div className="max-w-md mx-auto" style={{ paddingBottom: 96 }}>
         {/* Cabecera */}
         <div ref={headerRef} style={{ padding: "16px 16px 6px" }}>
@@ -1818,7 +1825,7 @@ export default function InventarioNespresso() {
           <div key={cat.id} id={`sec-${cat.id}`} style={{ paddingTop: 18, scrollMarginTop: 96 }}>
             <StickyHead name={cat.name} count={catTotal(cat)} unit="máq." />
             {byModel ? (
-              <section style={{ background: SURFACE, borderRadius: 12, overflow: "hidden", boxShadow: "var(--st-shadow)" }}>
+              <section style={{ ...GLASS_CARD, overflow: "hidden" }}>
                 {models.map((model, mi) => {
                   const key = reviewKey(cat.id, model.name);
                   const isReviewed = !!reviewed[key];
@@ -1848,8 +1855,8 @@ export default function InventarioNespresso() {
               const single = allSingle(model);
               return (
                 <section key={model.name} id={`card-${key}`}
-                  style={{ marginTop: mi === 0 ? 0 : (!open && !prevOpen ? 4 : 10), background: SURFACE, borderRadius: 12, overflow: "hidden", boxShadow: "var(--st-shadow)", scrollMarginTop: 100 }}>
-                  <div className="flex items-center gap-1.5" style={{ height: open ? 50 : 46, padding: "0 10px 0 6px", background: "var(--st-band)", borderBottom: `1px solid ${open ? "var(--st-band-line)" : "transparent"}` }}>
+                  style={{ marginTop: mi === 0 ? 0 : (!open && !prevOpen ? 4 : 10), ...GLASS_CARD, overflow: "hidden", scrollMarginTop: 100 }}>
+                  <div className="flex items-center gap-1.5" style={{ height: open ? 50 : 46, padding: "0 10px 0 6px", background: "rgba(255,255,255,.38)", borderBottom: `1px solid ${open ? "var(--st-band-line)" : "transparent"}` }}>
                     <button onClick={() => toggleCollapsed(cat.id, model.name)} aria-expanded={open}
                       aria-label={`${model.name}: ${t} máquinas. ${open ? "Plegar" : "Abrir"}`}
                       className="linkbtn flex-1 min-w-0 self-stretch flex items-center gap-2 text-left" style={{ background: "transparent", color: INK, paddingLeft: 10 }}>
@@ -1901,7 +1908,7 @@ export default function InventarioNespresso() {
         {/* Otros productos */}
         <div id="sec-otros" style={{ paddingTop: 18, scrollMarginTop: 96 }}>
           <StickyHead name="Otros productos" count={zoneExtrasTotal} unit="uds." />
-          <section style={{ background: SURFACE, borderRadius: 12, overflow: "hidden", boxShadow: "var(--st-shadow)" }}>
+          <section style={{ ...GLASS_CARD, overflow: "hidden" }}>
             {extras.map((e) => (
               <div key={e.name} style={{ borderBottom: "1px solid var(--st-row-line)" }}>
                 {renderRow({
