@@ -557,6 +557,21 @@ export default function InventarioNespresso() {
   const [syncState, setSyncState] = useState(SHEETS_URL ? "idle" : "off");
   const [offerLoad, setOfferLoad] = useState(null);
   const [showMenu, setShowMenu] = useState(false);
+  // los móviles animados de «Forma de contar» se montan cuando la hoja ya subió: abrir Ajustes no espera por ellos
+  const [menuPreviews, setMenuPreviews] = useState(false);
+  // diagnóstico (solo móviles con escáner): cuánto tarda de verdad en pintarse Ajustes desde el toque
+  const menuTapRef = useRef(0);
+  const [menuMs, setMenuMs] = useState(null);
+  useEffect(() => {
+    if (!showMenu || !menuTapRef.current) return;
+    const t0 = menuTapRef.current; menuTapRef.current = 0;
+    requestAnimationFrame(() => requestAnimationFrame(() => setMenuMs(Math.round(performance.now() - t0))));
+  }, [showMenu]);
+  useEffect(() => {
+    if (!showMenu) { setMenuPreviews(false); return; }
+    const t = setTimeout(() => setMenuPreviews(true), 280);
+    return () => clearTimeout(t);
+  }, [showMenu]);
   const [showReview, setShowReview] = useState(false);
   const [prefs, setPrefs] = useState({ zones: true, hidden: {}, view: "lista" });
   const [showHidden, setShowHidden] = useState(false);
@@ -2205,7 +2220,7 @@ export default function InventarioNespresso() {
               <Barcode size={23} />
             </a>
           )}
-          <button onClick={() => setShowMenu(true)} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
+          <button onPointerDown={() => { menuTapRef.current = performance.now(); }} onClick={() => { if (!menuTapRef.current) menuTapRef.current = performance.now(); setMenuMs(null); setShowMenu(true); }} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
             className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
             style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
             <Settings size={23} />
@@ -2217,7 +2232,7 @@ export default function InventarioNespresso() {
       {showMenu && (
         <Sheet label="Más opciones" full onClose={() => setShowMenu(false)}>
           <div className="flex-shrink-0" style={{ padding: "14px 20px 6px" }}>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes</h2>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes{canRegister && menuMs != null && <span className="st-num" style={{ marginLeft: 8, fontSize: 12, fontWeight: 500, color: MUTED }}>{menuMs} ms</span>}</h2>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
             <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>CÓMO CUENTAS</span>
@@ -2229,7 +2244,7 @@ export default function InventarioNespresso() {
                     <button key={id} role="radio" aria-checked={on} onClick={() => { if (!on) { savePrefs({ ...prefs, view: id }); setOpenModel(null); buzz(); } }}
                       className={`linkbtn flex flex-col items-center gap-2.5${on ? " mp-on" : ""}`} style={{ background: "transparent", color: INK, padding: 4 }}>
                       <span className="mp-phone" style={{ transform: on ? "none" : "scale(.94)", opacity: on ? 1 : 0.6, boxShadow: on ? "0 10px 24px rgba(30,26,29,.22)" : "none" }}>
-                        <ModePreview mode={id} />
+                        {menuPreviews ? <ModePreview mode={id} /> : <span className="mp-screen" style={{ display: "block" }} />}
                       </span>
                       <span style={{ fontSize: 14.5, fontWeight: 600 }}>{label}</span>
                       <span className="rounded-full flex items-center justify-center" style={{ width: 24, height: 24, background: on ? INK : "transparent", boxShadow: on ? "none" : "inset 0 0 0 1.5px var(--st-btn-line)", color: SURFACE, transition: "background .2s ease" }}>
