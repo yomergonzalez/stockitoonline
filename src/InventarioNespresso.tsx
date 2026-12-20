@@ -81,7 +81,7 @@ const newDeviceId = () => {
    Se guarda el hash de su id, nunca el id (el id es la llave de sus conteos en Sheets).
    Otro teléfono se activa una vez abriendo stockito.online/?registrar=<clave> (también solo su hash aquí). */
 const REGISTRAR_KEY = "conteo-registrar";
-const REGISTRAR_DEVICES = ["ddd24851b9450561", "baf4313df3bd2c5a", "38ba2e4b1ff42cb1"];
+const REGISTRAR_DEVICES = ["ddd24851b9450561", "baf4313df3bd2c5a", "38ba2e4b1ff42cb1", "fb543fb0f549a783"];
 const REGISTRAR_LINK = "55e31b99abc2b832";
 const shortHash = async (s) => {
   const b = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode("stockito:" + s));
@@ -938,9 +938,22 @@ export default function InventarioNespresso() {
     setNickDraft("");
     setShowNick(true);
   };
-  const applyNick = () => {
+  const applyNick = async () => {
     const n = nickDraft.trim().slice(0, 30);
     if (n.length < 2) return;
+    // la clave del escáner escrita como nombre lo activa en este móvil (sirve en la app instalada, donde
+    // iOS no abre el enlace ?registrar=) y el nombre no cambia
+    if (/^[0-9a-f]{10}$/i.test(n)) {
+      try {
+        if ((await shortHash("registrar:" + n.toLowerCase())) === REGISTRAR_LINK) {
+          await window.storage.set(REGISTRAR_KEY, "1");
+          setCanRegister(true);
+          setNickDraft(nickRef.current || "");
+          setShowNick(false);
+          return;
+        }
+      } catch (e) {}
+    }
     const first = !nickRef.current;
     ensureDevice();
     nickRef.current = n;
