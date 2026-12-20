@@ -321,7 +321,7 @@ export default function ScanDemo() {
               <span style={{ fontFamily: SANS, fontSize: 15, fontWeight: 700, letterSpacing: "0.14em", lineHeight: 1 }}>STOCKITO</span>
             </div>
             <a href="../" className="flex items-center" style={{ height: 30, gap: 4, padding: "0 12px 0 8px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: C.ink, background: "rgba(255,255,255,.6)", border: "1px solid rgba(30,26,29,.1)" }}>
-              <CaretLeft size={12} weight="bold" /> Contar a mano
+              <CaretLeft size={12} weight="bold" /> Volver
             </a>
           </div>
           <div className="flex items-baseline" style={{ gap: 8, marginTop: 10 }}>
