@@ -313,10 +313,10 @@ describe("menú: forma de contar y tu tienda", () => {
   test("un modelo oculto no sale para contar, pero el resumen lo sigue poniendo a 0", async () => {
     await start();
     openMenu();
-    fireEvent.click(screen.getByText("Modelos que no tengo"));
-    fireEvent.click(screen.getByRole("switch", { name: "Pixie: lo tengo" }));
+    fireEvent.click(screen.getByText("Ocultar modelos"));
+    fireEvent.click(screen.getByRole("switch", { name: "Pixie" }));
     await waitFor(() => expect(saved("conteo-ajustes").hidden).toEqual({ "original/Pixie": true }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Modelos que no tengo" })).getByRole("button", { name: "Listo" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Ocultar modelos" })).getByRole("button", { name: "Listo" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Más opciones" })).getByRole("button", { name: "Listo" }));
     expect(screen.queryByRole("button", { name: "Sumar 1 a Pixie · Krups" })).toBeNull();
     expect(await whatsAppText()).toMatch(/Pixie/);
@@ -339,14 +339,16 @@ describe("menú: forma de contar y tu tienda", () => {
     expect(await whatsAppText()).toContain("Krups: Blanca 2");
   });
 
-  test("la lista para ocultar pone primero los que más salieron a 0", async () => {
+  test("la lista de modelos pone arriba los que siempre salieron a 0", async () => {
     const all = { original: {}, vertuo: { Pop: { krups: { Blanca: 1 } } } };
     seed({ history: [entry("1", LAST_WEEK, all)], nick: "Carlos" });
     await start();
     openMenu();
-    fireEvent.click(screen.getByText("Modelos que no tengo"));
-    const rows = screen.getAllByRole("switch").filter((el) => /: (lo tengo|oculto)$/.test(el.getAttribute("aria-label")!));
-    expect(rows[rows.length - 1].getAttribute("aria-label")).toBe("Pop: lo tengo");
+    fireEvent.click(screen.getByText("Ocultar modelos"));
+    const zeros = screen.getByRole("group", { name: "A 0 en tu último conteo" });
+    expect(within(zeros).getByRole("switch", { name: "Pixie (Original)" })).toBeTruthy();
+    expect(within(zeros).queryByRole("switch", { name: /^Pop / })).toBeNull();
+    expect(within(screen.getByRole("group", { name: "Vertuo" })).getByRole("switch", { name: "Pop" })).toBeTruthy();
   });
 });
 
