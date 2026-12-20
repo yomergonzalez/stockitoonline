@@ -1993,27 +1993,7 @@ export default function InventarioNespresso() {
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Menú</h2>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
-            <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
-              {[
-                { icon: <History size={22} />, title: "Resúmenes guardados", sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{lastEntry ? <>Último: {new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {lastEntry.total} máq.</> : "Aún no hay ninguno"}</>,
-                  right: visibleHistory.length ? String(visibleHistory.length) : null,
-                  onClick: () => { setShowMenu(false); setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); } },
-                { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${shownCount}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
-                { icon: <User size={22} />, title: "Tu nombre", sub: nick || "Se pide al guardar el primer conteo", right: nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
-              ].map((it, i) => (
-                <button key={it.title} onClick={it.onClick} className="linkbtn flex items-center gap-3.5 text-left"
-                  style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
-                  {it.icon}
-                  <span className="flex-1 min-w-0 flex flex-col">
-                    <span style={{ fontSize: 16, fontWeight: 600 }}>{it.title}</span>
-                    {it.sub && <span className="flex items-center gap-1.5 truncate" style={{ fontSize: 13, color: MUTED }}>{it.sub}</span>}
-                  </span>
-                  {it.right && <span className={/^[\d/]+$/.test(it.right) ? "st-num" : ""} style={{ fontSize: 14, fontWeight: 600, color: MUTED }}>{it.right}</span>}
-                  <ChevronRight size={16} style={{ color: MUTED }} />
-                </button>
-              ))}
-            </div>
-            <span style={{ padding: "8px 8px 0", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>FORMA DE CONTAR</span>
+            <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>FORMA DE CONTAR</span>
             <div role="radiogroup" aria-label="Forma de contar" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", padding: "18px 8px 14px" }}>
               <div className="flex justify-around">
                 {[["lista", "Lista completa"], ["modelo", "Modelo a modelo"]].map(([id, label]) => {
@@ -2036,10 +2016,27 @@ export default function InventarioNespresso() {
                 {byModel ? "Una lista corta de modelos. Tocas uno, sube una hoja con sus colores y lo cuentas ahí." : "Todos los modelos abiertos con sus colores. Bajas y vas sumando."}
               </p>
             </div>
-            <span style={{ padding: "8px 8px 0", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>TU TIENDA</span>
             <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
+              {[
+                { icon: <History size={22} />, title: "Resúmenes guardados", sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{lastEntry ? <>Último: {new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {lastEntry.total} máq.</> : "Aún no hay ninguno"}</>,
+                  right: visibleHistory.length ? String(visibleHistory.length) : null,
+                  onClick: () => { setShowMenu(false); setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); } },
+                { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${shownCount}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
+                { icon: <User size={22} />, title: "Tu nombre", sub: nick || "Se pide al guardar el primer conteo", right: nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
+              ].map((it, i) => (
+                <button key={it.title} onClick={it.onClick} className="linkbtn flex items-center gap-3.5 text-left"
+                  style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
+                  {it.icon}
+                  <span className="flex-1 min-w-0 flex flex-col">
+                    <span style={{ fontSize: 16, fontWeight: 600 }}>{it.title}</span>
+                    {it.sub && <span className="flex items-center gap-1.5 truncate" style={{ fontSize: 13, color: MUTED }}>{it.sub}</span>}
+                  </span>
+                  {it.right && <span className={/^[\d/]+$/.test(it.right) ? "st-num" : ""} style={{ fontSize: 14, fontWeight: 600, color: MUTED }}>{it.right}</span>}
+                  <ChevronRight size={16} style={{ color: MUTED }} />
+                </button>
+              ))}
               <button onClick={() => setZonesOn(!zonesOn)} role="switch" aria-checked={zonesOn} className="linkbtn flex items-center gap-3.5 text-left"
-                style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent" }}>
+                style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: "1px solid var(--st-row-line)" }}>
                 <Split size={22} />
                 <span className="flex-1 min-w-0 flex flex-col">
                   <span style={{ fontSize: 16, fontWeight: 600 }}>Separar mostrador y depósito</span>
@@ -2057,14 +2054,12 @@ export default function InventarioNespresso() {
                 {hiddenCount > 0 && <span className="st-num" style={{ fontSize: 14, fontWeight: 600, color: MUTED }}>{hiddenCount}</span>}
                 <ChevronRight size={16} style={{ color: MUTED }} />
               </button>
-            </div>
-            <p style={{ margin: "0 8px", fontSize: 13, color: MUTED }}>Se guardan en este móvil. El resumen de WhatsApp sale siempre con todos los modelos, como en GESIMO.</p>
-            <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               <button onClick={() => { setShowMenu(false); setShowReset(true); }} className="linkbtn w-full flex items-center gap-3.5 text-left"
-                style={{ minHeight: 56, padding: "0 16px", color: "var(--st-danger)", background: "transparent" }}>
+                style={{ minHeight: 56, padding: "0 16px", color: "var(--st-danger)", background: "transparent", borderTop: "1px solid var(--st-row-line)" }}>
                 <RotateCcw size={22} /><span style={{ fontSize: 16, fontWeight: 600 }}>Reiniciar conteo</span>
               </button>
             </div>
+            <p style={{ margin: "0 8px", fontSize: 13, color: MUTED }}>Se guardan en este móvil. El resumen de WhatsApp sale siempre con todos los modelos, como en GESIMO.</p>
           </div>
           <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
             <button onClick={() => setShowMenu(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>

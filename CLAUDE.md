@@ -41,7 +41,7 @@ Live at **https://stockito.online**.
   (off = one list, no zone selector; turning it off merges the other zone in) and «Modelos que no tengo» (hidden models
   don't show for counting unless they already have units; summary/WhatsApp/image still list them at 0 for GESIMO). The hide
   list is ordered by how often each model was 0 in the last 8 saved counts. Review progress counts only shown models.
-  These live in the single «Más» menu sheet (titled «Menú»; no separate Ajustes screen since 20 Dec) next to Resúmenes guardados, Revisión, Tu nombre and Reiniciar; it also has «Forma de contar» (`view`): «Lista completa» (default,
+  These live in the single «Más» menu sheet (titled «Menú»; no separate Ajustes screen since 20 Dec) : «Forma de contar» first, then one card with Resúmenes guardados, Revisión, Tu nombre, the two store switches and Reiniciar. It has «Forma de contar» (`view`): «Lista completa» (default,
   the classic scroll) or «Modelo a modelo» (design B: one row per model; tapping opens a sheet with its counters and
   «Listo, revisado»). Each option has an animated mini phone (`ModePreview` + `MP_CSS`, plain CSS keyframes, off with
   prefers-reduced-motion).
