@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 import {
-  Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus,
+  Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus, CaretLeft, CaretRight,
 } from "@phosphor-icons/react";
 import { CATEGORIES, BRANDS, swatchFor } from "../InventarioNespresso";
 import {
@@ -25,7 +25,7 @@ const PENDING_KEY = "scan-demo-pendientes"; // aprendidos aquí que aún no lleg
 const who = () => ({ nick: localStorage.getItem("conteo-apodo") || "", device: localStorage.getItem("conteo-dispositivo") || "" });
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 
-const C = { bg: "#ECE8E3", ink: "#1E1A1D", muted: "#625A60", faint: "#8C8389", accent: "#5E2750", accentSoft: "#F1E6EE", danger: "#A23A2A" };
+const C = { bg: "#ECE8E3", ink: "#1E1A1D", muted: "#625A60", faint: "#8C8389", accent: "#5E2750", accentSoft: "#F1E6EE", line: "rgba(30,26,29,.08)", danger: "#A23A2A" };
 const SANS = "'Geist Variable', Geist, system-ui, -apple-system, sans-serif";
 const SERIF = "'Fraunces Variable', Fraunces, Georgia, serif";
 const GLASS_CARD = { background: "rgba(255,255,255,.62)", WebkitBackdropFilter: "blur(18px) saturate(180%)", backdropFilter: "blur(18px) saturate(180%)", border: "1px solid rgba(255,255,255,.85)", borderRadius: 20, boxShadow: "inset 0 1px 0 #fff, 0 6px 20px rgba(30,26,29,.07)" };
@@ -567,54 +567,73 @@ function SendSheet({ total, zonesOn, onClose, onSend }) {
 
 /* código nuevo: modelo → marca → color, en pasos cortos */
 function AssignSheet({ code, onPick, onSkip }) {
+  /* dos pasos, como en la app: 1) qué modelo; 2) marca y color en una sola lista (un toque elige) */
   const [model, setModel] = useState(null); // { cat, model }
   const targets = allTargets();
-  const forModel = model ? targets.filter((t) => t.cat === model.cat && t.model === model.model) : [];
+  const variants = (cat, name) => targets.filter((t) => t.cat === cat && t.model === name);
+  const pickModel = (cat, name) => {
+    const v = variants(cat, name);
+    if (v.length === 1) onPick(v[0]); // sin marcas ni colores (p. ej. un bundle): listo
+    else setModel({ cat, model: name });
+  };
+  const forModel = model ? variants(model.cat, model.model) : [];
   const brands = [...new Set(forModel.map((t) => t.brand))];
-  const [brand, setBrand] = useState(null);
-  const colors = forModel.filter((t) => t.brand === brand);
+  const catName = model ? CATEGORIES.find((c) => c.id === model.cat)?.name : "";
 
-  // si solo hay una opción, no preguntes
-  useEffect(() => { if (model && brands.length === 1) setBrand(brands[0]); }, [model]);
-  useEffect(() => { if (brand && colors.length === 1 && colors[0].color === "") onPick(colors[0]); }, [brand]);
+  const group = { padding: "2px 14px", ...GLASS_CARD, borderRadius: 16 };
+  const row = (last) => ({ width: "100%", minHeight: 50, gap: 12, textAlign: "left", fontSize: 16, color: C.ink, borderBottom: last ? "none" : `1px solid ${C.line}` });
+  const label = { fontSize: 12, fontWeight: 650, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em", margin: "16px 4px 6px" };
 
-  const chip = (active) => ({ borderRadius: 999, padding: "9px 14px", fontSize: 14, fontWeight: 500, color: C.ink, ...(active ? { background: C.accentSoft, border: `1.5px solid ${C.accent}` } : WHITE_GLASS) });
   return (
     <BottomSheet onClose={onSkip} label="Código nuevo">
-      <p style={{ fontSize: 12, fontWeight: 650, color: "#8A5F00", textTransform: "uppercase", letterSpacing: ".08em" }}>Código nuevo</p>
-      <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600, margin: "4px 0 2px" }}>¿Qué máquina es?</h2>
-      <p style={{ fontSize: 13, color: C.muted, fontVariantNumeric: "tabular-nums" }}>{code} · se guarda para la próxima caja y para los demás</p>
+      <div className="flex items-center" style={{ gap: 10 }}>
+        {model && (
+          <button onClick={() => setModel(null)} aria-label="Volver a modelos" className="flex items-center justify-center flex-shrink-0"
+            style={{ width: 36, height: 36, borderRadius: 999, color: C.ink, ...WHITE_GLASS }}><CaretLeft size={18} weight="bold" /></button>
+        )}
+        <div style={{ minWidth: 0 }}>
+          <p style={{ fontSize: 12, fontWeight: 650, color: "#8A5F00", textTransform: "uppercase", letterSpacing: ".08em" }}>
+            Código nuevo · paso {model ? 2 : 1} de 2
+          </p>
+          <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600, margin: "2px 0 0" }}>
+            {model ? <>{model.model} <span style={{ fontSize: 15, fontFamily: "inherit", fontWeight: 500, color: C.muted }}>· {catName}</span></> : "¿Qué modelo es?"}
+          </h2>
+        </div>
+      </div>
+      <p style={{ fontSize: 13, color: C.muted, marginTop: 6, fontVariantNumeric: "tabular-nums" }}>
+        {model ? "Toca la marca y el color de la caja." : <>Código {code}. Se recordará en todos los móviles.</>}
+      </p>
 
-      <h3 style={{ fontSize: 13, color: C.muted, margin: "16px 0 8px" }}>Modelo</h3>
-      {CATEGORIES.map((cat) => (
-        <div key={cat.id} style={{ marginBottom: 8 }}>
-          <div style={{ fontSize: 12, color: C.faint, marginBottom: 6 }}>{cat.name}</div>
-          <div className="flex flex-wrap" style={{ gap: 6 }}>
-            {cat.models.map((m) => {
-              const active = model?.cat === cat.id && model?.model === m.name;
-              return <button key={m.name} onClick={() => { setModel({ cat: cat.id, model: m.name }); setBrand(null); }} style={chip(active)}>{m.name}</button>;
-            })}
+      {!model && CATEGORIES.map((cat) => (
+        <div key={cat.id}>
+          <div style={label}>{cat.name}</div>
+          <div style={group}>
+            {cat.models.map((m, i) => (
+              <button key={m.name} onClick={() => pickModel(cat.id, m.name)} className="flex items-center" style={row(i === cat.models.length - 1)}>
+                <span className="flex-1">{m.name}</span>
+                <CaretRight size={16} weight="bold" color={C.faint} />
+              </button>
+            ))}
           </div>
         </div>
       ))}
 
-      {model && brands.length > 1 && (
-        <>
-          <h3 style={{ fontSize: 13, color: C.muted, margin: "14px 0 8px" }}>Marca</h3>
-          <div className="flex flex-wrap" style={{ gap: 6 }}>
-            {brands.map((b) => <button key={b} onClick={() => setBrand(b)} style={chip(brand === b)}>{brandLabel(b)}</button>)}
+      {model && brands.map((br) => {
+        const list = forModel.filter((t) => t.brand === br);
+        return (
+          <div key={br}>
+            <div style={label}>{brandLabel(br)}</div>
+            <div style={group}>
+              {list.map((t, i) => (
+                <button key={t.color || br} onClick={() => onPick(t)} className="flex items-center" style={row(i === list.length - 1)}>
+                  {t.color ? <Dot name={t.color} size={18} /> : null}
+                  <span className="flex-1">{t.color || brandLabel(br)}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </>
-      )}
-
-      {brand && colors.length > 0 && colors[0].color !== "" && (
-        <>
-          <h3 style={{ fontSize: 13, color: C.muted, margin: "14px 0 8px" }}>Color</h3>
-          <div className="flex flex-wrap" style={{ gap: 6 }}>
-            {colors.map((t) => <button key={t.color} onClick={() => onPick(t)} className="flex items-center" style={{ gap: 8, ...chip(false) }}><Dot name={t.color} size={14} /> {t.color}</button>)}
-          </div>
-        </>
-      )}
+        );
+      })}
 
       <button onClick={onSkip} style={{ marginTop: 20, width: "100%", borderRadius: 999, padding: "12px 14px", color: C.muted, fontSize: 14, ...WHITE_GLASS }}>No es una máquina, ignorar</button>
     </BottomSheet>
