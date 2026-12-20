@@ -439,3 +439,51 @@ describe("sin nombre («Ahora no»)", () => {
     expect(screen.getByText(/guardado el 21 nov/)).toBeTruthy();
   });
 });
+
+describe("datos de uso: dónde cuesta", () => {
+  const hide = () => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+  };
+
+  test("cada conteo guarda cuánto se tocó cada modelo, las bajadas y los toques sin efecto", async () => {
+    await start();
+    plus("Pop · Krups Blanca", 2);
+    minus("Pop · Krups Blanca");
+    plus("Pixie · Krups");
+    fireEvent.click(document.getElementById("card-vertuo/Pop")!); // toque fuera de un botón
+    const sheet = await openSummary();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ahora no" }));
+    await waitFor(() => expect(saved("conteo-historial")).toHaveLength(1));
+    const u = saved("conteo-historial")[0].usage;
+    expect(u.v).toBe(4);
+    expect(u.mod["vertuo/Pop"]).toMatchObject({ n: 3, minus: 1 });
+    expect(u.mod["original/Pixie"]).toMatchObject({ n: 1, minus: 0 });
+    expect(u.dead).toBe(1);
+    expect(u.deadAt).toEqual({ "vertuo/Pop": 1 });
+    expect(u).not.toHaveProperty("lastAt");
+  });
+
+  test("sin nombre, la apertura y el «se fue sin guardar» llegan a Sheets con el id del teléfono", async () => {
+    const calls = fakeSheets();
+    await start();
+    await waitFor(() => expect(calls.some((c) => c.event && c.event.type === "open")).toBe(true));
+    const device = store.get("conteo-dispositivo")!;
+    expect(device).toMatch(/^d[0-9a-f]{24}$/);
+    expect(calls.find((c) => c.event.type === "open")).toMatchObject({ nick: "", device, event: { named: false } });
+
+    hide(); // sin cambios: no avisa
+    expect(calls.some((c) => c.event && c.event.type === "leave")).toBe(false);
+    plus("Pop · Krups Blanca", 2);
+    hide();
+    hide(); // otra vez sin cambios nuevos: no repite
+    const leaves = calls.filter((c) => c.event && c.event.type === "leave");
+    expect(leaves).toHaveLength(1);
+    expect(leaves[0]).toMatchObject({ device, event: { edits: 2, last: "vertuo/Pop", units: 2, reviewed: 0 } });
+    expect(leaves[0]).not.toHaveProperty("keepalive");
+    const opts = (fetch as any).mock.calls.at(-1)[1];
+    expect(opts.keepalive).toBe(true);
+  });
+});
