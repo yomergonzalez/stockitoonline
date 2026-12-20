@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* Lógica pura del escáner de prueba (/demo). Sin React ni cámara, para poder testearla. */
-import { CATEGORIES, BRANDS, keysFor } from "../InventarioNespresso";
+import { CATEGORIES, BRANDS, keysFor, buildCounts, linesOf } from "../InventarioNespresso";
 
 /* Qué lee: EAN-13 siempre; Code 128 / Code 39 / DataMatrix solo si empieza por 55N. Nada más. */
 export const FORMATS = ["ean_13", "code_128", "code_39", "data_matrix"];
@@ -103,4 +103,52 @@ export const shareCode = (code, target, who = {}) => {
   // text/plain: sin petición previa de CORS
   return api({ method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify({ code, target: { cat, model, brand, color }, nick: who.nick || "", device: who.device || "" }) });
+};
+
+/* ── «Pasar al conteo»: suma lo escaneado al conteo de la app (clave conteo-actual) ──────────
+   stored  = conteo-actual ya leído (o null) · history = conteo-historial (más nuevo primero)
+   zone    = "fuera" (Mostrador) | "dentro" (Depósito) · zonesOn = ajuste «Separar mostrador y depósito»
+   Si lo que hay en el contador es el último conteo ya guardado de otro día, se empieza de 0
+   (igual que hace la app al abrir otro día), para no sumar encima de lo de la semana pasada. */
+const dayKey = (d) => { const x = new Date(d); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); };
+const sumCounts = (a, b) => {
+  const out = buildCounts(a || {});
+  for (const cat of CATEGORIES) for (const m of cat.models) for (const br of BRANDS) {
+    const keys = keysFor(m, br.id);
+    if (keys) for (const k of keys) out[cat.id][m.name][br.id][k] += Number(b?.[cat.id]?.[m.name]?.[br.id]?.[k]) || 0;
+  }
+  return out;
+};
+const sumExtras = (a = [], b = []) => {
+  const map = new Map();
+  for (const e of [...a, ...b]) map.set(e.name, (map.get(e.name) || 0) + (Number(e.qty) || 0));
+  return [...map].map(([name, qty]) => ({ name, qty }));
+};
+export const tallyToCounts = (tally) => {
+  const c = buildCounts();
+  for (const t of allTargets()) { const n = tally[targetKey(t)]; if (n) c[t.cat][t.model][t.brand][t.color] += n; }
+  return c;
+};
+
+export const applyToCount = (stored, history, tally, zone, zonesOn, now = Date.now()) => {
+  let s = stored && typeof stored === "object" ? stored : {};
+  const other = s.other && typeof s.other === "object" ? s.other : null;
+  const last = (Array.isArray(history) ? history : []).find((h) => h && !h.deleted && h.counts) || null;
+  let resetFrom = null;
+  if (last && dayKey(last.at) < dayKey(now)) {
+    const live = linesOf(sumCounts(s.counts, other?.counts), sumExtras(s.extras, other?.extras));
+    if (live.length && JSON.stringify(live) === JSON.stringify(linesOf(last.counts, last.extras))) {
+      s = { counts: buildCounts(), extras: (s.extras || []).map((e) => ({ ...e, qty: 0 })), reviewed: {}, zone: "fuera", other: null };
+      resetFrom = last.id;
+    }
+  }
+  const add = tallyToCounts(tally);
+  const target = zonesOn ? zone : s.zone === "dentro" ? "dentro" : "fuera";
+  const next = { ...s, counts: buildCounts(s.counts || {}), extras: Array.isArray(s.extras) ? s.extras : [], reviewed: s.reviewed || {}, zone: s.zone === "dentro" ? "dentro" : "fuera", savedAt: new Date(now).toISOString() };
+  if (target === next.zone) next.counts = sumCounts(next.counts, add);
+  else {
+    const o = s.other && typeof s.other === "object" ? s.other : { counts: buildCounts(), extras: [], reviewed: {} };
+    next.other = { ...o, counts: sumCounts(o.counts, add) };
+  }
+  return { next, resetFrom };
 };

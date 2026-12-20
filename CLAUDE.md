@@ -15,7 +15,7 @@ Live at **https://stockito.online**.
 - **Tailwind CSS v4** via the `@tailwindcss/vite` plugin — there is **no `tailwind.config`**;
   styling is `@import "tailwindcss"` in [src/index.css](src/index.css) plus inline `style={}` objects.
 - Icons: **Phosphor** (`@phosphor-icons/react`) behind [src/icons.tsx](src/icons.tsx), which keeps the old lucide names
-  (regular by default, bold for + − ✓ and arrows, fill for done states). `src/demo/` still uses lucide-react.
+  (regular by default, bold for + − ✓ and arrows, fill for done states). `src/demo/` (scanner) imports Phosphor directly.
 - No backend, no router, no Redux. Persistence is `localStorage`. The shared summary image is
   drawn by hand on a canvas (`makeInventoryImage`), always in the light theme.
 - Type is **"Editorial"** (Yomer, 29 Nov 2026): **Fraunces** (soft serif, `serif()` helper, `SOFT` 100) for the
@@ -39,7 +39,7 @@ Live at **https://stockito.online**.
   painted behind the scroll area. Numbers and colour dots stay solid for legibility. Former solid-ink buttons (filled +,
   Cancelar) use `INK_GLASS` (ink 88% + blur). Done vs to-do must differ: reviewed models show a small green check (`DONE_DOT`, not a «Revisado» label: 12 labels were noise)
   (soft green), «Revisado · siguiente» uses `TODO_GLASS` (white glass). Yomer 20 Dec.
-- Header (Yomer, 20 Dec, from his reference image): «N/M revisados» is a pill (green with ✓ when all done), date/saved time and
+- Header (Yomer, 20 Dec, from his reference image; compacted the same day: wordmark and «N/M revisados» share the top row, total 46 px, 26 px chips, shorter sticky bar when zones are off): «N/M revisados» is a pill (green with ✓ when all done), date/saved time and
   «vs. <día>» are thin-bordered chips (`HEAD_CHIP`, Phosphor calendar/arrows icons), and the review strip fills in plum (`ACCENT`).
 - Reviewed models collapse into one line with their total; tap to reopen.
 - **Zones Mostrador / Depósito** (29 Nov 2026, from Carlos: he counts outside the POS, then inside; internal ids `fuera` / `dentro`). `counts`/`extras`/`reviewed`
@@ -48,10 +48,10 @@ Live at **https://stockito.online**.
   «Todo» or one zone (`scope`); row +N/−N compares with the same zone of the last count
   (counts saved before zones count as Mostrador).
 - **Ajustes del teléfono** (20 Dec 2026, `conteo-ajustes` = `{ zones, hidden }`): menu switch «Separar mostrador y depósito»
-  (off = one list, no zone selector; turning it off merges the other zone in) and «Ocultar modelos» (switch on = hidden; models at 0 in all recent saved counts are grouped on top, the rest by category; hidden models
+  (off = one list, no zone selector; turning it off merges the other zone in) and «Ocultar modelos» (each row has a switch with an eye in the thumb: green + open eye = visible, opaque grey + eye-slash = hidden, hidden names struck through; Yomer 20 Dec; models at 0 in all recent saved counts are grouped on top, the rest by category; hidden models
   don't show for counting unless they already have units; summary/WhatsApp/image still list them at 0 for GESIMO).
   Review progress counts only shown models.
-  These live in the single «Más» menu sheet (titled «Ajustes», opened by the gear in the bottom bar; no separate Ajustes screen since 20 Dec) : grouped iOS-style (Yomer, 20 Dec): «CÓMO CUENTAS» (Forma de contar card, then a card with Separar mostrador y depósito + Ocultar modelos), «TUS CONTEOS» (Resúmenes guardados, Revisión, Tu nombre), and Reiniciar alone in its own card at the end. It has «Forma de contar» (`view`): «Lista completa» (default,
+  These live in the single «Más» menu sheet (titled «Ajustes», opened by the gear in the bottom bar; no separate Ajustes screen since 20 Dec) : grouped iOS-style (Yomer, 20 Dec): «Cómo cuentas» (Forma de contar card, then a card with Separar mostrador y depósito + Ocultar modelos), «Tus conteos» (Resúmenes guardados, Revisión, Tu nombre), and Reiniciar alone in its own card at the end. It has «Forma de contar» (`view`): «Lista completa» (default,
   the classic scroll) or «Modelo a modelo» (design B: one row per model; tapping opens a sheet with its counters and
   «Listo, revisado»). Each option has an animated mini phone (`ModePreview` + `MP_CSS`, plain CSS keyframes, off with
   prefers-reduced-motion).
