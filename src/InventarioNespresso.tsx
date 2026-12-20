@@ -1420,7 +1420,7 @@ export default function InventarioNespresso() {
 
   const SHELL_CSS = `
     .lg { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
-    .lg-body { background: rgba(255,255,255,.42); -webkit-backdrop-filter: blur(10px) saturate(180%) brightness(1.05); backdrop-filter: blur(10px) saturate(180%) brightness(1.05); }
+    .lg-body { background: rgba(255,255,255,.12); -webkit-backdrop-filter: blur(3px) saturate(175%) brightness(1.05); backdrop-filter: blur(3px) saturate(175%) brightness(1.05); }
     .lg-edge { padding: 9px; -webkit-backdrop-filter: blur(6px) saturate(210%) brightness(1.04); backdrop-filter: blur(6px) saturate(210%) brightness(1.04);
       -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
     .lg-shine { box-shadow: inset 0 0 0 1px rgba(255,255,255,.5), inset 2px 2.5px 0 -1px rgba(255,255,255,.95), inset -2px -2.5px 0 -1px rgba(255,255,255,.75), inset 0 0 10px rgba(255,255,255,.28), 0 10px 28px rgba(30,26,29,.16), 0 1px 3px rgba(30,26,29,.12);
