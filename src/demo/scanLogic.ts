@@ -152,3 +152,10 @@ export const applyToCount = (stored, history, tally, zone, zonesOn, now = Date.n
   }
   return { next, resetFrom };
 };
+
+/* «Registrar modelo»: cuántas combinaciones modelo·marca·color del catálogo tienen ya código */
+export const coverage = (codes) => {
+  const have = new Set(Object.values(codes || {}).filter(isValidTarget).map(targetKey));
+  const all = allTargets();
+  return { done: all.filter((t) => have.has(targetKey(t))).length, total: all.length, missing: all.filter((t) => !have.has(targetKey(t))) };
+};

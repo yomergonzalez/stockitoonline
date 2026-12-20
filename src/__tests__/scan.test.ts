@@ -100,3 +100,14 @@ describe("Pasar al conteo", () => {
     expect(next.counts.vertuo.Next.delonghi.Blanca).toBe(5);
   });
 });
+
+import { coverage, allTargets as allT } from "../demo/scanLogic";
+describe("Registrar modelo", () => {
+  it("cuenta combinaciones distintas con código (dos códigos de la misma cuentan una vez)", () => {
+    const pop = { cat: "vertuo", model: "Pop", brand: "krups", color: "Blanca" };
+    const c = coverage({ A: pop, B: pop, C: { cat: "vertuo", model: "Plus", brand: "krups", color: "Negra" }, X: { cat: "x", model: "y", brand: "z", color: "" } });
+    expect(c.done).toBe(2);
+    expect(c.total).toBe(allT().length);
+    expect(c.missing.length).toBe(c.total - 2);
+  });
+});

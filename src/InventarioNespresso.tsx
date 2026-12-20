@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare } from "./icons";
+import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
 /* revisado = hecho: verde suave; «Revisado · siguiente» = por hacer: cristal blanco (Yomer, 20 dic) */
@@ -75,6 +75,16 @@ const newDeviceId = () => {
   } catch (e) {
     return "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
   }
+};
+/* «Registrar modelo» (escáner de cajas, prueba): solo en los teléfonos de Carlos y Yomer.
+   Se guarda el hash de su id, nunca el id (el id es la llave de sus conteos en Sheets).
+   Otro teléfono se activa una vez abriendo stockito.online/?registrar=<clave> (también solo su hash aquí). */
+const REGISTRAR_KEY = "conteo-registrar";
+const REGISTRAR_DEVICES = ["ddd24851b9450561", "baf4313df3bd2c5a", "38ba2e4b1ff42cb1"];
+const REGISTRAR_LINK = "55e31b99abc2b832";
+const shortHash = async (s) => {
+  const b = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode("stockito:" + s));
+  return Array.from(new Uint8Array(b).slice(0, 8), (x) => x.toString(16).padStart(2, "0")).join("");
 };
 const OFFER_KEY = "conteo-oferta-vista"; // último conteo que ya se ofreció cargar (o se reinició)
 const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver blankUsage)
@@ -563,6 +573,7 @@ export default function InventarioNespresso() {
   const historyRef = useRef([]);
   const nickRef = useRef("");
   const deviceRef = useRef("");
+  const [canRegister, setCanRegister] = useState(false);
   const claimRef = useRef(false);
   /* llamada a Sheets con la llave de este teléfono (y, una vez, «recoge mis conteos antiguos») */
   const sheets = (payload) => sheetsCall({ ...payload, device: deviceRef.current || undefined, ...(claimRef.current ? { claim: true } : {}) });
@@ -641,6 +652,19 @@ export default function InventarioNespresso() {
           ensureDevice();
         }
       } catch (e) {} finally { setLoading(false); }
+      // acceso al escáner «Registrar modelo»
+      try {
+        const r = await window.storage.get(REGISTRAR_KEY);
+        let ok = !!(r && r.value === "1");
+        const q = new URLSearchParams(window.location.search).get("registrar");
+        if (!ok && q && (await shortHash("registrar:" + q)) === REGISTRAR_LINK) {
+          ok = true;
+          await window.storage.set(REGISTRAR_KEY, "1");
+        }
+        if (q) window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+        if (!ok && deviceRef.current) ok = REGISTRAR_DEVICES.includes(await shortHash(deviceRef.current));
+        if (ok) setCanRegister(true);
+      } catch (e) {}
     })();
   }, []);
 
@@ -2143,6 +2167,13 @@ export default function InventarioNespresso() {
               <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
             </button>
           )}
+          {canRegister && (
+            <a href="./demo/?modo=registrar" aria-label="Registrar modelo (escáner)"
+              className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
+              style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
+              <Barcode size={23} />
+            </a>
+          )}
           <button onClick={() => setShowMenu(true)} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
             className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
             style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
@@ -2708,4 +2739,4 @@ export default function InventarioNespresso() {
 }
 
 /* para los tests (src/__tests__): la lógica pura del recuento */
-export { CATEGORIES, BRANDS, keysFor, buildCounts, modelTotalIn, catTotalIn, linesOf, swatchFor };
+export { CATEGORIES, BRANDS, keysFor, buildCounts, modelTotalIn, catTotalIn, linesOf, swatchFor, TallyMark };

@@ -143,5 +143,8 @@ To ship a change:
   open/save/delete/leave/error to an append-only **Eventos** tab; `sheets/Uso.gs` turns Datos + Eventos into an
   owner-only **Uso semanal** tab (incl. half-done counts, phones that open but never saved, errors). Never expose that data through a public web-app action: device ids
   are access keys.
+- **Scanner access («Registrar modelo», `/demo/`).** The bottom bar shows a barcode button to `./demo/?modo=registrar` only when
+  SHA-256 of `"stockito:" + device id` (first 16 hex) is in `REGISTRAR_DEVICES` (Carlos, Yomer), or after opening
+  `/?registrar=<clave>` once (sets `conteo-registrar` = "1"). Only hashes live in the code: device ids are access keys.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps
   its own counts.
