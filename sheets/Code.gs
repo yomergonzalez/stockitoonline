@@ -23,7 +23,8 @@ const DATA_HEADERS = ['ID', 'Fecha', 'Apodo', 'Clave', 'JSON'];
 const ROWS_HEADERS = ['ID', 'Fecha', 'Apodo', 'Categoría', 'Modelo', 'Marca', 'Color', 'Cantidad'];
 const EVENTS_SHEET = 'Eventos';
 const EVENTS_HEADERS = ['Fecha', 'Apodo', 'Clave', 'Tipo', 'ID', 'Detalle'];
-const EVENT_TYPES = ['open'];
+// open: abre la app · leave: se va con cambios sin guardar · error: fallo de la app
+const EVENT_TYPES = ['open', 'leave', 'error'];
 const LIST_MAX = 50;
 
 function doGet(e) {
@@ -39,8 +40,9 @@ function doPost(e) {
 function handle_(req) {
   try {
     const nk = nickKey_(req.nick);
-    if (!nk) return json_({ ok: false, error: 'Falta el apodo' });
     const dev = deviceKey_(req.device);
+    // los avisos de uso llegan también de teléfonos sin nombre (solo con su id); lo demás necesita nombre
+    if (!nk && !(req.action === 'event' && dev)) return json_({ ok: false, error: 'Falta el apodo' });
     const key = dev || nk;
     if (req.action === 'list' && !(dev && req.claim)) return json_({ ok: true, entries: list_(key) });
 
@@ -69,7 +71,7 @@ function handle_(req) {
         if (EVENT_TYPES.indexOf(ev.type) < 0) return json_({ ok: false, error: 'Evento desconocido' });
         const detail = Object.assign({}, ev);
         delete detail.type;
-        logEvent_(key, String(req.nick).trim(), ev.type, '', detail);
+        logEvent_(key, String(req.nick || '').trim(), ev.type, '', detail);
         return json_({ ok: true });
       }
     } finally {

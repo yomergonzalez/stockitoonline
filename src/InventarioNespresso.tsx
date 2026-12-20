@@ -79,11 +79,36 @@ const PREFS_KEY = "conteo-ajustes";
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
    JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
-const APP_VERSION = "2026-12-20-ajustes";
-const USAGE_V = 3;
+const APP_VERSION = "2026-12-20-uso";
+const USAGE_V = 4;
 const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
-  path: [], secs: {}, jumps: 0, maxScroll: 0 });
+  path: [], secs: {}, jumps: 0, maxScroll: 0,
+  // v4: dónde se atasca la gente
+  mod: {}, // "original/Pop": { s: segundos hasta tocarlo desde el cambio anterior, n: cambios, minus: veces que se bajó }
+  pauses: 0, stuck: [], // paradas de 2-30 min entre dos cambios: [{ from, to, s }] (de qué modelo a cuál)
+  ups: 0, screens: 0, // subidas de scroll de más de media pantalla (buscar algo que ya pasó) y pantallas recorridas
+  dead: 0, deadAt: {}, // toques en la lista que no hacen nada, y en qué modelo
+  sheetOpens: 0, // «Modelo a modelo»: veces que se abre la hoja de un modelo
+  lastAt: null, lastM: null });
 const PATH_MAX = 60;
+const STUCK_MAX = 12;
+const DEAD_KEYS_MAX = 20;
+const PAUSE_S = 120; // una parada más larga no es «contar»: va a `stuck`
+/* suma dos objetos { clave: número } */
+const sumMap = (a, b) => {
+  const out = { ...(a || {}) };
+  for (const k in b || {}) out[k] = (out[k] || 0) + (Number(b[k]) || 0);
+  return out;
+};
+/* suma dos `mod` (modelo -> { s, n, minus }) */
+const mergeMod = (a, b) => {
+  const out = { ...(a || {}) };
+  for (const k in b || {}) {
+    const x = out[k] || { s: 0, n: 0, minus: 0 }, y = b[k];
+    out[k] = { s: (x.s || 0) + (y.s || 0), n: (x.n || 0) + (y.n || 0), minus: (x.minus || 0) + (y.minus || 0) };
+  }
+  return out;
+};
 const deviceInfo = () => {
   try {
     const ua = navigator.userAgent || "";
@@ -100,11 +125,13 @@ const SHEETS_URL = "https://script.google.com/macros/s/AKfycbwWqlXxU3NkUasuwF3z9
 const nickKey = (n) => String(n || "").trim().toLowerCase();
 
 /* llamada al script de Google Sheets; text/plain evita la petición previa de CORS */
-const sheetsCall = async (payload) => {
+const sheetsCall = async ({ keepalive, ...payload }) => {
   const res = await fetch(SHEETS_URL, {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify(payload),
+    // al cerrar o cambiar de app: el aviso sale aunque la página se congele
+    ...(keepalive ? { keepalive: true } : {}),
   });
   const data = await res.json();
   if (!data || !data.ok) throw new Error((data && data.error) || "Error de Google Sheets");
@@ -540,6 +567,11 @@ export default function InventarioNespresso() {
   const scrollRef = useRef(null);
   const usageRef = useRef(blankUsage());
   const openPingRef = useRef(false);
+  const runRef = useRef({ dir: 0, start: 0, top: 0, timer: null });
+  const jumpAtRef = useRef(0);
+  const liveRef = useRef({}); // lo que se ve ahora, para el aviso «se fue sin guardar»
+  const leftAtEditsRef = useRef(0);
+  const errorsSentRef = useRef(0);
 
   useEffect(() => {
     (async () => {
@@ -595,6 +627,8 @@ export default function InventarioNespresso() {
             claimRef.current = true;
             await window.storage.set(CLAIM_KEY, "1");
           }
+          // los demás reciben su id ya al abrir (sin nombre no se sube ningún conteo, solo avisos de uso)
+          ensureDevice();
         }
       } catch (e) {} finally { setLoading(false); }
     })();
@@ -619,6 +653,32 @@ export default function InventarioNespresso() {
         const pct = Math.min(100, Math.round(((sc.scrollTop + sc.clientHeight) / sc.scrollHeight) * 10) * 10);
         if (pct > (usageRef.current.maxScroll || 0)) track("maxScroll", pct);
       }
+      // tramos de scroll: una subida de más de media pantalla suele ser buscar un modelo que ya pasó
+      if (sc && sc.clientHeight) {
+        const r = runRef.current, top = sc.scrollTop;
+        const dir = top > r.top ? 1 : top < r.top ? -1 : 0;
+        if (dir && r.dir && dir !== r.dir) endRun(sc);
+        if (dir && dir !== r.dir) { r.dir = dir; r.start = r.top; }
+        r.top = top;
+        clearTimeout(r.timer);
+        r.timer = setTimeout(() => endRun(sc), 700);
+      }
+    };
+    const endRun = (sc) => {
+      const r = runRef.current;
+      if (!r.dir) return;
+      const dist = Math.abs(r.top - r.start) / sc.clientHeight;
+      // las subidas que hace la propia app (accesos rápidos) no cuentan
+      const auto = Date.now() - jumpAtRef.current < 1500;
+      if (dist >= 0.2) track("scrollRun", { up: r.dir < 0 && dist >= 0.5 && !auto, screens: dist });
+      r.dir = 0; r.start = r.top;
+    };
+    // toques en la lista que no hacen nada (¿se esperaba que algo fuera un botón?)
+    const onTap = (e) => {
+      const t = e.target;
+      if (!t || !t.closest || t.closest("button, a, input, textarea, select, label, [role=button], [role=dialog]")) return;
+      const card = t.closest('[id^="card-"]');
+      track("dead", card ? card.id.slice(5) : "fuera");
     };
     onScroll();
     // la lista tiene su propio scroll (ver .app-shell): así Safari no encoge su barra
@@ -626,7 +686,8 @@ export default function InventarioNespresso() {
     const el = scrollRef.current;
     if (!el) return;
     el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
+    el.addEventListener("click", onTap);
+    return () => { el.removeEventListener("scroll", onScroll); el.removeEventListener("click", onTap); clearTimeout(runRef.current.timer); };
   }, [loading]);
 
   /* segundos en cada sección (original / vertuo / otros) mientras la pantalla está visible */
@@ -674,6 +735,31 @@ export default function InventarioNespresso() {
       if (!path.includes(value) && path.length < PATH_MAX) u.path = [...path, value];
     } else if (field === "secs") u.secs = { ...(u.secs || {}), [value.sec]: Math.round(((u.secs || {})[value.sec] || 0) + value.s) };
     else if (field === "maxScroll") { if (value > (u.maxScroll || 0)) u.maxScroll = value; else return; }
+    else if (field === "touch") {
+      // tiempo desde el cambio anterior = lo que costó encontrar y contar este modelo
+      const now = Date.now();
+      const gap = u.lastAt ? (now - u.lastAt) / 1000 : null;
+      const m = { ...(u.mod || {}) };
+      const cur = { s: 0, n: 0, minus: 0, ...(m[value.m] || {}) };
+      if (gap != null && gap < PAUSE_S) cur.s = Math.round((cur.s + gap) * 10) / 10;
+      else if (gap != null && gap < 30 * 60) {
+        u.pauses = (u.pauses || 0) + 1;
+        const stuck = Array.isArray(u.stuck) ? u.stuck : [];
+        if (stuck.length < STUCK_MAX) u.stuck = [...stuck, { from: u.lastM, to: value.m, s: Math.round(gap) }];
+      }
+      cur.n += 1;
+      if (value.minus) cur.minus += 1;
+      m[value.m] = cur;
+      u.mod = m; u.lastAt = now; u.lastM = value.m;
+    } else if (field === "scrollRun") {
+      u.screens = Math.round(((u.screens || 0) + value.screens) * 10) / 10;
+      if (value.up) u.ups = (u.ups || 0) + 1;
+    } else if (field === "dead") {
+      u.dead = (u.dead || 0) + 1;
+      const d = { ...(u.deadAt || {}) };
+      if (d[value] || Object.keys(d).length < DEAD_KEYS_MAX) d[value] = (d[value] || 0) + 1;
+      u.deadAt = d;
+    }
     else u[field] = (Number(u[field]) || 0) + 1;
     if (!u.startedAt && (field === "edits" || field === "loadedFrom")) u.startedAt = new Date().toISOString();
     usageRef.current = u;
@@ -745,10 +831,44 @@ export default function InventarioNespresso() {
 
   /* una señal por apertura de la app ("¿la abre aunque no guarde?"); si falla, se pierde */
   useEffect(() => {
-    if (loading || !SHEETS_URL || !nick || openPingRef.current) return;
+    if (loading || !SHEETS_URL || openPingRef.current) return;
     openPingRef.current = true;
-    sheets({ action: "event", nick, event: { type: "open", at: new Date().toISOString(), ...deviceInfo() } }).catch(() => {});
-  }, [loading, nick]);
+    sheets({ action: "event", nick: nickRef.current, event: { type: "open", at: new Date().toISOString(), named: !!nickRef.current, ...deviceInfo() } }).catch(() => {});
+  }, [loading]);
+
+  /* se va de la app con cambios sin guardar: así se ven los conteos que se quedan a medias
+     (hoy solo llegan los guardados). Uno por cada tanda de cambios nuevos. Y los fallos de la app, hasta 3 por apertura. */
+  useEffect(() => {
+    if (loading || !SHEETS_URL) return;
+    const onHide = () => {
+      if (document.visibilityState !== "hidden") return;
+      const u = usageRef.current;
+      if (!u.edits || u.edits === leftAtEditsRef.current) return;
+      leftAtEditsRef.current = u.edits;
+      const live = liveRef.current;
+      sheets({ action: "event", nick: nickRef.current, keepalive: true, event: {
+        type: "leave", at: new Date().toISOString(), named: !!nickRef.current,
+        minutes: u.startedAt ? Math.round((Date.now() - new Date(u.startedAt)) / 6000) / 10 : null,
+        edits: u.edits, undos: u.undos || 0, last: u.lastM, pauses: u.pauses || 0, ups: u.ups || 0, dead: u.dead || 0,
+        maxScroll: u.maxScroll || 0, summaryOpens: u.summaryOpens || 0, ...live, app: APP_VERSION,
+      } }).catch(() => {});
+    };
+    const onError = (e) => {
+      if (errorsSentRef.current >= 3) return;
+      errorsSentRef.current += 1;
+      const err = e && (e.error || e.reason);
+      const msg = String((err && (err.stack || err.message)) || (e && e.message) || err || "error").slice(0, 500);
+      sheets({ action: "event", nick: nickRef.current, event: { type: "error", at: new Date().toISOString(), msg, app: APP_VERSION } }).catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onError);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onError);
+    };
+  }, [loading]);
 
   useEffect(() => {
     if (loading) return;
@@ -829,6 +949,7 @@ export default function InventarioNespresso() {
     if ((counts[catId][mName][bId][k] || 0) === v) return;
     remember(`${counterLabel(mName, bId, k)}: ${v}`);
     track("edits"); track("path", `${catId}/${mName}`);
+    track("touch", { m: `${catId}/${mName}`, minus: v < (counts[catId][mName][bId][k] || 0) });
     const next = JSON.parse(JSON.stringify(counts));
     next[catId][mName][bId][k] = v;
     persist(next, extras);
@@ -845,7 +966,7 @@ export default function InventarioNespresso() {
     const cur = extras.find((e) => e.name === name);
     if (!cur || cur.qty + delta < 0) return;
     remember(`${name}: ${cur.qty + delta}`);
-    track("edits"); track("path", "otros");
+    track("edits"); track("path", "otros"); track("touch", { m: "otros", minus: delta < 0 });
     const next = extras.map((e) => (e.name === name ? { ...e, qty: e.qty + delta } : e));
     persist(counts, next);
     buzz();
@@ -855,13 +976,13 @@ export default function InventarioNespresso() {
     const cur = extras.find((e) => e.name === name);
     if (!cur || cur.qty === v) return;
     remember(`${name}: ${v}`);
-    track("edits"); track("path", "otros");
+    track("edits"); track("path", "otros"); track("touch", { m: "otros", minus: v < cur.qty });
     persist(counts, extras.map((e) => (e.name === name ? { ...e, qty: v } : e)));
   };
   const addExtra = () => {
     const name = newName.trim();
     if (name && !extras.some((e) => e.name.toLowerCase() === name.toLowerCase())) {
-      track("edits"); track("path", "otros");
+      track("edits"); track("path", "otros"); track("touch", { m: "otros", minus: false });
       persist(counts, [...extras, { name, qty: 0 }]);
     }
     setNewName(""); setAddingExtra(false);
@@ -951,6 +1072,8 @@ export default function InventarioNespresso() {
       summaryOpens: u.summaryOpens, historyOpens: u.historyOpens,
       loadedFrom: u.loadedFrom,
       path: u.path || [], secs: u.secs || {}, jumps: u.jumps || 0, maxScroll: u.maxScroll || 0,
+      mod: u.mod || {}, pauses: u.pauses || 0, stuck: u.stuck || [], ups: u.ups || 0, screens: u.screens || 0,
+      dead: u.dead || 0, deadAt: u.deadAt || {}, sheetOpens: u.sheetOpens || 0,
       reviewed: reviewedCount, models,
       hideZeros: hideZeros === true,
       extrasNames: allExtras.filter((e) => e.qty > 0).length,
@@ -977,6 +1100,10 @@ export default function InventarioNespresso() {
       secs: Object.fromEntries([...new Set([...Object.keys(old.secs || {}), ...Object.keys(fresh.secs || {})])]
         .map((k) => [k, ((old.secs || {})[k] || 0) + ((fresh.secs || {})[k] || 0)])),
       jumps: sum("jumps"), zoneSwitches: sum("zoneSwitches"), maxScroll: Math.max(old.maxScroll || 0, fresh.maxScroll || 0),
+      mod: mergeMod(old.mod, fresh.mod), pauses: sum("pauses"), stuck: [...(old.stuck || []), ...(fresh.stuck || [])].slice(0, STUCK_MAX),
+      ups: sum("ups"), screens: Math.round(sum("screens") * 10) / 10, dead: sum("dead"),
+      deadAt: sumMap(old.deadAt, fresh.deadAt),
+      sheetOpens: sum("sheetOpens"),
       minutes: startedAt ? Math.round((Date.now() - new Date(startedAt)) / 6000) / 10 : null,
     };
   };
@@ -1124,6 +1251,7 @@ export default function InventarioNespresso() {
   const shownCount = shownModels.length;
   const hiddenCount = Object.keys(prefs.hidden).length;
   const reviewedCount = shownModels.filter((x) => reviewed[x.key]).length;
+  liveRef.current = { reviewed: reviewedCount, models: shownModels.length, units: grandTotal + extrasTotal, view: prefs.view || "lista", zone: zonesOn ? zone : "todo" };
   /* cada apodo ve solo sus conteos (los antiguos sin apodo se ven siempre) */
   const visibleHistory = history.filter((h) => !h.deleted && (!h.nick || nickKey(h.nick) === nickKey(nick)));
   const lastEntry = visibleHistory[0] || null;
@@ -1481,6 +1609,7 @@ export default function InventarioNespresso() {
 
   const goTo = (id) => {
     track("jumps");
+    jumpAtRef.current = Date.now();
     const el = document.getElementById(`sec-${id}`);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -1491,6 +1620,7 @@ export default function InventarioNespresso() {
     if (byModel && openSheet) setOpenModel({ catId, name: mName });
     setCollapsed((c) => ({ ...c, [key]: false }));
     setTimeout(() => {
+      jumpAtRef.current = Date.now();
       const el = document.getElementById(`card-${key}`);
       if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 60);
@@ -1832,7 +1962,7 @@ export default function InventarioNespresso() {
                   const isReviewed = !!reviewed[key];
                   const t = modelTotal(cat.id, model);
                   return (
-                    <button key={model.name} id={`card-${key}`} onClick={() => setOpenModel({ catId: cat.id, name: model.name })}
+                    <button key={model.name} id={`card-${key}`} onClick={() => { track("sheetOpens"); setOpenModel({ catId: cat.id, name: model.name }); }}
                       aria-label={`${model.name}: ${t} máquinas${isReviewed ? ", revisado" : ""}. Contar`}
                       className="rowbtn w-full flex items-center gap-3 text-left"
                       style={{ height: 56, padding: "0 12px 0 16px", background: "transparent", color: INK, borderTop: mi ? "1px solid var(--st-row-line)" : "none", scrollMarginTop: 100 }}>

@@ -45,7 +45,9 @@ Pega esa URL en `SHEETS_URL`, al principio de
   categoría, modelo, marca, color y cantidad. Puedes filtrar por apodo o fecha.
 - **Datos:** una fila por conteo con todos los datos en formato técnico. La usa la app para
   mostrar el historial — **no la edites**.
-- **Eventos:** aperturas de la app, guardados y borrados, con fecha y apodo. Solo crece.
+- **Eventos:** aperturas de la app, guardados y borrados, con fecha y apodo. Solo crece. Desde el 20/12/2026 también
+  `leave` (se fue de la app con cambios sin guardar) y `error` (fallo de la app), y llegan de teléfonos sin nombre
+  (Apodo vacío, Clave `id:…`).
 
 ## Ver quién vuelve: pestaña "Uso semanal" (opcional)
 

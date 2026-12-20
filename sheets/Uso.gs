@@ -8,7 +8,12 @@
  *      (minutos, cambios, deshacer, cómo se envió, móvil, recorrido, tiempo por sección, scroll…).
  *   4. Patrones: qué modelos se tocan, en qué orden y cuáles se cuentan primero. Lo de "cómo se hizo" solo existe
  *      en conteos guardados con la versión de la app del 28/11/2026 o posterior.
- * Si existe la pestaña "Eventos" (Code.gs nuevo), también cuenta aperturas y borrados.
+ * Si existe la pestaña "Eventos" (Code.gs nuevo), también cuenta aperturas y borrados, y añade:
+ *   5. Conteos a medias: quién se fue de la app con cambios sin guardar y si luego guardó.
+ *   6. Teléfonos que abren la app pero nunca han guardado un conteo con nombre.
+ *   7. Fallos de la app.
+ * Desde la versión 2026-12-20-uso cada conteo dice además cuánto costó cada modelo, las paradas largas,
+ * las subidas de scroll buscando algo y los toques que no hacen nada.
  *
  * No toca la aplicación web ni sus datos: no hace falta volver a implementar nada.
  * Se actualiza desde el menú "Stockito → Actualizar uso semanal" (aparece al abrir la hoja),
@@ -42,7 +47,7 @@ function actualizarUsoSemanal() {
     }
   }
   const evSheet = ss.getSheetByName('Eventos');
-  const events = evSheet && evSheet.getLastRow() >= 2 ? evSheet.getRange(2, 1, evSheet.getLastRow() - 1, 4).getValues() : [];
+  const events = evSheet && evSheet.getLastRow() >= 2 ? evSheet.getRange(2, 1, evSheet.getLastRow() - 1, 6).getValues() : [];
   const table = usoTable_(rows, tz, new Date(), lines, events);
 
   let sh = ss.getSheetByName(USO_SHEET);
@@ -66,7 +71,7 @@ function activarUsoSemanalAutomatico() {
 
 /**
  * rows: filas de "Datos" [ID, Fecha, Apodo, Clave, JSON]; lines: ID -> nº de productos contados;
- * events: filas de "Eventos" [Fecha, Apodo, Clave, Tipo].
+ * events: filas de "Eventos" [Fecha, Apodo, Clave, Tipo, ID, Detalle].
  * Devuelve una matriz lista para pegar.
  * Separado de la hoja para poder probarlo fuera de Apps Script.
  */
@@ -101,9 +106,13 @@ function usoTable_(rows, tz, now, lines, events) {
       for (const k in u.secs || {}) n.secs[k] = (n.secs[k] || 0) + (Number(u.secs[k]) || 0);
       if (u.maxScroll) n.scroll.push(Number(u.maxScroll));
       (u.path || []).forEach((m, i) => {
-        const st = paths[m] || (paths[m] = { counts: 0, pos: 0, first: 0 });
+        const st = paths[m] || (paths[m] = { counts: 0, pos: 0, first: 0, s: 0, sN: 0, minus: 0 });
         st.counts++; st.pos += i + 1; if (i === 0) st.first++;
       });
+      for (const m in u.mod || {}) {
+        const st = paths[m] || (paths[m] = { counts: 0, pos: 0, first: 0, s: 0, sN: 0, minus: 0 });
+        st.s += Number(u.mod[m].s) || 0; st.sN++; st.minus += Number(u.mod[m].minus) || 0;
+      }
       if (u.path) pathCounts++;
     }
     counts.push({ when, key, units, products: lines[String(r[0])] || 0, extras: Number(e.extrasTotal) || 0, day, u });
@@ -163,10 +172,12 @@ function usoTable_(rows, tz, now, lines, events) {
   const models = Object.keys(paths).sort((a, b) => paths[b].counts - paths[a].counts);
   if (models.length) {
     out.push([]);
-    out.push(header(['Modelo (todos los apodos)', 'Conteos en que se tocó', '% de conteos', 'Posición media', 'Veces que fue el primero']));
+    out.push(header(['Modelo (todos los apodos)', 'Conteos en que se tocó', '% de conteos', 'Posición media', 'Veces que fue el primero',
+      'Segundos medios (encontrarlo y contarlo)', 'Veces que se bajó un número']));
     for (const m of models) {
       const st = paths[m];
-      out.push([m, st.counts, Math.round((st.counts / pathCounts) * 100), Math.round((st.pos / st.counts) * 10) / 10, st.first]);
+      out.push([m, st.counts, st.counts ? Math.round((st.counts / pathCounts) * 100) : '', st.counts ? Math.round((st.pos / st.counts) * 10) / 10 : '', st.first,
+        st.sN ? Math.round(st.s / st.sN) : '', st.sN ? st.minus : '']);
     }
   }
 
@@ -175,7 +186,9 @@ function usoTable_(rows, tz, now, lines, events) {
     out.push([]);
     out.push(header(['Últimos conteos', 'Apodo', 'Día', 'Hora', 'Unidades', 'Productos distintos', 'Unidades en "otros"',
       'Minutos', 'Cómo se envió', 'Cambios', 'Escritos a mano', 'Deshacer', 'Modelos revisados', 'Siguió un conteo anterior', 'Móvil', 'Instalada', 'Versión',
-      'Recorrido (orden en que tocó los modelos)', 'Segundos por sección', 'Saltos con los accesos rápidos', 'Hasta dónde bajó (%)']));
+      'Recorrido (orden en que tocó los modelos)', 'Segundos por sección', 'Saltos con los accesos rápidos', 'Hasta dónde bajó (%)',
+      'Modelos que más costaron (s)', 'Bajó un número en', 'Paradas largas (de → a)', 'Subidas buscando algo', 'Pantallas recorridas',
+      'Toques sin efecto', 'Hojas de modelo abiertas']));
     counts.sort((a, b) => b.when - a.when);
     for (const c of counts.slice(0, USO_LAST_MAX)) {
       const u = c.u || {};
@@ -184,10 +197,73 @@ function usoTable_(rows, tz, now, lines, events) {
         u.models ? (u.reviewed || 0) + '/' + u.models : '', u.loadedFrom ? 'Sí' : 'No', u.os || '', u.installed ? 'Sí' : 'No', u.app || '',
         (u.path || []).join(' → '), Object.keys(u.secs || {}).map((k) => k + ' ' + u.secs[k] + 's').join(' · '),
         u.jumps == null ? '' : u.jumps, u.maxScroll == null ? '' : u.maxScroll,
-      ] : []));
+      ].concat(u.mod ? [
+        usoTopMod_(u.mod, 's', 3).map((m) => m + ' ' + Math.round(u.mod[m].s)).join(' · '),
+        usoTopMod_(u.mod, 'minus', 3).map((m) => m + ' ×' + u.mod[m].minus).join(' · '),
+        (u.stuck || []).map((p) => (p.from || '¿?') + ' → ' + p.to + ' (' + Math.round(p.s / 60) + ' min)').join(' · '),
+        u.ups || 0, u.screens || 0,
+        u.dead ? u.dead + ' (' + Object.keys(u.deadAt || {}).sort((a, b) => u.deadAt[b] - u.deadAt[a]).slice(0, 3).join(', ') + ')' : 0,
+        u.sheetOpens || 0,
+      ] : []) : []));
     }
   }
+
+  // 5-7. lo que solo está en "Eventos": conteos a medias, teléfonos sin conteo con nombre, fallos
+  const savedAt = {}; // clave -> fechas de guardado
+  for (const c of counts) (savedAt[c.key] = savedAt[c.key] || []).push(c.when);
+  const evRows = events.map((ev) => {
+    let d = {};
+    try { d = JSON.parse(ev[5] || '{}'); } catch (err) {}
+    const when = ev[0] instanceof Date ? ev[0] : new Date(ev[0]);
+    const key = String(ev[2] || '').trim();
+    const name = byNick[key] ? byNick[key].name : (String(ev[1] || '').replace(/^'/, '') || '(sin nombre ' + key.replace(/^id:d?/, '').slice(0, 6) + ')');
+    return { when, key, type: ev[3], d, name };
+  }).filter((e) => !isNaN(e.when.getTime())).sort((a, b) => b.when - a.when);
+
+  const leaves = evRows.filter((e) => e.type === 'leave');
+  if (leaves.length) {
+    out.push([]);
+    out.push(header(['Se fue sin guardar', 'Quién', 'Hora', '¿Guardó después?', 'Minutos contando', 'Cambios', 'Revisados', 'Unidades',
+      'Último modelo tocado', 'Paradas largas', 'Subidas buscando', 'Toques sin efecto', 'Abrió el resumen', 'Forma de contar', 'Versión']));
+    for (const e of leaves.slice(0, USO_LAST_MAX)) {
+      const d = e.d;
+      const later = (savedAt[e.key] || []).some((w) => w >= e.when);
+      out.push([fmt(e.when), e.name, Utilities.formatDate(e.when, tz, 'HH:mm'), later ? 'Sí' : 'No', d.minutes == null ? '' : d.minutes,
+        d.edits || 0, d.models ? (d.reviewed || 0) + '/' + d.models : '', d.units == null ? '' : d.units, d.last || '',
+        d.pauses || 0, d.ups || 0, d.dead || 0, d.summaryOpens ? 'Sí' : 'No', d.view || '', d.app || '']);
+    }
+  }
+
+  const ghosts = {}; // claves que abren pero no tienen conteos guardados
+  for (const e of evRows) {
+    if (e.type !== 'open' || byNick[e.key]) continue;
+    const g = ghosts[e.key] || (ghosts[e.key] = { name: e.name, opens: 0, first: e.when, last: e.when, os: e.d.os || '', installed: !!e.d.installed, leaves: 0 });
+    g.opens++;
+    if (e.when < g.first) g.first = e.when;
+  }
+  for (const e of leaves) if (ghosts[e.key]) ghosts[e.key].leaves++;
+  const gk = Object.keys(ghosts);
+  if (gk.length) {
+    out.push([]);
+    out.push(header(['Abren pero no han guardado (con nombre)', 'Aperturas', 'Primera', 'Última', 'Veces que se fue sin guardar', 'Móvil', 'Instalada']));
+    for (const k of gk.sort((a, b) => ghosts[b].last - ghosts[a].last)) {
+      const g = ghosts[k];
+      out.push([g.name, g.opens, fmt(g.first), fmt(g.last), g.leaves, g.os, g.installed ? 'Sí' : 'No']);
+    }
+  }
+
+  const errors = evRows.filter((e) => e.type === 'error');
+  if (errors.length) {
+    out.push([]);
+    out.push(header(['Fallos de la app', 'Quién', 'Versión', 'Mensaje']));
+    for (const e of errors.slice(0, 30)) out.push([fmt(e.when) + ' ' + Utilities.formatDate(e.when, tz, 'HH:mm'), e.name, e.d.app || '', String(e.d.msg || '').slice(0, 300)]);
+  }
   return out;
+}
+
+/* los `n` modelos con más `field` (segundos o bajadas) de un conteo */
+function usoTopMod_(mod, field, n) {
+  return Object.keys(mod).filter((m) => Number(mod[m][field]) > 0).sort((a, b) => mod[b][field] - mod[a][field]).slice(0, n);
 }
 
 /* lunes de la semana de `d` en la zona horaria de la hoja, como 'yyyy-MM-dd' */

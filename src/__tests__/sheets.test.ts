@@ -93,4 +93,16 @@ describe("Code.gs: conteos por teléfono", () => {
     save("Carlos", "x'; DROP", "1");
     expect(ids(call({ action: "list", nick: "Carlos" }))).toEqual(["1"]);
   });
+
+  test("los avisos de uso llegan también sin nombre, pero solo con id de teléfono", () => {
+    const { call, tabs } = loadScript();
+    expect(call({ action: "event", nick: "", device: A, event: { type: "leave", edits: 3 } }).ok).toBe(true);
+    expect(call({ action: "event", nick: "", event: { type: "open" } }).ok).toBe(false);
+    expect(call({ action: "save", nick: "", device: A, entry: { id: "1", at: "2026-11-21T10:00:00Z" } }).ok).toBe(false);
+    expect(call({ action: "event", nick: "Carlos", device: A, event: { type: "algo" } }).ok).toBe(false);
+    const ev = tabs.Eventos.slice(1);
+    expect(ev).toHaveLength(1);
+    expect(ev[0].slice(1, 4)).toEqual(["", "id:" + A, "leave"]);
+    expect(JSON.parse(ev[0][5])).toEqual({ edits: 3 });
+  });
 });

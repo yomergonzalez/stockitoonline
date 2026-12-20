@@ -115,7 +115,7 @@ To ship a change:
   The component is plain untyped JS inside a `.tsx`, so a `tsc` typecheck would fail on implicit
   `any` — do **not** add `tsc -b` to the build script.
 - **History sync is keyed by a random device id, not the nickname or auth.** Each phone gets
-  `conteo-dispositivo` (`d` + 24 hex) at its first save with a name; every Sheets call sends it as
+  `conteo-dispositivo` (`d` + 24 hex) when it first opens (since 20 Dec 2026; before, at its first save with a name); every Sheets call sends it as
   `device`, and `Code.gs` keys rows by `id:<device>` (column Clave), so two people with the same name
   never see each other's counts. The nickname (`conteo-apodo`) is only the «Contado por» label.
   Phones that already had a nickname before the id get one on load plus `conteo-reclamar` = "1": their
@@ -127,10 +127,15 @@ To ship a change:
   conteo?", `withName`), never on first open; «Ahora no» continues without one.
 - **Usage data.** Each saved entry carries a `usage` object (`makeUsage`: via, minutes, edits,
   typed, undos, reviewed/models, loadedFrom, path of first-touched models, secs per section,
-  quick-nav jumps, maxScroll %, os, installed, app version; bump `USAGE_V` and
-  `APP_VERSION` when it changes). The app also sends one `event`/`open` per load. `Code.gs` logs
-  open/save/delete to an append-only **Eventos** tab; `sheets/Uso.gs` turns Datos + Eventos into an
-  owner-only **Uso semanal** tab. Never expose that data through a public web-app action: device ids
+  quick-nav jumps, maxScroll %, os, installed, app version; since v4 also `mod` = per model
+  `{ s, n, minus }` (seconds since the previous edit, edits, decrements), `stuck` (2–30 min gaps between edits,
+  from → to), `ups` (scroll-ups over half a screen, not counting quick-nav), `screens`, `dead`/`deadAt` (taps on
+  non-buttons in the list, by model), `sheetOpens`; bump `USAGE_V` and `APP_VERSION` when it changes).
+  The app also sends one `event`/`open` per load, `leave` when the page is hidden with edits not yet saved
+  (once per batch of edits, `keepalive`), and `error` (max 3 per load). Events go even without a name: every
+  phone gets its device id on first open (counts still need a name to reach Sheets). `Code.gs` logs
+  open/save/delete/leave/error to an append-only **Eventos** tab; `sheets/Uso.gs` turns Datos + Eventos into an
+  owner-only **Uso semanal** tab (incl. half-done counts, phones that open but never saved, errors). Never expose that data through a public web-app action: device ids
   are access keys.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps
   its own counts.
