@@ -409,6 +409,21 @@ describe("conteos por teléfono, no por nombre", () => {
 describe("sin nombre («Ahora no»)", () => {
   const counts = { vertuo: { Pop: { krups: { Blanca: 3 } } } };
 
+  test("tras «Ahora no» avisa que se guardó sin nombre y deja ponerlo después", async () => {
+    await start();
+    plus("Plus · Krups Negra");
+    const sheet = await openSummary();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ahora no" }));
+    await waitFor(() => expect(saved("conteo-historial")).toHaveLength(1));
+    expect(saved("conteo-historial")[0].nick).toBe("");
+    fireEvent.click(await within(sheet).findByRole("button", { name: /Guardado sin nombre/ }));
+    const dlg = await screen.findByRole("dialog", { name: "Tu nombre" });
+    fireEvent.change(within(dlg).getByPlaceholderText("Tu nombre"), { target: { value: "Leti" } });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Listo" }));
+    await waitFor(() => expect(saved("conteo-historial")[0].nick).toBe("Leti"));
+  });
+
   test("otro día también empieza en 0", async () => {
     freezeClock();
     seed({ current: counts, history: [{ ...entry("1", LAST_WEEK, counts), nick: "" }] });
