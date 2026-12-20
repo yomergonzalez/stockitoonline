@@ -1721,7 +1721,7 @@ export default function InventarioNespresso() {
   const GLASS_CARD = { background: "rgba(255,255,255,.62)", WebkitBackdropFilter: "blur(18px) saturate(180%)", backdropFilter: "blur(18px) saturate(180%)", border: "1px solid rgba(255,255,255,.85)", borderRadius: 20, boxShadow: "inset 0 1px 0 #fff, 0 6px 20px rgba(30,26,29,.07)" };
   /* título de sección que se queda pegado arriba mientras se cuenta esa sección */
   const StickyHead = ({ name, count, unit }) => (
-    <div className="sticky z-[5] flex items-baseline gap-2" style={{ top: STICKY_H + 6, background: "rgba(236,232,227,.84)", WebkitBackdropFilter: "blur(24px) saturate(180%)", backdropFilter: "blur(24px) saturate(180%)", margin: "0 -10px 0", padding: "6px 18px 10px", boxShadow: "0 1px 0 rgba(30,26,29,.06)" }}>
+    <div className="sticky z-[5] flex items-baseline gap-2" style={{ top: STICKY_H + 6, background: "linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.35) 70%, rgba(255,255,255,0))", WebkitBackdropFilter: "blur(30px) saturate(180%)", backdropFilter: "blur(30px) saturate(180%)", WebkitMaskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", maskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", margin: "0 -10px 0", padding: "6px 18px 14px" }}>
       <span style={{ ...serif(21, 600), letterSpacing: "-0.01em" }}>{name}</span>
       <span className="st-num" style={{ fontSize: 15, fontWeight: 600, color: count ? INK : MUTED }}>· {count}</span>
       <span style={{ fontSize: 13, color: MUTED }}>{unit}</span>
@@ -1787,7 +1787,7 @@ export default function InventarioNespresso() {
         </div>
 
         {/* Barra fija: zona (Mostrador / Depósito, con lo contado en cada una) + revisados de esa zona */}
-        <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: STICKY_H + 6, background: "rgba(236,232,227,.84)", WebkitBackdropFilter: "blur(24px) saturate(180%)", backdropFilter: "blur(24px) saturate(180%)", padding: "0 16px" }}>
+        <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: STICKY_H + 6, background: "linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.35) 70%, rgba(255,255,255,0))", WebkitBackdropFilter: "blur(30px) saturate(180%)", backdropFilter: "blur(30px) saturate(180%)", WebkitMaskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", maskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", padding: "0 16px" }}>
           {zonesOn && <div role="group" aria-label="Zona que estás contando" className="flex rounded-full flex-shrink-0" style={{ padding: 3, background: "rgba(255,255,255,.5)", border: "1px solid rgba(255,255,255,.8)", boxShadow: "inset 0 1px 0 #fff, 0 4px 14px rgba(30,26,29,.08)" }}>
             {ZONES.map(([id, name]) => {
               const on = zone === id;
