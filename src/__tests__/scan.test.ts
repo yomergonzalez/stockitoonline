@@ -179,3 +179,17 @@ describe("métricas de lectura", () => {
     expect(secs(800)).toBe("0,8 s");
   });
 });
+
+import { makeConfirm } from "../demo/scanLogic";
+describe("confirmar lecturas", () => {
+  it("solo acepta un código leído igual dos veces seguidas", () => {
+    const c = makeConfirm(2);
+    expect(c("8004399024649")).toBeNull();
+    expect(c("6013320022649")).toBeNull(); // lectura falsa: reinicia
+    expect(c("8004399024649")).toBeNull();
+    expect(c(null)).toBeNull(); // fotograma sin código: no rompe la racha
+    expect(c("8004399024649")).toBe("8004399024649");
+    c.reset();
+    expect(c("8004399024649")).toBeNull();
+  });
+});

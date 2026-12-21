@@ -124,6 +124,20 @@ export const shareCode = (code, target, who = {}) => {
 export const deleteCode = (code, who = {}) =>
   api({ method: "DELETE", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ code, device: who.device || "" }) });
 
+/* Confirmación: un código solo cuenta cuando sale idéntico en N fotogramas seguidos (21 dic: con cajas reales, ZXing
+   dio lecturas falsas con dígito de control válido, p. ej. 8004399024649 leído como 6013320022649). Un fotograma sin
+   código no rompe la racha; uno con otro código, sí. */
+export const makeConfirm = (need = 2) => {
+  let last = null, n = 0;
+  const feed = (code) => {
+    if (!code) return null;
+    if (code === last) n += 1; else { last = code; n = 1; }
+    return n >= need ? code : null;
+  };
+  feed.reset = () => { last = null; n = 0; };
+  return feed;
+};
+
 /* ── Lecturas difíciles (Yomer, 21 dic): foto pequeña del recuadro cuando cuesta leer, para revisarlas ──
    Solo cuentan los móviles con acceso al escáner (el servidor lo comprueba). */
 export const HARD_MS = 3000; // leyó, pero tardó más que esto

@@ -11,7 +11,7 @@ import {
 import { CATEGORIES, BRANDS, swatchFor, TallyMark } from "../InventarioNespresso";
 import { MachineIcon, MACHINE_CSS } from "../machines";
 import {
-  FORMATS, acceptCode, mergeCodes, isHardRead, sendHardRead, listHardReads, deleteHardRead, phoneLabel, sendTiming, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
+  FORMATS, acceptCode, mergeCodes, makeConfirm, isHardRead, sendHardRead, listHardReads, deleteHardRead, phoneLabel, sendTiming, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
   bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage,
 } from "./scanLogic";
 
@@ -168,6 +168,7 @@ export default function ScanDemo() {
   const armedRef = useRef(false);
   // lecturas difíciles: cuándo empezó la pulsación y la última foto del recuadro
   const holdRef = useRef(null); // { t0, img, snapAt, done }
+  const confirmRef = useRef(makeConfirm(2)); // el mismo código en 2 fotogramas seguidos antes de aceptarlo
   const lastReadRef = useRef(null); // { code, img, ms } de la última lectura, para guardar la foto si es un código nuevo
   // métrica de cada pulsación (sin foto): leyó, o soltó tras ≥ 1 s sin leer
   const logTiming = (outcome, ms) => {
@@ -184,7 +185,7 @@ export default function ScanDemo() {
   };
   const arm = (on) => {
     const was = armedRef.current;
-    if (on && !was) holdRef.current = { t0: performance.now(), img: null, snapAt: 0, done: false };
+    if (on && !was) { holdRef.current = { t0: performance.now(), img: null, snapAt: 0, done: false }; confirmRef.current.reset(); }
     if (!on && was && holdRef.current && !holdRef.current.done) {
       const h = holdRef.current;
       const ms = performance.now() - h.t0;
@@ -321,7 +322,7 @@ export default function ScanDemo() {
           const h = holdRef.current, now = performance.now();
           if (h && now - h.snapAt > 700) { h.img = snap(canvas); h.snapAt = now; } // por si suelta sin leer
           const found = await detector.detect(canvas);
-          const code = found.map((b) => acceptCode(b.format, b.rawValue)).find(Boolean) || null;
+          const code = confirmRef.current(found.map((b) => acceptCode(b.format, b.rawValue)).find(Boolean) || null);
           if (code && armedRef.current) {
             const img = snap(canvas), ms = h ? performance.now() - h.t0 : 0;
             lastReadRef.current = { code, img, ms };
