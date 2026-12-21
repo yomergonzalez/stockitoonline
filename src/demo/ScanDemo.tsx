@@ -27,6 +27,7 @@ const CODES_KEY = "scan-demo-codigos"; // aprendidos en este móvil
 const SHARED_KEY = "scan-demo-compartidos"; // copia de la lista de todos (Cloudflare; sirve sin red)
 const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
 const REMOVED_KEY = "scan-demo-borrados"; // códigos borrados en este móvil (también los de serie)
+const TORCH_KEY = "scan-demo-linterna"; // "auto" (al pulsar) | "fija" | "no", por móvil
 const PENDING_KEY = "scan-demo-pendientes"; // aprendidos aquí que aún no llegaron a la lista de todos
 const who = () => ({ nick: localStorage.getItem("conteo-apodo") || "", device: localStorage.getItem("conteo-dispositivo") || "" });
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -101,7 +102,7 @@ export default function ScanDemo() {
   const [cam, setCam] = useState("off"); // off | starting | on | error
   const [camErr, setCamErr] = useState("");
   const [hasTorch, setHasTorch] = useState(false); // el móvil deja encender la linterna desde la web
-  const [torchLock, setTorchLock] = useState(false); // linterna fija (si no, solo mientras se pulsa)
+  const [torchMode, setTorchMode] = useState(() => { const v = load(TORCH_KEY, "auto"); return ["auto", "fija", "no"].includes(v) ? v : "auto"; });
   const [toast, setToast] = useState(null); // { text, undo }
   const [known, setKnown] = useState(null); // registrar: tarjeta «Ya registrado» { code, t, key }
   const [flash, setFlash] = useState(null); // { ok, key } animación en el visor tras leer
@@ -128,8 +129,9 @@ export default function ScanDemo() {
   const pausedRef = useRef(false);
   const codesRef = useRef(codes);
   codesRef.current = codes;
-  const torchRef = useRef({ has: false, lock: false, on: false });
-  torchRef.current.has = hasTorch; torchRef.current.lock = torchLock;
+  const torchRef = useRef({ has: false, mode: "auto", on: false });
+  torchRef.current.has = hasTorch; torchRef.current.mode = torchMode;
+  const torchWanted = (pressed) => { const m = torchRef.current.mode; return m === "fija" || (m === "auto" && pressed); };
   const setTorchHW = (on) => {
     const t = torchRef.current, track = streamRef.current?.getVideoTracks()[0];
     if (!t.has || !track || t.on === on) return;
@@ -137,13 +139,13 @@ export default function ScanDemo() {
     track.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {});
   };
   // mantener para leer: solo se lee mientras el botón está pulsado, y una caja por pulsación.
-  // La linterna se enciende mientras se pulsa (o siempre, si se fijó con su botón).
+  // La linterna: «auto» se enciende mientras se pulsa, «fija» siempre, «no» nunca (se elige con su botón).
   const [armed, setArmed] = useState(false);
   const armedRef = useRef(false);
   const arm = (on) => {
     armedRef.current = on; setArmed(on);
     if (on) unlockAudio();
-    setTorchHW(on || torchRef.current.lock);
+    setTorchHW(torchWanted(on));
   };
   pausedRef.current = !!unknown || typing || sending;
 
@@ -235,11 +237,12 @@ export default function ScanDemo() {
     }
   };
 
-  const toggleTorchLock = () => {
-    const on = !torchLock;
-    torchRef.current.lock = on;
-    setTorchLock(on);
-    setTorchHW(on || armedRef.current);
+  const cycleTorch = () => {
+    const next = { auto: "fija", fija: "no", no: "auto" }[torchMode];
+    torchRef.current.mode = next;
+    setTorchMode(next);
+    localStorage.setItem(TORCH_KEY, JSON.stringify(next));
+    setTorchHW(torchWanted(armedRef.current));
   };
 
   /* bucle de lectura: recorta el recuadro del vídeo y lo pasa al lector */
@@ -399,9 +402,10 @@ export default function ScanDemo() {
               {/* arriba: linterna y cerrar */}
               <div className="absolute flex" style={{ top: 10, right: 10, gap: 8 }}>
                 {hasTorch && (
-                  <button onClick={toggleTorchLock} aria-label={torchLock ? "Linterna solo al pulsar" : "Dejar la linterna encendida"} aria-pressed={torchLock} className="flex items-center justify-center"
-                    style={{ width: 40, height: 40, borderRadius: 999, color: torchLock ? C.ink : "#fff", ...(torchLock ? { background: "#FFE9A8" } : DARK_GLASS) }}>
-                    <Flashlight size={20} weight={torchLock ? "fill" : "regular"} />
+                  <button onClick={cycleTorch} aria-label={`Linterna: ${{ auto: "al pulsar", fija: "siempre encendida", no: "apagada" }[torchMode]}. Tocar para cambiar`} className="flex items-center justify-center"
+                    style={{ height: 40, gap: 5, padding: "0 12px 0 10px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: torchMode === "fija" ? C.ink : "#fff", ...(torchMode === "fija" ? { background: "#FFE9A8" } : DARK_GLASS) }}>
+                    <Flashlight size={18} weight={torchMode === "fija" ? "fill" : "regular"} style={{ opacity: torchMode === "no" ? 0.5 : 1 }} />
+                    {{ auto: "Al pulsar", fija: "Siempre", no: "Apagada" }[torchMode]}
                   </button>
                 )}
                 <button onClick={stopCam} aria-label="Cerrar cámara" className="flex items-center justify-center" style={{ width: 40, height: 40, borderRadius: 999, color: "#fff", ...DARK_GLASS }}><X size={18} weight="bold" /></button>
@@ -714,8 +718,8 @@ function TypeSheet({ onClose, onCode }) {
   const submit = (e) => {
     e.preventDefault();
     const s = v.replace(/\s+/g, "");
-    const code = acceptCode(/^\d+$/.test(s) ? "ean_13" : "code_128", s);
-    if (!code) { setErr("Tiene que ser un EAN de 13 cifras o un código que empiece por 55N."); return; }
+    const code = acceptCode("ean_13", s) || acceptCode("code_128", s);
+    if (!code) { setErr("Tiene que ser un EAN de 13 cifras, un código (01)… o uno que empiece por 55N."); return; }
     onCode(code);
   };
   return (

@@ -12,6 +12,16 @@ describe("escáner de prueba (/demo)", () => {
     expect(acceptCode("data_matrix", "https://x.y")).toBeNull();
   });
 
+  it("de un GS1-128 con (01) saca el EAN de dentro", () => {
+    expect(acceptCode("code_128", "(01)07630751764932(10)6047T10801")).toBe("7630751764932");
+    expect(acceptCode("code_128", "01076307517649321 06047T10801".replace(" ", "\x1d"))).toBe("7630751764932");
+    expect(acceptCode("code_128", "]C10107630751764932106047T10801")).toBe("7630751764932");
+    expect(acceptCode("data_matrix", "0107630751764932")).toBe("7630751764932");
+    expect(acceptCode("code_128", "(01)07630751764933")).toBeNull(); // dígito de control mal
+    expect(acceptCode("code_128", "(02)07630751764932")).toBeNull();
+    expect(acceptCode("code_39", "0107630751764932")).toBeNull();
+  });
+
   it("los destinos salen del catálogo de la app", () => {
     expect(isValidTarget({ cat: "vertuo", model: "Pop", brand: "krups", color: "Blanca" })).toBe(true);
     expect(isValidTarget({ cat: "original", model: "Pixie", brand: "delonghi", color: "" })).toBe(true);
