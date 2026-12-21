@@ -407,22 +407,31 @@ export default function ScanDemo() {
                 <>
                   <div key={`t${flash.key}`} className="sd-tint absolute inset-0 pointer-events-none" style={{ background: flash.ok ? "rgba(46,139,87,.38)" : "rgba(201,138,27,.32)" }} />
                   <span key={`r${flash.key}`} className="sd-burst absolute pointer-events-none" style={{ left: "50%", top: "50%", width: 120, height: 120, borderRadius: 999, border: `3px solid ${flash.ok ? "#7FD3A1" : "#F2C46B"}` }} />
-                  <div key={flash.key} className="sd-card absolute flex items-center pointer-events-none" style={{ left: "50%", top: "50%", gap: 12, padding: "10px 16px 10px 10px", minWidth: 220, maxWidth: "86%", borderRadius: 24, background: "rgba(255,255,255,.96)", boxShadow: "0 14px 40px rgba(0,0,0,.35), inset 0 1px 0 #fff" }}>
-                    <span className={`${flash.ok ? "" : "mc-wobble"} relative flex items-center justify-center flex-shrink-0`} style={{ width: 76, height: 76, borderRadius: 18, background: "linear-gradient(160deg,#F6F3EF,#E9E4DE)" }}>
-                      <MachineIcon model={flash.ok ? flash.t?.model : "?"} tint={(flash.ok && swatchFor(flash.t?.color)) || "#E8E3DD"} size={62} draw={flash.ok} ink={flash.ok ? "#1E1A1D" : "#8A5F00"} />
-                    </span>
-                    <span className="flex flex-col" style={{ minWidth: 0 }}>
-                      <span className="flex items-center" style={{ gap: 4, fontSize: 12, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", whiteSpace: "nowrap", color: flash.ok ? "#2E6B3C" : "#8A5F00" }}>
-                        {flash.ok ? <><Check size={13} weight="bold" /> {flash.text || "Contada"}</> : "Código nuevo"}
-                      </span>
-                      <span style={{ fontFamily: SERIF, fontSize: 22, fontWeight: 600, lineHeight: 1.15, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{flash.ok ? flash.t?.model : "¿Qué modelo es?"}</span>
-                      {flash.ok && <span className="flex items-center" style={{ gap: 6, fontSize: 13, color: C.muted, whiteSpace: "nowrap" }}>
-                        {flash.t?.color && <Dot name={flash.t.color} size={11} />}{[brandLabel(flash.t?.brand), flash.t?.color].filter(Boolean).join(" · ")}
-                      </span>}
-                    </span>
-                    {flash.isNew && <span className="sd-stamp absolute" style={{ top: -14, right: -12, borderRadius: 999, padding: "4px 11px", background: C.accent, color: "#fff", fontWeight: 800, fontSize: 15, boxShadow: "0 4px 12px rgba(0,0,0,.3)" }}>Nuevo</span>}
-                    {flash.ok && !flash.text && <span className="sd-stamp absolute" style={{ top: -14, right: -12, borderRadius: 999, padding: "4px 11px", background: "#2E8B57", color: "#fff", fontWeight: 800, fontSize: 18, boxShadow: "0 4px 12px rgba(0,0,0,.3)" }}>+1</span>}
-                  </div>
+                  {(() => {
+                    // B + C (Yomer, 21 dic): tarjeta vertical, franja arriba con el color de la caja, silueta grande en medio
+                    const sw = flash.ok ? swatchFor(flash.t?.color) : null;
+                    const light = !sw || /^#(f|e)/i.test(sw); // colores casi blancos: franja piedra para que se vea
+                    const band = flash.ok ? (light ? "#DDD6CE" : sw) : "#F2C46B";
+                    return (
+                      <div key={flash.key} className="sd-card absolute pointer-events-none" style={{ left: "50%", top: "50%", width: 200, borderRadius: 26, overflow: "visible", background: "rgba(255,255,255,.97)", boxShadow: "0 16px 40px rgba(0,0,0,.4)", textAlign: "center" }}>
+                        <div style={{ height: 52, borderRadius: "26px 26px 0 0", background: band }} />
+                        <div className={`${flash.ok ? "" : "mc-wobble"} flex items-center justify-center`} style={{ width: 84, height: 84, margin: "-42px auto 0", borderRadius: 24, background: "#fff", boxShadow: "0 4px 14px rgba(0,0,0,.16)" }}>
+                          <MachineIcon model={flash.ok ? flash.t?.model : "?"} tint={sw || "#E8E3DD"} size={68} draw={flash.ok} ink={flash.ok ? "#1E1A1D" : "#8A5F00"} />
+                        </div>
+                        <div style={{ padding: "6px 12px 12px" }}>
+                          <div className="flex items-center justify-center" style={{ gap: 4, fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", whiteSpace: "nowrap", color: flash.ok ? "#2E6B3C" : "#8A5F00" }}>
+                            {flash.ok ? <><Check size={12} weight="bold" /> {flash.text || "Contada"}</> : "Código nuevo"}
+                          </div>
+                          <div style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600, lineHeight: 1.1, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{flash.ok ? flash.t?.model : "¿Qué modelo es?"}</div>
+                          {flash.ok && <div className="flex items-center justify-center" style={{ gap: 6, fontSize: 13, color: C.muted, whiteSpace: "nowrap", marginTop: 2 }}>
+                            {flash.t?.color && <Dot name={flash.t.color} size={10} />}{[brandLabel(flash.t?.brand), flash.t?.color].filter(Boolean).join(" · ")}
+                          </div>}
+                        </div>
+                        {flash.isNew && <span className="sd-stamp absolute" style={{ top: -12, right: -14, borderRadius: 999, padding: "5px 12px", background: C.accent, color: "#fff", fontWeight: 800, fontSize: 15, boxShadow: "0 4px 12px rgba(0,0,0,.3)" }}>Nuevo</span>}
+                        {flash.ok && !flash.text && <span className="sd-stamp absolute" style={{ top: -12, right: -14, borderRadius: 999, padding: "5px 13px", background: "#2E8B57", color: "#fff", fontWeight: 800, fontSize: 20, boxShadow: "0 4px 12px rgba(0,0,0,.3)" }}>+1</span>}
+                      </div>
+                    );
+                  })()}
                 </>
               )}
               {/* arriba: linterna y cerrar */}
@@ -436,7 +445,7 @@ export default function ScanDemo() {
                 )}
                 <button onClick={stopCam} aria-label="Cerrar cámara" className="flex items-center justify-center" style={{ width: 40, height: 40, borderRadius: 999, color: "#fff", ...DARK_GLASS }}><X size={18} weight="bold" /></button>
               </div>
-              <p className="absolute left-0 right-0 text-center pointer-events-none" style={{ bottom: 14, color: "#fff", fontSize: 13, opacity: 0.92, textShadow: "0 1px 6px rgba(0,0,0,.5)" }}>
+              <p className="absolute left-0 right-0 text-center pointer-events-none" style={{ bottom: 14, color: "#fff", fontSize: 13, opacity: flash ? 0 : 0.92, transition: "opacity .15s", textShadow: "0 1px 6px rgba(0,0,0,.5)" }}>
                 {armed ? "Leyendo…" : "Encaja el código de barras y mantén pulsado"}
               </p>
             </>
