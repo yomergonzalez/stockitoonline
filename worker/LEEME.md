@@ -14,3 +14,8 @@ npx wrangler deploy                                   # da la URL https://stocki
 Desplegado el 19 dic 2026 en https://stockito-api.yomerg.workers.dev (cuenta Cloudflare nueva, solo Stockito); esa URL está en `CODES_API` (src/demo/scanLogic.ts). Si se vacía, cada móvil recuerda solo lo suyo.
 
 Corregir un código mal enseñado: `npx wrangler d1 execute stockito --remote --command "DELETE FROM codigos WHERE code='…'"`.
+
+## Códigos de serie
+
+`seed-codes.sql` carga los EAN de las fichas de El Corte Inglés (nick «El Corte Inglés»). Se ejecuta una vez:
+`npx wrangler d1 execute stockito --remote --file=seed-codes.sql`. Usa `INSERT OR IGNORE`, así que no pisa códigos ya registrados.

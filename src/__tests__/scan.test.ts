@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 // @ts-nocheck
 import { describe, it, expect } from "vitest";
-import { SEED_CODES, mergeCodes, acceptCode, isValidTarget, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard, allTargets } from "../demo/scanLogic";
+import { mergeCodes, acceptCode, isValidTarget, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard, allTargets } from "../demo/scanLogic";
 
 describe("escáner de prueba (/demo)", () => {
   it("solo acepta EAN-13 y códigos 55N", () => {
@@ -122,7 +123,8 @@ describe("Registrar modelo", () => {
 
 describe("códigos de serie", () => {
   it("son EAN-13 válidos y apuntan a modelos y colores que existen", () => {
-    const codes = Object.entries(SEED_CODES);
+    const sql = readFileSync("worker/seed-codes.sql", "utf8");
+    const codes = [...sql.matchAll(/\('(\d+)', '(\w+)', '([^']+)', '(\w+)', '([^']*)'/g)].map(([, code, cat, model, brand, color]) => [code, { cat, model, brand, color }]);
     expect(codes.length).toBeGreaterThan(10);
     for (const [code, target] of codes) {
       expect(acceptCode("ean_13", code)).toBe(code);

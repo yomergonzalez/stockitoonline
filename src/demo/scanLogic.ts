@@ -10,32 +10,8 @@ export const acceptCode = (format, raw) => {
   return /^55N/i.test(v) ? v.toUpperCase() : null;
 };
 
-/* Códigos que ya conocemos: EAN de las fichas de El Corte Inglés (Características), 21 dic 2026.
-   Solo los que encajan sin dudas con un modelo y color de la app. Sin comprobar aún contra una caja real.
-   Dudosos, fuera hasta confirmarlos: Pop De'Longhi «Amarillo» 8004399024649 (¿Mango?), Next Krups «Negro»
-   3045380019287 y Next De'Longhi «Negro» 8004399020856 (¿Negro mate o Premium?).
-   Forma: "código": { cat, model, brand, color } — color "" si el modelo no tiene colores. */
-const t = (cat, model, brand, color = "") => ({ cat, model, brand, color });
-export const SEED_CODES = {
-  "0010942221715": t("original", "Essenza Mini", "krups", "Negra"),
-  "0010942221739": t("original", "Essenza Mini", "krups", "Gris"),
-  "0010942221722": t("original", "Essenza Mini", "krups", "Blanca"),
-  "0010942216476": t("original", "Inissia", "krups", "Roja"),
-  "0010942216223": t("original", "Inissia", "krups", "Blanca"),
-  "8004399327931": t("original", "Inissia", "delonghi", "Crema"),
-  "8004399327924": t("original", "Inissia", "delonghi", "Negra"),
-  "8432322550406": t("original", "Pixie", "krups"), // Pixie Redesign verde
-  "8004399331372": t("original", "CitiZ", "delonghi"), // EN167.W blanca
-  "8004399020399": t("original", "Lattissima One", "delonghi"), // negra
-  "8004399020405": t("original", "Lattissima One", "delonghi"), // blanca
-  "3045380022096": t("vertuo", "Pop", "krups", "Roja"),
-  "3045380022010": t("vertuo", "Pop", "krups", "Blanca"),
-  "8004399024632": t("vertuo", "Pop", "delonghi", "Negra"),
-  "3016661156878": t("vertuo", "Next", "krups", "Roja"),
-  "8004399015838": t("vertuo", "Next", "delonghi", "Blanca"),
-  "3045380404410": t("vertuo", "Vertuo Up", "nespresso", "BLK"), // Krups XN9404 negra
-  "3045380404380": t("vertuo", "Vertuo Up", "nespresso", "BLK"), // Krups XN9408 negra
-};
+/* Los códigos de serie (fichas de El Corte Inglés) viven en D1, no aquí: worker/seed-codes.sql.
+   Así borrar uno desde el escáner lo borra para todos. */
 
 /* destino legible: "Pop · Krups · Blanca" */
 export const targetLabel = (t) => {
