@@ -476,8 +476,9 @@ export default function ScanDemo() {
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
   return (
-    <div className="relative" style={{ minHeight: "100%", background: C.bg, color: C.ink, paddingBottom: 48, overflow: "hidden" }}>
-      <style>{CSS + MACHINE_CSS}</style>
+    <div className="relative" onContextMenu={(e) => { if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); }}
+      style={{ minHeight: "100%", background: C.bg, color: C.ink, paddingBottom: 48, overflow: "hidden", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
+      <style>{CSS + MACHINE_CSS + "input, textarea { -webkit-user-select: text; user-select: text }"}</style>
       {/* manchas suaves detrás, como en la app */}
       <div aria-hidden="true" className="pointer-events-none" style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
         <div style={{ position: "absolute", width: 520, height: 520, left: -220, top: 340, background: "radial-gradient(closest-side, rgba(201,163,188,0.5) 0%, rgba(201,163,188,0.5) 32%, rgba(201,163,188,0.250) 66%, rgba(201,163,188,0) 100%)" }} />
@@ -614,11 +615,15 @@ export default function ScanDemo() {
         {cam === "on" && (
           <div className="flex items-center justify-between" style={{ marginTop: 14, padding: "0 10px" }}>
             <button onClick={() => setTyping(true)} aria-label="Escribir código" className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: C.ink, ...WHITE_GLASS }}><Keyboard size={22} /></button>
-            <div className="flex flex-col items-center" style={{ gap: 6 }}>
+            {/* zona de pulsar: botón + etiqueta y bastante margen a los lados (Yomer, 21 dic: con el dedo un poco fuera, iOS
+                seleccionaba «Mantén pulsado» y sacaba Copiar/Traducir). Se captura el dedo: si se desliza, sigue leyendo hasta soltar. */}
+            <div className="flex flex-col items-center justify-center"
+              onPointerDown={(e) => { e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} if (!unknown) arm(true); }}
+              onPointerUp={() => arm(false)} onPointerCancel={() => arm(false)} onLostPointerCapture={() => arm(false)}
+              onContextMenu={(e) => e.preventDefault()}
+              style={{ flex: 1, alignSelf: "stretch", margin: "-10px 8px", padding: "10px 0", gap: 6, touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", cursor: "pointer" }}>
               <button
-                onPointerDown={(e) => { e.preventDefault(); if (!unknown) arm(true); }}
-                onPointerUp={() => arm(false)} onPointerLeave={() => arm(false)} onPointerCancel={() => arm(false)}
-                onContextMenu={(e) => e.preventDefault()}
+                tabIndex={-1}
                 aria-label="Mantén pulsado para leer" aria-pressed={armed}
                 className={`flex items-center justify-center ${armed ? "sd-ring" : ""}`}
                 style={{ width: 84, height: 84, borderRadius: 999, background: "#fff", padding: 5, boxShadow: "0 4px 16px rgba(30,26,29,.18)", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
