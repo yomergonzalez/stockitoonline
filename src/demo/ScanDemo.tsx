@@ -51,9 +51,17 @@ const CSS = `
 @keyframes sd-in { from { transform: translateY(8px); opacity: 0 } to { transform: none; opacity: 1 } }
 .sd-sweep { animation: sd-sweep 1.6s ease-in-out infinite }
 .sd-pop { animation: sd-pop 1.35s ease-out forwards }
+@keyframes sd-card { 0% { transform: translate(-50%,-50%) scale(.6); opacity: 0 } 16% { transform: translate(-50%,-50%) scale(1.06); opacity: 1 } 26% { transform: translate(-50%,-50%) scale(1) } 84% { transform: translate(-50%,-50%) scale(1); opacity: 1 } 100% { transform: translate(-50%,-46%) scale(.96); opacity: 0 } }
+@keyframes sd-burst { 0% { transform: translate(-50%,-50%) scale(.4); opacity: .9 } 100% { transform: translate(-50%,-50%) scale(2.6); opacity: 0 } }
+@keyframes sd-tint { 0% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes sd-stamp { 0%, 30% { transform: scale(0) rotate(-30deg); opacity: 0 } 42% { transform: scale(1.45) rotate(-14deg); opacity: 1 } 54% { transform: scale(1) rotate(-8deg) } 100% { transform: scale(1) rotate(-8deg) } }
+.sd-card { animation: sd-card 1.25s cubic-bezier(.2,.9,.3,1) forwards }
+.sd-burst { animation: sd-burst .6s ease-out forwards }
+.sd-tint { animation: sd-tint .5s ease-out forwards }
+.sd-stamp { animation: sd-stamp 1.25s ease-out both }
 .sd-ring { animation: sd-ring 1s ease-out infinite }
 .sd-in { animation: sd-in .22s ease-out }
-@media (prefers-reduced-motion: reduce) { .sd-sweep, .sd-pop, .sd-ring, .sd-in { animation: none } }
+@media (prefers-reduced-motion: reduce) { .sd-sweep, .sd-pop, .sd-ring, .sd-in, .sd-burst, .sd-tint, .sd-stamp { animation: none } .sd-card { animation: none; transform: translate(-50%,-50%) } }
 `;
 
 const buzz = (ms = 40) => { try { navigator.vibrate?.(ms); } catch {} };
@@ -173,7 +181,7 @@ export default function ScanDemo() {
   useEffect(() => { sync(); window.addEventListener("online", sync); return () => window.removeEventListener("online", sync); }, []);
   useEffect(() => { if (!known) return; const t = setTimeout(() => setKnown(null), 8000); return () => clearTimeout(t); }, [known]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
-  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 1400); return () => clearTimeout(t); }, [flash]);
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 1300); return () => clearTimeout(t); }, [flash]);
 
   const undoOne = (t) => { setTally((p) => bump(p, t, -1)); setLast(null); };
   const addOne = (t, text) => {
@@ -304,6 +312,7 @@ export default function ScanDemo() {
     if (modeRef.current === "registrar") {
       setRecent((r) => [{ code, t, isNew: true }, ...r.filter((x) => x.code !== code)].slice(0, 8));
       setKnown(null);
+      setFlash({ ok: true, key: Date.now(), text: "Registrado", t, isNew: true });
       setToast({ text: `Registrado: ${targetLabel(t)}`, undo: () => forget(code, true) });
     } else addOne(t, `Aprendido. +1 ${targetLabel(t)}`);
     setUnknown(null);
@@ -393,16 +402,28 @@ export default function ScanDemo() {
                 {armed && <span className="sd-sweep absolute" style={{ left: "4%", right: "4%", height: 2, borderRadius: 2, background: "#E2B9D4", boxShadow: "0 0 12px 2px rgba(226,185,212,.8)" }} />}
               </div>
               {flash && (
-                /* caja leída: la máquina se dibuja y se rellena con su color; código nuevo: la «?» (Yomer, 20 dic) */
-                <div key={flash.key} className="sd-pop absolute flex flex-col items-center pointer-events-none" style={{ left: "50%", top: "50%", gap: 6 }}>
-                  <span className={`${flash.ok ? "mc-pop" : "mc-wobble"} relative flex items-center justify-center`} style={{ width: 84, height: 84, borderRadius: 22, background: "rgba(255,255,255,.95)", boxShadow: "0 8px 24px rgba(0,0,0,.3)" }}>
-                    <MachineIcon model={flash.ok ? flash.t?.model : "?"} tint={(flash.ok && swatchFor(flash.t?.color)) || "#E8E3DD"} size={66} draw={flash.ok} />
-                    {flash.ok && !flash.text && <span className="absolute" style={{ top: -8, right: -10, borderRadius: 999, padding: "2px 8px", background: "#2E8B57", color: "#fff", fontWeight: 700, fontSize: 15, boxShadow: "0 2px 8px rgba(0,0,0,.25)" }}>+1</span>}
-                  </span>
-                  <span className="flex items-center" style={{ gap: 6, borderRadius: 999, padding: "5px 12px", color: "#fff", fontWeight: 600, fontSize: 14, background: flash.ok ? "rgba(46,139,87,.92)" : "rgba(201,138,27,.94)", whiteSpace: "nowrap" }}>
-                    {flash.ok ? <><Check size={15} weight="bold" /> {flash.text || flash.t?.model || "+1"}</> : "Código nuevo"}
-                  </span>
-                </div>
+                /* caja leída: destello, tarjeta centrada que sale con rebote, la máquina se dibuja y se colorea, y un «+1» que se estampa.
+                   Código nuevo: la «?» tiembla. Dura ~1,2 s para no frenar a quien escanea muchas seguidas (Yomer, 21 dic) */
+                <>
+                  <div key={`t${flash.key}`} className="sd-tint absolute inset-0 pointer-events-none" style={{ background: flash.ok ? "rgba(46,139,87,.38)" : "rgba(201,138,27,.32)" }} />
+                  <span key={`r${flash.key}`} className="sd-burst absolute pointer-events-none" style={{ left: "50%", top: "50%", width: 120, height: 120, borderRadius: 999, border: `3px solid ${flash.ok ? "#7FD3A1" : "#F2C46B"}` }} />
+                  <div key={flash.key} className="sd-card absolute flex items-center pointer-events-none" style={{ left: "50%", top: "50%", gap: 12, padding: "10px 16px 10px 10px", minWidth: 220, maxWidth: "86%", borderRadius: 24, background: "rgba(255,255,255,.96)", boxShadow: "0 14px 40px rgba(0,0,0,.35), inset 0 1px 0 #fff" }}>
+                    <span className={`${flash.ok ? "" : "mc-wobble"} relative flex items-center justify-center flex-shrink-0`} style={{ width: 76, height: 76, borderRadius: 18, background: "linear-gradient(160deg,#F6F3EF,#E9E4DE)" }}>
+                      <MachineIcon model={flash.ok ? flash.t?.model : "?"} tint={(flash.ok && swatchFor(flash.t?.color)) || "#E8E3DD"} size={62} draw={flash.ok} ink={flash.ok ? "#1E1A1D" : "#8A5F00"} />
+                    </span>
+                    <span className="flex flex-col" style={{ minWidth: 0 }}>
+                      <span className="flex items-center" style={{ gap: 4, fontSize: 12, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", whiteSpace: "nowrap", color: flash.ok ? "#2E6B3C" : "#8A5F00" }}>
+                        {flash.ok ? <><Check size={13} weight="bold" /> {flash.text || "Contada"}</> : "Código nuevo"}
+                      </span>
+                      <span style={{ fontFamily: SERIF, fontSize: 22, fontWeight: 600, lineHeight: 1.15, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{flash.ok ? flash.t?.model : "¿Qué modelo es?"}</span>
+                      {flash.ok && <span className="flex items-center" style={{ gap: 6, fontSize: 13, color: C.muted, whiteSpace: "nowrap" }}>
+                        {flash.t?.color && <Dot name={flash.t.color} size={11} />}{[brandLabel(flash.t?.brand), flash.t?.color].filter(Boolean).join(" · ")}
+                      </span>}
+                    </span>
+                    {flash.isNew && <span className="sd-stamp absolute" style={{ top: -14, right: -12, borderRadius: 999, padding: "4px 11px", background: C.accent, color: "#fff", fontWeight: 800, fontSize: 15, boxShadow: "0 4px 12px rgba(0,0,0,.3)" }}>Nuevo</span>}
+                    {flash.ok && !flash.text && <span className="sd-stamp absolute" style={{ top: -14, right: -12, borderRadius: 999, padding: "4px 11px", background: "#2E8B57", color: "#fff", fontWeight: 800, fontSize: 18, boxShadow: "0 4px 12px rgba(0,0,0,.3)" }}>+1</span>}
+                  </div>
+                </>
               )}
               {/* arriba: linterna y cerrar */}
               <div className="absolute flex" style={{ top: 10, right: 10, gap: 8 }}>
