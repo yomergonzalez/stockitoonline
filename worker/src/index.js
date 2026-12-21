@@ -5,8 +5,8 @@
  *   DELETE /codes { code, device } → borra un código; solo móviles con acceso al escáner (hash del id, como en la app)
  *   POST /lecturas        { device, mode, outcome, ms, code, torch, ua, target, nick, img } → guarda una lectura difícil
  *                         o un código recién registrado (outcome "nuevo"), con una foto JPEG pequeña del recuadro
- *   POST /lecturas/lista  { device, img } → las 60 últimas (con foto salvo img: false), para revisarlas en el escáner
- *   POST /lecturas/borrar { device, id }
+ *   POST /lecturas/lista  { device, img } (solo Yomer: OWNERS) → las 60 últimas (con foto salvo img: false), para revisarlas en el escáner
+ *   POST /lecturas/borrar { device, id } (solo Yomer: OWNERS)
  *   POST /lecturas/tiempo { device, mode, outcome, ms, torch } → una fila mínima por pulsación (sin foto), para las
  *                         métricas de lectura; se guardan las 5000 últimas. La lista devuelve el resumen de 30 días (stats).
  *   Las tres solo para los móviles con acceso al escáner. Se guardan como mucho 200 (las más viejas se borran).
@@ -18,6 +18,9 @@ const CODE_RE = /^(\d{13}|55N[0-9A-Z\-\/.]{1,40})$/;
 const CATS = ["original", "vertuo"];
 // SHA-256("stockito:" + id) (16 hex) de los móviles que pueden borrar (Carlos, Yomer): mismos que REGISTRAR_DEVICES en la app
 const ADMINS = ["ddd24851b9450561", "baf4313df3bd2c5a", "38ba2e4b1ff42cb1", "fb543fb0f549a783"];
+// «Lecturas para revisar» (lista, fotos, métricas y borrar) solo para Yomer (21 dic): su Safari y su app instalada.
+// Los demás móviles con acceso siguen enviando lecturas y tiempos, pero no los ven.
+const OWNERS = ["38ba2e4b1ff42cb1", "fb543fb0f549a783"];
 const shortHash = async (s) => {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("stockito:" + s));
   return [...new Uint8Array(b).slice(0, 8)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -40,6 +43,7 @@ const listCodes = async (db) => {
 };
 
 const isAdmin = async (device) => /^d[0-9a-z]{8,40}$/.test(device) && ADMINS.includes(await shortHash(device));
+const isOwner = async (device) => /^d[0-9a-z]{8,40}$/.test(device) && OWNERS.includes(await shortHash(device));
 const readBody = async (req) => { try { return JSON.parse(await req.text()); } catch { return null; } };
 const MAX_IMG = 250000; // ~180 KB de JPEG en base64
 const KEEP = 200;
@@ -69,6 +73,8 @@ const lecturas = async (req, env, path) => {
   if (!body) return json(req, { ok: false, error: "JSON no válido" }, 400);
   const device = str(body.device, 41);
   if (!(await isAdmin(device))) return json(req, { ok: false, error: "Sin permiso" }, 403);
+  if ((path === "/lecturas/lista" || path === "/lecturas/borrar") && !(await isOwner(device)))
+    return json(req, { ok: false, error: "Sin permiso" }, 403);
   if (path === "/lecturas") {
     const img = String(body.img || "");
     if (img && (!img.startsWith("data:image/jpeg;base64,") || img.length > MAX_IMG)) return json(req, { ok: false, error: "Foto no válida" }, 400);
