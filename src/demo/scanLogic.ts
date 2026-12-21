@@ -3,7 +3,7 @@
 import { CATEGORIES, BRANDS, keysFor, buildCounts, linesOf } from "../InventarioNespresso";
 
 /* Qué lee: EAN-13 siempre; Code 128 / Code 39 / DataMatrix si empieza por 55N, o si es un GS1 con (01) GTIN
-   (p. ej. la CitiZ EN 127.BL: «(01)07630751764932(10)6047T10801» → EAN 7630751764932). Nada más. */
+   (p. ej. la Pixie De'Longhi EN 127.BL: «(01)07630751764932(10)6047T10801» → EAN 7630751764932). Nada más. */
 export const FORMATS = ["ean_13", "code_128", "code_39", "data_matrix"];
 const eanOk = (v) => {
   const d = v.split("").map(Number);
