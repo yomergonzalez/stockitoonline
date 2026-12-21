@@ -124,6 +124,22 @@ export const shareCode = (code, target, who = {}) => {
 export const deleteCode = (code, who = {}) =>
   api({ method: "DELETE", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ code, device: who.device || "" }) });
 
+/* Linterna «Auto» (Yomer, 21 dic: el reflejo en las etiquetas blancas estropeaba lecturas): se empieza sin luz y se
+   enciende solo si no ha leído en TORCH_AFTER_MS o si el recuadro está oscuro (brillo medio < DARK_LEVEL, de 0 a 255). */
+export const TORCH_AFTER_MS = 1000;
+export const DARK_LEVEL = 70;
+export const meanLuma = (data, step = 37) => {
+  let sum = 0, n = 0;
+  for (let i = 0; i + 2 < data.length; i += step * 4) { sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]; n++; }
+  return n ? sum / n : 255;
+};
+export const torchNeeded = (heldMs, luma) => heldMs >= TORCH_AFTER_MS || luma < DARK_LEVEL;
+/* lo que se guarda en tiempos/lecturas: el modo y, en «auto», si la luz estaba encendida al leer o al soltar */
+export const torchTag = (has, mode, on) => (!has ? "sin" : mode === "auto" ? (on ? "auto-on" : "auto-off") : mode);
+export const torchText = (tag) =>
+  !tag || tag === "sin" ? "sin linterna"
+  : ({ "auto-on": "linterna auto, encendida", "auto-off": "linterna auto, apagada", auto: "linterna al pulsar", fija: "linterna siempre", no: "linterna apagada" })[tag] || `linterna ${tag}`;
+
 /* Confirmación: un código solo cuenta cuando sale idéntico en N fotogramas seguidos (21 dic: con cajas reales, ZXing
    dio lecturas falsas con dígito de control válido, p. ej. 8004399024649 leído como 6013320022649). Un fotograma sin
    código no rompe la racha; uno con otro código, sí. */

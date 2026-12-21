@@ -11,7 +11,7 @@ import {
 import { CATEGORIES, BRANDS, swatchFor, TallyMark } from "../InventarioNespresso";
 import { MachineIcon, MACHINE_CSS } from "../machines";
 import {
-  FORMATS, acceptCode, mergeCodes, makeConfirm, isHardRead, sendHardRead, listHardReads, deleteHardRead, phoneLabel, sendTiming, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
+  FORMATS, acceptCode, mergeCodes, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, deleteHardRead, phoneLabel, sendTiming, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
   bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage,
 } from "./scanLogic";
 
@@ -27,7 +27,7 @@ const CODES_KEY = "scan-demo-codigos"; // aprendidos en este móvil
 const SHARED_KEY = "scan-demo-compartidos"; // copia de la lista de todos (Cloudflare; sirve sin red)
 const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
 const REMOVED_KEY = "scan-demo-borrados"; // códigos borrados en este móvil (también los de serie)
-const TORCH_KEY = "scan-demo-linterna"; // "auto" (al pulsar) | "fija" | "no", por móvil
+const TORCH_KEY = "scan-demo-linterna"; // "auto" (sin luz y se enciende si no lee en 1 s o está oscuro) | "fija" | "no", por móvil
 const PENDING_KEY = "scan-demo-pendientes"; // aprendidos aquí que aún no llegaron a la lista de todos
 const who = () => ({ nick: localStorage.getItem("conteo-apodo") || "", device: localStorage.getItem("conteo-dispositivo") || "" });
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -161,7 +161,9 @@ export default function ScanDemo() {
   codesRef.current = codes;
   const torchRef = useRef({ has: false, mode: "auto", on: false });
   torchRef.current.has = hasTorch; torchRef.current.mode = torchMode;
-  const torchWanted = (pressed) => { const m = torchRef.current.mode; return m === "fija" || (m === "auto" && pressed); };
+  // «auto» empieza apagada al pulsar; el bucle de lectura la enciende si hace falta (torchNeeded)
+  const torchWanted = () => torchRef.current.mode === "fija";
+  const tagNow = () => torchTag(torchRef.current.has, torchRef.current.mode, torchRef.current.on);
   const setTorchHW = (on) => {
     const t = torchRef.current, track = streamRef.current?.getVideoTracks()[0];
     if (!t.has || !track || t.on === on) return;
@@ -169,7 +171,7 @@ export default function ScanDemo() {
     track.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {});
   };
   // mantener para leer: solo se lee mientras el botón está pulsado, y una caja por pulsación.
-  // La linterna: «auto» se enciende mientras se pulsa, «fija» siempre, «no» nunca (se elige con su botón).
+  // La linterna: «auto» se enciende sola si no lee en 1 s o está oscuro, «fija» siempre, «no» nunca (se elige con su botón).
   const [armed, setArmed] = useState(false);
   const armedRef = useRef(false);
   // lecturas difíciles: cuándo empezó la pulsación y la última foto del recuadro
@@ -180,12 +182,12 @@ export default function ScanDemo() {
   const logTiming = (outcome, ms) => {
     const { device } = who();
     if (!device || (outcome === "fallo" && ms < GAVE_UP_MS)) return;
-    sendTiming({ device, mode: modeRef.current, outcome, ms: Math.round(ms), torch: torchRef.current.has ? torchRef.current.mode : "sin" }).catch(() => {});
+    sendTiming({ device, mode: modeRef.current, outcome, ms: Math.round(ms), torch: tagNow() }).catch(() => {});
   };
   const logHard = (outcome, ms, img, code = "", extra = {}) => {
     const { device, nick } = who();
     if (!device || !isHardRead(outcome, ms)) return;
-    sendHardRead({ device, mode: modeRef.current, outcome, ms: Math.round(ms), code, torch: torchRef.current.has ? torchRef.current.mode : "sin", ua: navigator.userAgent, img: img || "", nick, ...extra })
+    sendHardRead({ device, mode: modeRef.current, outcome, ms: Math.round(ms), code, torch: tagNow(), ua: navigator.userAgent, img: img || "", nick, ...extra })
       .then(() => setHard(null)) // se vuelve a pedir (con fotos solo si la lista está abierta)
       .catch(() => {});
   };
@@ -201,7 +203,7 @@ export default function ScanDemo() {
     if (!on) holdRef.current = null;
     armedRef.current = on; setArmed(on);
     if (on) unlockAudio();
-    setTorchHW(torchWanted(on));
+    setTorchHW(torchWanted());
   };
   pausedRef.current = !!unknown || typing || sending;
 
@@ -303,7 +305,7 @@ export default function ScanDemo() {
     torchRef.current.mode = next;
     setTorchMode(next);
     localStorage.setItem(TORCH_KEY, JSON.stringify(next));
-    setTorchHW(torchWanted(armedRef.current));
+    setTorchHW(torchWanted() || (next === "auto" && armedRef.current && torchRef.current.on));
   };
 
   /* bucle de lectura: recorta el recuadro del vídeo y lo pasa al lector */
@@ -333,6 +335,12 @@ export default function ScanDemo() {
           canvas.width = Math.round(sw); canvas.height = Math.round(sh);
           ctx.drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
           const h = holdRef.current, now = performance.now();
+          // linterna «auto»: primero sin luz (el reflejo en el blanco confunde al lector); se enciende si tarda o está oscuro
+          const tr = torchRef.current;
+          if (h && tr.has && tr.mode === "auto" && !tr.on) {
+            const luma = h.luma ?? (h.luma = meanLuma(ctx.getImageData(0, 0, canvas.width, canvas.height).data));
+            if (torchNeeded(now - h.t0, luma)) setTorchHW(true);
+          }
           if (h && now - h.snapAt > 700) { h.img = snap(canvas); h.snapAt = now; } // por si suelta sin leer
           let found = await detect(canvas);
           // códigos largos (GS1-128 de la CitiZ) que no caben en el recuadro: una de cada tres veces, probar todo el ancho
@@ -525,10 +533,10 @@ export default function ScanDemo() {
               {/* arriba: linterna y cerrar */}
               <div className="absolute flex" style={{ top: 10, right: 10, gap: 8 }}>
                 {hasTorch && (
-                  <button onClick={cycleTorch} aria-label={`Linterna: ${{ auto: "al pulsar", fija: "siempre encendida", no: "apagada" }[torchMode]}. Tocar para cambiar`} className="flex items-center justify-center"
+                  <button onClick={cycleTorch} aria-label={`Linterna: ${{ auto: "automática, se enciende si no lee o está oscuro", fija: "siempre encendida", no: "apagada" }[torchMode]}. Tocar para cambiar`} className="flex items-center justify-center"
                     style={{ height: 40, gap: 5, padding: "0 12px 0 10px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: torchMode === "fija" ? C.ink : "#fff", ...(torchMode === "fija" ? { background: "#FFE9A8" } : DARK_GLASS) }}>
                     <Flashlight size={18} weight={torchMode === "fija" ? "fill" : "regular"} style={{ opacity: torchMode === "no" ? 0.5 : 1 }} />
-                    {{ auto: "Al pulsar", fija: "Siempre", no: "Apagada" }[torchMode]}
+                    {{ auto: "Auto", fija: "Siempre", no: "Apagada" }[torchMode]}
                   </button>
                 )}
                 <button onClick={stopCam} aria-label="Cerrar cámara" className="flex items-center justify-center" style={{ width: 40, height: 40, borderRadius: 999, color: "#fff", ...DARK_GLASS }}><X size={18} weight="bold" /></button>
@@ -671,7 +679,7 @@ export default function ScanDemo() {
                       {r.target && <div style={{ fontSize: 15, fontWeight: 600, color: C.ink, marginTop: 6 }}>{r.target}</div>}
                       {r.code && <div style={{ fontSize: 13, color: C.muted, fontVariantNumeric: "tabular-nums", marginTop: 2 }}>{r.code}</div>}
                       <div style={{ fontSize: 12, color: C.faint, marginTop: 4, lineHeight: 1.45 }}>
-                        {[fmtWhen(r.created_at), r.mode === "registrar" ? "Registrar" : "Contar", r.nick, phoneLabel(r.ua), r.torch && r.torch !== "sin" ? `linterna ${{ auto: "al pulsar", fija: "siempre", no: "apagada" }[r.torch] || r.torch}` : "sin linterna"].filter(Boolean).join(" · ")}
+                        {[fmtWhen(r.created_at), r.mode === "registrar" ? "Registrar" : "Contar", r.nick, phoneLabel(r.ua), torchText(r.torch)].filter(Boolean).join(" · ")}
                       </div>
                     </div>
                   );

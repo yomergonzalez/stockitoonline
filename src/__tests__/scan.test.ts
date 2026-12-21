@@ -193,3 +193,17 @@ describe("confirmar lecturas", () => {
     expect(c("8004399024649")).toBeNull();
   });
 });
+
+describe("linterna auto", () => {
+  it("empieza apagada y se enciende si tarda o está oscuro", async () => {
+    const { meanLuma, torchNeeded, torchTag, torchText } = await import("../demo/scanLogic");
+    const px = (v) => new Uint8ClampedArray(Array.from({ length: 4000 }, (_, i) => (i % 4 === 3 ? 255 : v)));
+    expect(Math.round(meanLuma(px(200)))).toBe(200);
+    expect(torchNeeded(200, meanLuma(px(200)))).toBe(false); // claro y recién pulsado: sin luz
+    expect(torchNeeded(1000, 200)).toBe(true); // no ha leído en 1 s
+    expect(torchNeeded(100, meanLuma(px(30)))).toBe(true); // oscuro
+    expect(torchTag(true, "auto", true)).toBe("auto-on");
+    expect(torchTag(false, "fija", true)).toBe("sin");
+    expect(torchText("auto-off")).toBe("linterna auto, apagada");
+  });
+});
