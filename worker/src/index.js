@@ -3,6 +3,11 @@
  *   GET  /codes  → { ok, codes: { código: { cat, model, brand, color } } }
  *   POST /codes  { code, target, nick, device } → añade si no existe (gana el primero) y devuelve la lista
  *   DELETE /codes { code, device } → borra un código; solo móviles con acceso al escáner (hash del id, como en la app)
+ *   POST /lecturas        { device, mode, outcome, ms, code, torch, ua, target, nick, img } → guarda una lectura difícil
+ *                         o un código recién registrado (outcome "nuevo"), con una foto JPEG pequeña del recuadro
+ *   POST /lecturas/lista  { device, img } → las 60 últimas (con foto salvo img: false), para revisarlas en el escáner
+ *   POST /lecturas/borrar { device, id }
+ *   Las tres solo para los móviles con acceso al escáner. Se guardan como mucho 200 (las más viejas se borran).
  * La API nunca devuelve quién enseñó cada código (los ids de teléfono son llaves del historial).
  * Si alguien se equivoca, se corrige la fila en D1 a mano.
  */
@@ -32,12 +37,49 @@ const listCodes = async (db) => {
   return out;
 };
 
+const isAdmin = async (device) => /^d[0-9a-z]{8,40}$/.test(device) && ADMINS.includes(await shortHash(device));
+const readBody = async (req) => { try { return JSON.parse(await req.text()); } catch { return null; } };
+const MAX_IMG = 250000; // ~180 KB de JPEG en base64
+const KEEP = 200;
+
+const lecturas = async (req, env, path) => {
+  if (req.method !== "POST") return json(req, { ok: false, error: "Método no permitido" }, 405);
+  const body = await readBody(req);
+  if (!body) return json(req, { ok: false, error: "JSON no válido" }, 400);
+  const device = str(body.device, 41);
+  if (!(await isAdmin(device))) return json(req, { ok: false, error: "Sin permiso" }, 403);
+  if (path === "/lecturas") {
+    const img = String(body.img || "");
+    if (img && (!img.startsWith("data:image/jpeg;base64,") || img.length > MAX_IMG)) return json(req, { ok: false, error: "Foto no válida" }, 400);
+    const outcome = ["ok", "fallo", "nuevo"].includes(body.outcome) ? body.outcome : "fallo";
+    const ms = Math.max(0, Math.min(600000, Math.round(Number(body.ms) || 0)));
+    await env.DB.prepare("INSERT INTO lecturas (mode, outcome, ms, code, torch, ua, target, nick, img, device_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(str(body.mode, 12), outcome, ms, str(body.code, 60), str(body.torch, 12), str(body.ua, 200), str(body.target, 120), str(body.nick, 40), img, await shortHash(device)).run();
+    await env.DB.prepare(`DELETE FROM lecturas WHERE id NOT IN (SELECT id FROM lecturas ORDER BY id DESC LIMIT ${KEEP})`).run();
+    return json(req, { ok: true });
+  }
+  if (path === "/lecturas/lista") {
+    // sin fotos (img: false) solo para saber cuántas hay; con fotos al abrir la lista
+    const cols = "id, created_at, mode, outcome, ms, code, torch, ua, target, nick" + (body.img === false ? ", '' AS img" : ", img");
+    const { results } = await env.DB.prepare(`SELECT ${cols} FROM lecturas ORDER BY id DESC LIMIT 60`).all();
+    return json(req, { ok: true, items: results });
+  }
+  if (path === "/lecturas/borrar") {
+    await env.DB.prepare("DELETE FROM lecturas WHERE id = ?").bind(Math.round(Number(body.id) || 0)).run();
+    return json(req, { ok: true });
+  }
+  return json(req, { ok: false, error: "No existe" }, 404);
+};
+
 const str = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (req.method === "OPTIONS") return new Response(null, { headers: cors(req) });
+    if (url.pathname.startsWith("/lecturas")) {
+      try { return await lecturas(req, env, url.pathname); } catch { return json(req, { ok: false, error: "Error interno" }, 500); }
+    }
     if (url.pathname !== "/codes") return json(req, { ok: false, error: "No existe" }, 404);
     try {
       if (req.method === "GET") return json(req, { ok: true, codes: await listCodes(env.DB) });
@@ -60,7 +102,7 @@ export default {
         const code = str(body.code, 60).toUpperCase();
         const device = str(body.device, 41);
         if (!CODE_RE.test(code)) return json(req, { ok: false, error: "Código no válido" }, 400);
-        if (!/^d[0-9a-z]{8,40}$/.test(device) || !ADMINS.includes(await shortHash(device)))
+        if (!(await isAdmin(device)))
           return json(req, { ok: false, error: "Sin permiso" }, 403);
         await env.DB.prepare("DELETE FROM codigos WHERE code = ?").bind(code).run();
         return json(req, { ok: true, codes: await listCodes(env.DB) });

@@ -145,3 +145,18 @@ describe("códigos de serie", () => {
     }
   });
 });
+
+import { isHardRead, phoneLabel } from "../demo/scanLogic";
+describe("lecturas para revisar", () => {
+  it("guarda las que tardan, los fallos de verdad y todos los códigos nuevos", () => {
+    expect(isHardRead("ok", 2500)).toBe(false);
+    expect(isHardRead("ok", 3500)).toBe(true);
+    expect(isHardRead("fallo", 400)).toBe(false); // toque sin querer
+    expect(isHardRead("fallo", 1500)).toBe(true);
+    expect(isHardRead("nuevo", 0)).toBe(true);
+  });
+  it("resume el móvil a partir del userAgent", () => {
+    expect(phoneLabel("Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Version/18.2 Mobile/15E148 Safari/604.1")).toBe("iPhone · iOS 18.2 · Safari");
+    expect(phoneLabel("Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148")).toBe("iPhone · iOS 18.2 · app");
+  });
+});

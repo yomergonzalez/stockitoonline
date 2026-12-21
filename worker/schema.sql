@@ -10,3 +10,20 @@ CREATE TABLE IF NOT EXISTS codigos (
   nick       TEXT NOT NULL DEFAULT '',  -- quién lo enseñó (solo para Yomer; nunca sale por la API)
   device     TEXT NOT NULL DEFAULT ''
 );
+
+-- Lecturas difíciles del escáner (Yomer, 21 dic 2026): cuando cuesta leer una caja, o se registra un código nuevo,
+-- el móvil sube una foto pequeña del recuadro para revisarla. Solo móviles con acceso al escáner; el worker guarda las 200 últimas.
+CREATE TABLE IF NOT EXISTS lecturas (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  mode        TEXT NOT NULL DEFAULT '',   -- contar | registrar
+  outcome     TEXT NOT NULL DEFAULT '',   -- ok (leyó, pero tardó) | fallo (soltó sin leer) | nuevo (código registrado)
+  ms          INTEGER NOT NULL DEFAULT 0, -- tiempo con el botón pulsado
+  code        TEXT NOT NULL DEFAULT '',   -- el código, si al final lo leyó
+  torch       TEXT NOT NULL DEFAULT '',   -- auto | fija | no
+  ua          TEXT NOT NULL DEFAULT '',   -- navegador / móvil
+  target      TEXT NOT NULL DEFAULT '',   -- si se registró: «Pop · Krups · Roja»
+  nick        TEXT NOT NULL DEFAULT '',   -- quién lo registró (nombre en la app)
+  img         TEXT NOT NULL DEFAULT '',   -- data:image/jpeg;base64,… (≤ ~180 KB)
+  device_hash TEXT NOT NULL DEFAULT ''    -- hash corto del móvil, nunca el id
+);

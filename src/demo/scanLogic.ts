@@ -124,6 +124,30 @@ export const shareCode = (code, target, who = {}) => {
 export const deleteCode = (code, who = {}) =>
   api({ method: "DELETE", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ code, device: who.device || "" }) });
 
+/* ── Lecturas difíciles (Yomer, 21 dic): foto pequeña del recuadro cuando cuesta leer, para revisarlas ──
+   Solo cuentan los móviles con acceso al escáner (el servidor lo comprueba). */
+export const HARD_MS = 3000; // leyó, pero tardó más que esto
+export const GAVE_UP_MS = 1000; // soltó sin leer tras al menos esto (menos = toque sin querer)
+export const isHardRead = (outcome, ms) => outcome === "nuevo" || (outcome === "ok" ? ms > HARD_MS : ms >= GAVE_UP_MS);
+const post = async (path, body) => {
+  const res = await fetch(`${CODES_API}${path}`, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!data?.ok) throw new Error(data?.error || "Error");
+  return data;
+};
+export const sendHardRead = (r) => post("/lecturas", r);
+export const listHardReads = (device, img = true) => post("/lecturas/lista", { device, img }).then((d) => d.items || []);
+export const deleteHardRead = (id, device) => post("/lecturas/borrar", { id, device });
+/* «iPhone · iOS 18.2 · Safari» a partir del userAgent, para leerlo rápido */
+export const phoneLabel = (ua = "") => {
+  const ios = /iPhone OS (\d+)_(\d+)/.exec(ua) || /CPU OS (\d+)_(\d+)/.exec(ua);
+  const and = /Android (\d+(?:\.\d+)?)/.exec(ua);
+  const dev = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : and ? "Android" : "Ordenador";
+  const os = ios ? `iOS ${ios[1]}.${ios[2]}` : and ? `Android ${and[1]}` : "";
+  const app = /CriOS|Chrome/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "app";
+  return [dev, os, app].filter(Boolean).join(" · ");
+};
+
 /* ── «Pasar al conteo»: suma lo escaneado al conteo de la app (clave conteo-actual) ──────────
    stored  = conteo-actual ya leído (o null) · history = conteo-historial (más nuevo primero)
    zone    = "fuera" (Mostrador) | "dentro" (Depósito) · zonesOn = ajuste «Separar mostrador y depósito»
