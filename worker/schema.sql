@@ -27,3 +27,15 @@ CREATE TABLE IF NOT EXISTS lecturas (
   img         TEXT NOT NULL DEFAULT '',   -- data:image/jpeg;base64,… (≤ ~180 KB)
   device_hash TEXT NOT NULL DEFAULT ''    -- hash corto del móvil, nunca el id
 );
+
+-- Métricas de lectura (Yomer, 21 dic 2026): una fila mínima por pulsación, sin foto. El worker guarda las 5000 últimas
+-- y la lista de lecturas devuelve el resumen de 30 días (lecturas, fallos, media y mediana) por modo.
+CREATE TABLE IF NOT EXISTS tiempos (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  mode        TEXT NOT NULL DEFAULT '',   -- contar | registrar
+  outcome     TEXT NOT NULL DEFAULT '',   -- ok | fallo (soltó tras ≥ 1 s sin leer)
+  ms          INTEGER NOT NULL DEFAULT 0, -- tiempo con el botón pulsado hasta leer (o hasta soltar)
+  torch       TEXT NOT NULL DEFAULT '',
+  device_hash TEXT NOT NULL DEFAULT ''
+);

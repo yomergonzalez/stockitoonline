@@ -136,7 +136,10 @@ const post = async (path, body) => {
   return data;
 };
 export const sendHardRead = (r) => post("/lecturas", r);
-export const listHardReads = (device, img = true) => post("/lecturas/lista", { device, img }).then((d) => d.items || []);
+export const listHardReads = (device, img = true) => post("/lecturas/lista", { device, img }).then((d) => ({ items: d.items || [], stats: d.stats || null }));
+export const sendTiming = (t) => post("/lecturas/tiempo", t);
+/* «1,2 s» */
+export const secs = (ms) => `${(ms / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: ms && ms < 10000 ? 1 : 0 })} s`;
 export const deleteHardRead = (id, device) => post("/lecturas/borrar", { id, device });
 /* «iPhone · iOS 18.2 · Safari» a partir del userAgent, para leerlo rápido */
 export const phoneLabel = (ua = "") => {
