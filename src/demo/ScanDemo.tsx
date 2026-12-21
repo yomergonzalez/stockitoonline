@@ -29,6 +29,7 @@ const SHARED_KEY = "scan-demo-compartidos"; // copia de la lista de todos (Cloud
 const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
 const REMOVED_KEY = "scan-demo-borrados"; // códigos borrados en este móvil (también los de serie)
 const TORCH_KEY = "scan-demo-linterna"; // "auto" (sin luz y se enciende si no lee en 1 s o está oscuro) | "fija" | "no", por móvil
+const ORDER_KEY = "scan-demo-orden"; // { "cat/model/brand/color": ms } última vez que sumó: la lista va de la más reciente a la más antigua
 const PENDING_KEY = "scan-demo-pendientes"; // aprendidos aquí que aún no llegaron a la lista de todos
 const who = () => ({ nick: localStorage.getItem("conteo-apodo") || "", device: localStorage.getItem("conteo-dispositivo") || "" });
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -50,13 +51,16 @@ const CSS = `
 @keyframes sd-pop { 0% { transform: translate(-50%,-50%) scale(.6); opacity: 0 } 15% { transform: translate(-50%,-50%) scale(1.06); opacity: 1 } 25% { transform: translate(-50%,-50%) scale(1) } 85% { opacity: 1 } 100% { transform: translate(-50%,-50%) scale(1); opacity: 0 } }
 @keyframes sd-ring { 0% { box-shadow: 0 0 0 0 rgba(94,39,80,.45) } 100% { box-shadow: 0 0 0 18px rgba(94,39,80,0) } }
 @keyframes sd-in { from { transform: translateY(8px); opacity: 0 } to { transform: none; opacity: 1 } }
+/* fila que acaba de cambiar: fondo suave que se apaga en ~4 s */
+@keyframes sd-hl { 0%, 60% { background: var(--hl) } 100% { background: transparent } }
+.sd-hl { animation: sd-hl 4s ease-out both; border-radius: 12px }
 .sd-sweep { animation: sd-sweep 1.6s ease-in-out infinite }
 .sd-pop { animation: sd-pop 1.35s ease-out forwards }
-@keyframes sd-card { 0% { transform: translate(-50%,-50%) scale(.6); opacity: 0 } 16% { transform: translate(-50%,-50%) scale(1.06); opacity: 1 } 26% { transform: translate(-50%,-50%) scale(1) } 84% { transform: translate(-50%,-50%) scale(1); opacity: 1 } 100% { transform: translate(-50%,-46%) scale(.96); opacity: 0 } }
+@keyframes sd-card { 0% { transform: translate(-50%,-50%) scale(.6); opacity: 0 } 9% { transform: translate(-50%,-50%) scale(1.06); opacity: 1 } 15% { transform: translate(-50%,-50%) scale(1) } 91% { transform: translate(-50%,-50%) scale(1); opacity: 1 } 100% { transform: translate(-50%,-46%) scale(.96); opacity: 0 } }
 @keyframes sd-burst { 0% { transform: translate(-50%,-50%) scale(.4); opacity: .9 } 100% { transform: translate(-50%,-50%) scale(2.6); opacity: 0 } }
 @keyframes sd-tint { 0% { opacity: 1 } 100% { opacity: 0 } }
 @keyframes sd-stamp { 0%, 30% { transform: scale(0) rotate(-30deg); opacity: 0 } 42% { transform: scale(1.45) rotate(-14deg); opacity: 1 } 54% { transform: scale(1) rotate(-8deg) } 100% { transform: scale(1) rotate(-8deg) } }
-.sd-card { animation: sd-card 1.25s cubic-bezier(.2,.9,.3,1) forwards }
+.sd-card { animation: sd-card 2.2s cubic-bezier(.2,.9,.3,1) forwards }
 .sd-burst { animation: sd-burst .6s ease-out forwards }
 .sd-tint { animation: sd-tint .5s ease-out forwards }
 .sd-stamp { animation: sd-stamp 1.25s ease-out both }
@@ -119,6 +123,9 @@ export default function ScanDemo() {
   const [removed, setRemoved] = useState(() => load(REMOVED_KEY, []));
   const codes = mergeCodes({}, shared, local, removed);
   const [tally, setTally] = useState(() => load(TALLY_KEY, {}));
+  const [order, setOrder] = useState(() => load(ORDER_KEY, {}));
+  const [hl, setHl] = useState(null); // { key, isNew, at } fila resaltada tras leer
+  const hlRowRef = useRef(null);
   const [cam, setCam] = useState("off"); // off | starting | on | error
   const [camErr, setCamErr] = useState("");
   const [hasTorch, setHasTorch] = useState(false); // el móvil deja encender la linterna desde la web
@@ -209,6 +216,16 @@ export default function ScanDemo() {
   pausedRef.current = !!unknown || typing || sending;
 
   useEffect(() => { localStorage.setItem(TALLY_KEY, JSON.stringify(tally)); }, [tally]);
+  useEffect(() => { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); }, [order]);
+  useEffect(() => { if (!Object.keys(tally).length && Object.keys(order).length) setOrder({}); }, [tally]);
+  // la fila nueva o cambiada: si no se ve, llevarla a la vista (sin tapar el visor: solo lo justo)
+  useEffect(() => {
+    if (!hl) return;
+    const el = hlRowRef.current, r = el?.getBoundingClientRect();
+    if (r && (r.top < 0 || r.bottom > window.innerHeight)) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const t = setTimeout(() => setHl(null), 4000);
+    return () => clearTimeout(t);
+  }, [hl]);
   useEffect(() => { localStorage.setItem(MODE_KEY, mode); }, [mode]);
   useEffect(() => { localStorage.setItem(CODES_KEY, JSON.stringify(local)); }, [local]);
   useEffect(() => { localStorage.setItem(SHARED_KEY, JSON.stringify(shared)); }, [shared]);
@@ -232,11 +249,14 @@ export default function ScanDemo() {
   useEffect(() => { sync(); window.addEventListener("online", sync); return () => window.removeEventListener("online", sync); }, []);
   useEffect(() => { if (!known) return; const t = setTimeout(() => setKnown(null), 8000); return () => clearTimeout(t); }, [known]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
-  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 1300); return () => clearTimeout(t); }, [flash]);
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 2200); return () => clearTimeout(t); }, [flash]);
 
   const undoOne = (t) => { setTally((p) => bump(p, t, -1)); setLast(null); };
-  const addOne = (t, text) => {
+  const addOne = (t, text, isNew = false) => {
     setTally((p) => bump(p, t, 1));
+    const key = targetKey(t), at = Date.now();
+    setOrder((o) => ({ ...o, [key]: at }));
+    setHl({ key, isNew, at });
     setLast(t);
     setToast({ text, undo: () => undoOne(t) });
   };
@@ -248,7 +268,7 @@ export default function ScanDemo() {
       // ya lo conocemos: decir cuál es, sin sumar nada
       buzz(); chime(true);
       setFlash({ ok: true, key: Date.now(), text: "Ya registrado", t });
-      setRecent((r) => [{ code, t, isNew: false }, ...r.filter((x) => x.code !== code)].slice(0, 8));
+      setRecent((r) => [{ code, t, isNew: false }, ...r.filter((x) => x.code !== code)].slice(0, 8)); setHl({ key: code, isNew: false, at: Date.now() });
       setToast(null);
       setKnown({ code, t, key: Date.now() });
       return;
@@ -407,11 +427,11 @@ export default function ScanDemo() {
     const lr = lastReadRef.current?.code === code ? lastReadRef.current : null;
     logHard("nuevo", lr?.ms || 0, lr?.img || "", code, { target: targetLabel(target) });
     if (modeRef.current === "registrar") {
-      setRecent((r) => [{ code, t, isNew: true }, ...r.filter((x) => x.code !== code)].slice(0, 8));
+      setRecent((r) => [{ code, t, isNew: true }, ...r.filter((x) => x.code !== code)].slice(0, 8)); setHl({ key: code, isNew: true, at: Date.now() });
       setKnown(null);
       setFlash({ ok: true, key: Date.now(), text: "Registrado", t, isNew: true });
       setToast({ text: `Registrado: ${targetLabel(t)}`, undo: () => forget(code, true) });
-    } else addOne(t, `Aprendido. +1 ${targetLabel(t)}`);
+    } else addOne(t, `Aprendido. +1 ${targetLabel(t)}`, true);
     setUnknown(null);
   };
 
@@ -427,7 +447,8 @@ export default function ScanDemo() {
     window.location.href = "../";
   };
 
-  const rows = tallyRows(tally);
+  // la última sumada arriba (Yomer, 21 dic: abajo se perdía); las de antes de este cambio, en orden GESIMO detrás
+  const rows = tallyRows(tally).map((r, i) => ({ ...r, i, at: order[targetKey(r)] || 0 })).sort((a, b) => b.at - a.at || a.i - b.i);
   const total = tallyTotal(tally);
   // lo que ya hay en el conteo de la app (se lee de nuevo en cada render: es barato y así está al día al volver)
   const prev = countSoFar(load("conteo-actual", null), load("conteo-historial", []));
@@ -514,7 +535,7 @@ export default function ScanDemo() {
               </div>
               {flash && (
                 /* caja leída: destello, tarjeta centrada que sale con rebote, la máquina se dibuja y se colorea, y un «+1» que se estampa.
-                   Código nuevo: la «?» tiembla. Dura ~1,2 s para no frenar a quien escanea muchas seguidas (Yomer, 21 dic) */
+                   Código nuevo: la «?» tiembla. Dura ~2,2 s (Yomer, 21 dic: 1,3 s no daba tiempo a leerla) sin frenar a quien escanea muchas seguidas (Yomer, 21 dic) */
                 <>
                   <div key={`t${flash.key}`} className="sd-tint absolute inset-0 pointer-events-none" style={{ background: flash.ok ? "rgba(46,139,87,.38)" : "rgba(201,138,27,.32)" }} />
                   <span key={`r${flash.key}`} className="sd-burst absolute pointer-events-none" style={{ left: "50%", top: "50%", width: 120, height: 120, borderRadius: 999, border: `3px solid ${flash.ok ? "#7FD3A1" : "#F2C46B"}` }} />
@@ -606,7 +627,7 @@ export default function ScanDemo() {
           </div>
         )}
 
-        {registering && <RegisterCard cov={cov} recent={recent} />}
+        {registering && <RegisterCard cov={cov} recent={recent} hl={hl} />}
 
         {/* lo escaneado */}
         {!registering && <section style={{ marginTop: 14, padding: "16px 16px 14px", ...GLASS_CARD }}>
@@ -615,24 +636,20 @@ export default function ScanDemo() {
             <span><span style={{ fontFamily: SERIF, fontSize: 32, fontWeight: 500, fontVariationSettings: "'SOFT' 100" }}>{total}</span> <span style={{ fontFamily: SERIF, fontStyle: "italic", color: C.muted }}>{cajas(total)}</span></span>
           </div>
           {!rows.length && <p style={{ fontSize: 14, color: C.faint, marginTop: 4 }}>Todavía nada. Cada caja leída aparece aquí.</p>}
-          {CATEGORIES.map((cat) => {
-            const rs = rows.filter((r) => r.cat === cat.id);
-            if (!rs.length) return null;
+          {rows.map((r) => {
+            const key = targetKey(r), lit = hl && !registering && hl.key === key;
             return (
-              <div key={cat.id} style={{ marginTop: 6 }}>
-                <div style={{ fontFamily: SERIF, fontSize: 16, fontWeight: 600, margin: "6px 0 2px" }}>{cat.name}</div>
-                {rs.map((r) => (
-                  <div key={targetKey(r)} className="flex items-center justify-between" style={{ padding: "8px 0", borderTop: "1px solid rgba(30,26,29,.07)", gap: 10 }}>
-                    <span className="flex items-center" style={{ gap: 10, minWidth: 0 }}>
-                      <Dot name={r.color} />
-                      <span style={{ fontSize: 15 }}>{r.model} <span style={{ color: C.muted }}>· {brandLabel(r.brand)}{r.color ? ` · ${r.color}` : ""}</span></span>
-                    </span>
-                    <span className="flex items-center flex-shrink-0" style={{ gap: 10 }}>
-                      <button aria-label={`Quitar una ${targetLabel(r)}`} onClick={() => setTally((p) => bump(p, r, -1))} className="flex items-center justify-center" style={{ width: 32, height: 32, borderRadius: 999, color: C.muted, ...WHITE_GLASS }}><Minus size={14} weight="bold" /></button>
-                      <span style={{ minWidth: 22, textAlign: "right", fontWeight: 650, fontVariantNumeric: "tabular-nums", fontSize: 16 }}>{r.n}</span>
-                    </span>
-                  </div>
-                ))}
+              <div key={key} ref={lit ? hlRowRef : null} className={`flex items-center justify-between${lit ? " sd-hl" : ""}`}
+                style={{ padding: lit ? "8px 8px" : "8px 0", margin: lit ? "0 -8px" : 0, borderTop: "1px solid rgba(30,26,29,.07)", gap: 10, "--hl": lit && hl.isNew ? "rgba(94,39,80,.12)" : "rgba(46,139,87,.16)" }}>
+                <span className="flex items-center" style={{ gap: 10, minWidth: 0 }}>
+                  <Dot name={r.color} />
+                  <span style={{ fontSize: 15 }}>{r.model} <span style={{ color: C.muted }}>· {brandLabel(r.brand)}{r.color ? ` · ${r.color}` : ""}</span></span>
+                  {lit && <span key={hl.at} className="sd-in" style={{ fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "2px 8px", flexShrink: 0, ...(hl.isNew ? { background: C.accent, color: "#fff" } : { background: "#2E8B57", color: "#fff" }) }}>{hl.isNew ? "Nuevo" : "+1"}</span>}
+                </span>
+                <span className="flex items-center flex-shrink-0" style={{ gap: 10 }}>
+                  <button aria-label={`Quitar una ${targetLabel(r)}`} onClick={() => setTally((p) => bump(p, r, -1))} className="flex items-center justify-center" style={{ width: 32, height: 32, borderRadius: 999, color: C.muted, ...WHITE_GLASS }}><Minus size={14} weight="bold" /></button>
+                  <span style={{ minWidth: 22, textAlign: "right", fontWeight: 650, fontVariantNumeric: "tabular-nums", fontSize: 16 }}>{r.n}</span>
+                </span>
               </div>
             );
           })}
@@ -780,7 +797,7 @@ export default function ScanDemo() {
 }
 
 /* «Registrar modelo»: progreso y lo último registrado */
-function RegisterCard({ cov, recent }) {
+function RegisterCard({ cov, recent, hl }) {
   return (
     <section style={{ marginTop: 14, padding: "14px 16px 12px", ...GLASS_CARD }}>
       <h2 style={{ fontSize: 12, fontWeight: 650, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em" }}>Últimos registrados</h2>
@@ -788,7 +805,8 @@ function RegisterCard({ cov, recent }) {
       {recent.length > 0 && (
         <div style={{ marginTop: 4 }}>
           {recent.map(({ code, t, isNew }, i) => (
-            <div key={code} className="sd-in flex items-center justify-between" style={{ minHeight: 46, borderTop: i ? "1px solid rgba(30,26,29,.07)" : "none", gap: 10 }}>
+            <div key={i === 0 && hl ? `${code}-${hl.at}` : code} className={`sd-in flex items-center justify-between${i === 0 && hl ? " sd-hl" : ""}`}
+              style={{ minHeight: 46, borderTop: i ? "1px solid rgba(30,26,29,.07)" : "none", gap: 10, ...(i === 0 && hl ? { padding: "0 8px", margin: "0 -8px", "--hl": isNew ? "rgba(46,139,87,.16)" : "rgba(30,26,29,.07)" } : {}) }}>
               <span className="flex items-center" style={{ gap: 10, minWidth: 0 }}><Dot name={t.color} /> <span style={{ fontSize: 15 }}>{targetLabel(t)}</span></span>
               <span style={{ fontSize: 12, fontWeight: 600, borderRadius: 999, padding: "3px 9px", flexShrink: 0, ...(isNew ? { background: "#E2EEE5", color: "#1F6B47" } : { background: "rgba(30,26,29,.06)", color: C.muted }) }}>{isNew ? "Nuevo" : "Ya estaba"}</span>
             </div>
