@@ -312,6 +312,7 @@ export default function ScanDemo() {
     if (modeRef.current === "registrar") {
       setRecent((r) => [{ code, t, isNew: true }, ...r.filter((x) => x.code !== code)].slice(0, 8));
       setKnown(null);
+      setFlash({ ok: true, key: Date.now(), text: "Registrado", t, isNew: true });
       setToast({ text: `Registrado: ${targetLabel(t)}`, undo: () => forget(code, true) });
     } else addOne(t, `Aprendido. +1 ${targetLabel(t)}`);
     setUnknown(null);
@@ -411,7 +412,7 @@ export default function ScanDemo() {
                       <MachineIcon model={flash.ok ? flash.t?.model : "?"} tint={(flash.ok && swatchFor(flash.t?.color)) || "#E8E3DD"} size={62} draw={flash.ok} ink={flash.ok ? "#1E1A1D" : "#8A5F00"} />
                     </span>
                     <span className="flex flex-col" style={{ minWidth: 0 }}>
-                      <span className="flex items-center" style={{ gap: 4, fontSize: 12, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", color: flash.ok ? "#2E6B3C" : "#8A5F00" }}>
+                      <span className="flex items-center" style={{ gap: 4, fontSize: 12, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", whiteSpace: "nowrap", color: flash.ok ? "#2E6B3C" : "#8A5F00" }}>
                         {flash.ok ? <><Check size={13} weight="bold" /> {flash.text || "Contada"}</> : "Código nuevo"}
                       </span>
                       <span style={{ fontFamily: SERIF, fontSize: 22, fontWeight: 600, lineHeight: 1.15, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{flash.ok ? flash.t?.model : "¿Qué modelo es?"}</span>
@@ -419,6 +420,7 @@ export default function ScanDemo() {
                         {flash.t?.color && <Dot name={flash.t.color} size={11} />}{[brandLabel(flash.t?.brand), flash.t?.color].filter(Boolean).join(" · ")}
                       </span>}
                     </span>
+                    {flash.isNew && <span className="sd-stamp absolute" style={{ top: -14, right: -12, borderRadius: 999, padding: "4px 11px", background: C.accent, color: "#fff", fontWeight: 800, fontSize: 15, boxShadow: "0 4px 12px rgba(0,0,0,.3)" }}>Nuevo</span>}
                     {flash.ok && !flash.text && <span className="sd-stamp absolute" style={{ top: -14, right: -12, borderRadius: 999, padding: "4px 11px", background: "#2E8B57", color: "#fff", fontWeight: 800, fontSize: 18, boxShadow: "0 4px 12px rgba(0,0,0,.3)" }}>+1</span>}
                   </div>
                 </>
