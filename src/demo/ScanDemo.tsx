@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* Stockito · escáner de cajas (prototipo). Vive en /demo/. Lo escaneado se guarda aparte
-   (scan-demo-*) hasta que se pulsa «Pasar al conteo», que lo suma a la zona elegida del conteo
+   (scan-demo-*) hasta que se pulsa «Sumar al conteo», que lo suma a la zona elegida del conteo
    de la app (conteo-actual) y abre la app. */
 import { useEffect, useRef, useState } from "react";
 import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
@@ -13,7 +13,7 @@ import { MachineIcon, MACHINE_CSS } from "../machines";
 import { setUpdateBusy, updateWhenFree } from "../autoUpdate";
 import {
   FORMATS, acceptCode, mergeCodes, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, deleteHardRead, phoneLabel, sendTiming, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
-  bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage,
+  bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage, countSoFar,
 } from "./scanLogic";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
@@ -137,7 +137,7 @@ export default function ScanDemo() {
   const [bigImg, setBigImg] = useState(null);
   const [copied, setCopied] = useState(false);
   const [armClear, setArmClear] = useState(false);
-  const [sending, setSending] = useState(false); // hoja «Pasar al conteo»
+  const [sending, setSending] = useState(false); // hoja «Sumar al conteo»
   // «Registrar modelo»: escanear una caja (p. ej. al venderla) solo para enseñar su código, sin sumarla
   const [mode, setMode] = useState(() => {
     const q = new URLSearchParams(window.location.search).get("modo");
@@ -415,7 +415,7 @@ export default function ScanDemo() {
     setUnknown(null);
   };
 
-  /* «Pasar al conteo»: suma a la zona elegida del conteo de la app y la abre */
+  /* «Sumar al conteo»: suma a la zona elegida del conteo de la app y la abre */
   const zonesOn = (load("conteo-ajustes", {}) || {}).zones !== false;
   const sendToCount = (zone) => {
     const { next, resetFrom } = applyToCount(load("conteo-actual", null), load("conteo-historial", []), tally, zone, zonesOn);
@@ -429,6 +429,10 @@ export default function ScanDemo() {
 
   const rows = tallyRows(tally);
   const total = tallyTotal(tally);
+  // lo que ya hay en el conteo de la app (se lee de nuevo en cada render: es barato y así está al día al volver)
+  const prev = countSoFar(load("conteo-actual", null), load("conteo-historial", []));
+  const prevText = !prev ? "" : zonesOn && prev.fuera && prev.dentro ? `Se sumarán al conteo · Mostrador ${prev.fuera} · Depósito ${prev.dentro}`
+    : `Se sumarán a ${prev.total === 1 ? "la caja" : `las ${prev.total}`} del conteo${zonesOn ? ` (${prev.fuera ? "Mostrador" : "Depósito"})` : ""}`;
   const codeList = Object.entries(codes);
   const cov = coverage(codes);
   const cajas = (n) => (n === 1 ? "caja" : "cajas");
@@ -478,6 +482,7 @@ export default function ScanDemo() {
             <span style={{ fontFamily: SERIF, fontSize: 46, fontWeight: 500, fontVariationSettings: "'SOFT' 100", lineHeight: 0.85, letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums" }}>{registering ? cov.done : total}</span>
             <span style={{ fontFamily: SERIF, fontSize: 16, fontWeight: 500, fontStyle: "italic", fontVariationSettings: "'SOFT' 100" }}>{registering ? `de ${cov.total} modelos registrados` : cajas(total)}</span>
           </div>
+          {!registering && prevText && <p style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>{prevText}</p>}
           {registering && (
             <div aria-hidden="true" style={{ height: 5, borderRadius: 3, background: "rgba(30,26,29,.08)", marginTop: 12, overflow: "hidden" }}>
               <div style={{ width: `${cov.total ? (cov.done / cov.total) * 100 : 0}%`, height: "100%", background: C.accent, borderRadius: 3, transition: "width .3s" }} />
@@ -634,7 +639,7 @@ export default function ScanDemo() {
           {!!rows.length && (
             <>
               <button onClick={() => { arm(false); setSending(true); }} className="w-full flex items-center justify-center" style={{ marginTop: 14, gap: 8, borderRadius: 999, padding: "14px 16px", background: C.accent, color: "#fff", fontWeight: 650, fontSize: 16, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.28)" }}>
-                Pasar al conteo <ArrowRight size={18} weight="bold" />
+                Sumar al conteo <ArrowRight size={18} weight="bold" />
               </button>
               <div className="flex justify-center" style={{ gap: 18, marginTop: 10 }}>
                 <button onClick={copy} className="flex items-center" style={{ gap: 6, fontSize: 13.5, color: C.muted, padding: 4 }}>{copied ? <Check size={15} weight="bold" /> : <Copy size={15} />} {copied ? "Copiado" : "Copiar"}</button>
@@ -729,7 +734,7 @@ export default function ScanDemo() {
             </div>
           )}
         </section>
-        {!registering && <p style={{ fontSize: 12, color: C.faint, marginTop: 14, lineHeight: 1.5 }}>Prototipo. Lo escaneado no entra en tu conteo hasta que pulses «Pasar al conteo».</p>}
+        {!registering && <p style={{ fontSize: 12, color: C.faint, marginTop: 14, lineHeight: 1.5 }}>Prototipo. Lo escaneado no entra en tu conteo hasta que pulses «Sumar al conteo».</p>}
       </div>
 
       {known && !unknown && (
@@ -808,11 +813,11 @@ function BottomSheet({ children, onClose, label }) {
   );
 }
 
-/* «Pasar al conteo»: ¿Mostrador o Depósito? (sin zonas en ajustes, un solo botón) */
+/* «Sumar al conteo»: ¿Mostrador o Depósito? (sin zonas en ajustes, un solo botón) */
 function SendSheet({ total, zonesOn, onClose, onSend }) {
   return (
-    <BottomSheet onClose={onClose} label="Pasar al conteo">
-      <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600 }}>{zonesOn ? "¿Dónde las has escaneado?" : "Pasar al conteo"}</h2>
+    <BottomSheet onClose={onClose} label="Sumar al conteo">
+      <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600 }}>{zonesOn ? "¿Dónde las has escaneado?" : "Sumar al conteo"}</h2>
       <p style={{ fontSize: 14, color: C.muted, margin: "4px 0 16px" }}>Se suman {total} {total === 1 ? "caja" : "cajas"} a lo que ya tengas contado y se abre la app para revisar y enviar.</p>
       {zonesOn ? (
         <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
