@@ -160,3 +160,22 @@ describe("lecturas para revisar", () => {
     expect(phoneLabel("Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148")).toBe("iPhone · iOS 18.2 · app");
   });
 });
+
+import { summarize } from "../../worker/src/index.js";
+import { secs } from "../demo/scanLogic";
+describe("métricas de lectura", () => {
+  it("resume por modo: lecturas, fallos, media y mediana de las que leyeron", () => {
+    const s = summarize([
+      { mode: "contar", outcome: "ok", ms: 800 }, { mode: "contar", outcome: "ok", ms: 1200 },
+      { mode: "contar", outcome: "ok", ms: 4000 }, { mode: "contar", outcome: "fallo", ms: 2000 },
+      { mode: "registrar", outcome: "ok", ms: 1000 }, { mode: "registrar", outcome: "ok", ms: 3000 },
+    ]);
+    expect(s.contar).toEqual({ n: 4, fallos: 1, media: 2000, mediana: 1200, lentas: 1 });
+    expect(s.registrar).toEqual({ n: 2, fallos: 0, media: 2000, mediana: 2000, lentas: 0 });
+    expect(summarize([]).contar.n).toBe(0);
+  });
+  it("escribe los segundos en español", () => {
+    expect(secs(1234)).toBe("1,2 s");
+    expect(secs(800)).toBe("0,8 s");
+  });
+});

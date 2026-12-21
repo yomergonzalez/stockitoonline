@@ -11,7 +11,7 @@ import {
 import { CATEGORIES, BRANDS, swatchFor, TallyMark } from "../InventarioNespresso";
 import { MachineIcon, MACHINE_CSS } from "../machines";
 import {
-  FORMATS, acceptCode, mergeCodes, isHardRead, sendHardRead, listHardReads, deleteHardRead, phoneLabel, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
+  FORMATS, acceptCode, mergeCodes, isHardRead, sendHardRead, listHardReads, deleteHardRead, phoneLabel, sendTiming, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
   bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage,
 } from "./scanLogic";
 
@@ -132,6 +132,7 @@ export default function ScanDemo() {
   const [hard, setHard] = useState(null); // lecturas difíciles (null = sin pedir); solo móviles con permiso
   const [hardOk, setHardOk] = useState(false); // el servidor deja ver la lista a este móvil
   const [showHard, setShowHard] = useState(false);
+  const [stats, setStats] = useState(null); // métricas de lectura de 30 días, por modo
   const [bigImg, setBigImg] = useState(null);
   const [copied, setCopied] = useState(false);
   const [armClear, setArmClear] = useState(false);
@@ -168,6 +169,12 @@ export default function ScanDemo() {
   // lecturas difíciles: cuándo empezó la pulsación y la última foto del recuadro
   const holdRef = useRef(null); // { t0, img, snapAt, done }
   const lastReadRef = useRef(null); // { code, img, ms } de la última lectura, para guardar la foto si es un código nuevo
+  // métrica de cada pulsación (sin foto): leyó, o soltó tras ≥ 1 s sin leer
+  const logTiming = (outcome, ms) => {
+    const { device } = who();
+    if (!device || (outcome === "fallo" && ms < GAVE_UP_MS)) return;
+    sendTiming({ device, mode: modeRef.current, outcome, ms: Math.round(ms), torch: torchRef.current.has ? torchRef.current.mode : "sin" }).catch(() => {});
+  };
   const logHard = (outcome, ms, img, code = "", extra = {}) => {
     const { device, nick } = who();
     if (!device || !isHardRead(outcome, ms)) return;
@@ -180,7 +187,9 @@ export default function ScanDemo() {
     if (on && !was) holdRef.current = { t0: performance.now(), img: null, snapAt: 0, done: false };
     if (!on && was && holdRef.current && !holdRef.current.done) {
       const h = holdRef.current;
-      logHard("fallo", performance.now() - h.t0, h.img);
+      const ms = performance.now() - h.t0;
+      logTiming("fallo", ms);
+      logHard("fallo", ms, h.img);
     }
     if (!on) holdRef.current = null;
     armedRef.current = on; setArmed(on);
@@ -316,7 +325,7 @@ export default function ScanDemo() {
           if (code && armedRef.current) {
             const img = snap(canvas), ms = h ? performance.now() - h.t0 : 0;
             lastReadRef.current = { code, img, ms };
-            if (h) { h.done = true; if (isHardRead("ok", ms)) logHard("ok", ms, img, code); }
+            if (h) { h.done = true; logTiming("ok", ms); if (isHardRead("ok", ms)) logHard("ok", ms, img, code); }
             arm(false); handleRef.current(code);
           }
         } catch {}
@@ -332,7 +341,7 @@ export default function ScanDemo() {
   useEffect(() => {
     const device = who().device;
     if (!device || hard !== null) return;
-    listHardReads(device, showHard).then((items) => { setHard(items); setHardOk(true); }).catch(() => {});
+    listHardReads(device, showHard).then(({ items, stats }) => { setHard(items); setStats(stats); setHardOk(true); }).catch(() => {});
   }, [hard, showHard]);
   // la cámara se abre sola al entrar (Yomer, 21 dic); el botón queda de respaldo si falla o se cierra
   useEffect(() => { if (navigator.mediaDevices?.getUserMedia) startCam(); }, []);
@@ -592,6 +601,26 @@ export default function ScanDemo() {
               <span>Lecturas para revisar · {hard ? hard.length : "…"}</span>
               <CaretDown size={16} weight="bold" style={{ transform: showHard ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
             </button>
+            {stats && (stats.contar.n + stats.registrar.n > 0) && (
+              <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
+                {[["contar", "Contar"], ["registrar", "Registrar"]].map(([id, label]) => {
+                  const st = stats[id];
+                  return (
+                    <div key={id} style={{ ...GLASS_CARD, borderRadius: 16, padding: "10px 12px" }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>{label} · 30 días</div>
+                      {st.n ? <>
+                        <div style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600, color: C.ink, lineHeight: 1.15, marginTop: 2 }}>{st.n > st.fallos ? secs(st.mediana) : "—"}</div>
+                        <div style={{ fontSize: 12, color: C.faint }}>mediana hasta leer</div>
+                        <div style={{ fontSize: 12.5, color: C.muted, marginTop: 6, lineHeight: 1.5 }}>
+                          {st.n} {st.n === 1 ? "lectura" : "lecturas"} {st.n > st.fallos ? ` · media ${secs(st.media)}` : ""}<br />
+                          <span style={{ color: st.fallos ? C.danger : C.muted }}>{Math.round((st.fallos / st.n) * 100)} % sin leer</span>{st.lentas ? ` · ${st.lentas} ${st.lentas === 1 ? "lenta" : "lentas"} (+3 s)` : ""}
+                        </div>
+                      </> : <div style={{ fontSize: 12.5, color: C.faint, marginTop: 6 }}>Sin lecturas aún</div>}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             {showHard && (
               <div className="flex flex-col" style={{ gap: 10 }}>
                 {hard && !hard.length && <p style={{ fontSize: 13, color: C.faint, padding: "4px 4px 10px" }}>Nada todavía. Aquí sale una foto cada vez que cuesta leer una caja (más de 3 s, o sueltas sin leer) y cada vez que se registra un código nuevo.</p>}

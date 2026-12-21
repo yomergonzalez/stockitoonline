@@ -7,6 +7,8 @@
  *                         o un código recién registrado (outcome "nuevo"), con una foto JPEG pequeña del recuadro
  *   POST /lecturas/lista  { device, img } → las 60 últimas (con foto salvo img: false), para revisarlas en el escáner
  *   POST /lecturas/borrar { device, id }
+ *   POST /lecturas/tiempo { device, mode, outcome, ms, torch } → una fila mínima por pulsación (sin foto), para las
+ *                         métricas de lectura; se guardan las 5000 últimas. La lista devuelve el resumen de 30 días (stats).
  *   Las tres solo para los móviles con acceso al escáner. Se guardan como mucho 200 (las más viejas se borran).
  * La API nunca devuelve quién enseñó cada código (los ids de teléfono son llaves del historial).
  * Si alguien se equivoca, se corrige la fila en D1 a mano.
@@ -41,6 +43,25 @@ const isAdmin = async (device) => /^d[0-9a-z]{8,40}$/.test(device) && ADMINS.inc
 const readBody = async (req) => { try { return JSON.parse(await req.text()); } catch { return null; } };
 const MAX_IMG = 250000; // ~180 KB de JPEG en base64
 const KEEP = 200;
+const KEEP_TIMES = 5000;
+
+/* resumen de 30 días por modo: lecturas, fallos, media y mediana de lo que tarda en leer (solo las que leyeron) */
+export const summarize = (rows) => {
+  const out = {};
+  for (const mode of ["contar", "registrar"]) {
+    const rs = rows.filter((r) => r.mode === mode);
+    const ok = rs.filter((r) => r.outcome === "ok").map((r) => r.ms).sort((a, b) => a - b);
+    const mid = ok.length ? (ok.length % 2 ? ok[(ok.length - 1) / 2] : (ok[ok.length / 2 - 1] + ok[ok.length / 2]) / 2) : 0;
+    out[mode] = {
+      n: rs.length,
+      fallos: rs.length - ok.length,
+      media: ok.length ? Math.round(ok.reduce((a, b) => a + b, 0) / ok.length) : 0,
+      mediana: Math.round(mid),
+      lentas: ok.filter((ms) => ms > 3000).length,
+    };
+  }
+  return out;
+};
 
 const lecturas = async (req, env, path) => {
   if (req.method !== "POST") return json(req, { ok: false, error: "Método no permitido" }, 405);
@@ -58,11 +79,23 @@ const lecturas = async (req, env, path) => {
     await env.DB.prepare(`DELETE FROM lecturas WHERE id NOT IN (SELECT id FROM lecturas ORDER BY id DESC LIMIT ${KEEP})`).run();
     return json(req, { ok: true });
   }
+  if (path === "/lecturas/tiempo") {
+    const ms = Math.max(0, Math.min(600000, Math.round(Number(body.ms) || 0)));
+    await env.DB.prepare("INSERT INTO tiempos (mode, outcome, ms, torch, device_hash) VALUES (?, ?, ?, ?, ?)")
+      .bind(body.mode === "registrar" ? "registrar" : "contar", body.outcome === "ok" ? "ok" : "fallo", ms, str(body.torch, 12), await shortHash(device)).run();
+    await env.DB.prepare(`DELETE FROM tiempos WHERE id <= (SELECT id FROM tiempos ORDER BY id DESC LIMIT 1 OFFSET ${KEEP_TIMES})`).run();
+    return json(req, { ok: true });
+  }
   if (path === "/lecturas/lista") {
     // sin fotos (img: false) solo para saber cuántas hay; con fotos al abrir la lista
     const cols = "id, created_at, mode, outcome, ms, code, torch, ua, target, nick" + (body.img === false ? ", '' AS img" : ", img");
     const { results } = await env.DB.prepare(`SELECT ${cols} FROM lecturas ORDER BY id DESC LIMIT 60`).all();
-    return json(req, { ok: true, items: results });
+    let stats = null;
+    try {
+      const t = await env.DB.prepare("SELECT mode, outcome, ms FROM tiempos WHERE created_at >= datetime('now', '-30 days')").all();
+      stats = summarize(t.results);
+    } catch {} // sin la tabla tiempos todavía
+    return json(req, { ok: true, items: results, stats });
   }
   if (path === "/lecturas/borrar") {
     await env.DB.prepare("DELETE FROM lecturas WHERE id = ?").bind(Math.round(Number(body.id) || 0)).run();
