@@ -11,7 +11,7 @@ import {
 import { CATEGORIES, BRANDS, swatchFor, TallyMark } from "../InventarioNespresso";
 import { MachineIcon, MACHINE_CSS } from "../machines";
 import {
-  FORMATS, acceptCode, mergeCodes, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
+  FORMATS, acceptCode, mergeCodes, isHardRead, sendHardRead, listHardReads, deleteHardRead, phoneLabel, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
   bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage,
 } from "./scanLogic";
 
@@ -92,6 +92,17 @@ const chime = (ok = true) => {
   } catch {}
 };
 
+/* foto pequeña del recuadro (JPEG, máx. 480 px de ancho) para las lecturas difíciles */
+const snap = (src) => {
+  try {
+    const k = Math.min(1, 480 / src.width), c = document.createElement("canvas");
+    c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
+    c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.7);
+  } catch { return ""; }
+};
+const fmtWhen = (s) => { try { return new Date(s.replace(" ", "T") + "Z").toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch { return s; } };
+
 function Dot({ name, size = 14 }) {
   const c = swatchFor(name);
   return <span aria-hidden="true" className="inline-block rounded-full flex-shrink-0" style={{ width: size, height: size, background: c || "#DCD6CF", boxShadow: "inset 0 0 0 1.5px rgba(0,0,0,.22)" }} />;
@@ -118,6 +129,10 @@ export default function ScanDemo() {
   const [unknown, setUnknown] = useState(null); // código sin dueño → hoja «¿Qué máquina es?»
   const [typing, setTyping] = useState(false);
   const [showCodes, setShowCodes] = useState(false);
+  const [hard, setHard] = useState(null); // lecturas difíciles (null = sin pedir); solo móviles con permiso
+  const [hardOk, setHardOk] = useState(false); // el servidor deja ver la lista a este móvil
+  const [showHard, setShowHard] = useState(false);
+  const [bigImg, setBigImg] = useState(null);
   const [copied, setCopied] = useState(false);
   const [armClear, setArmClear] = useState(false);
   const [sending, setSending] = useState(false); // hoja «Pasar al conteo»
@@ -150,7 +165,24 @@ export default function ScanDemo() {
   // La linterna: «auto» se enciende mientras se pulsa, «fija» siempre, «no» nunca (se elige con su botón).
   const [armed, setArmed] = useState(false);
   const armedRef = useRef(false);
+  // lecturas difíciles: cuándo empezó la pulsación y la última foto del recuadro
+  const holdRef = useRef(null); // { t0, img, snapAt, done }
+  const lastReadRef = useRef(null); // { code, img, ms } de la última lectura, para guardar la foto si es un código nuevo
+  const logHard = (outcome, ms, img, code = "", extra = {}) => {
+    const { device, nick } = who();
+    if (!device || !isHardRead(outcome, ms)) return;
+    sendHardRead({ device, mode: modeRef.current, outcome, ms: Math.round(ms), code, torch: torchRef.current.has ? torchRef.current.mode : "sin", ua: navigator.userAgent, img: img || "", nick, ...extra })
+      .then(() => setHard(null)) // se vuelve a pedir (con fotos solo si la lista está abierta)
+      .catch(() => {});
+  };
   const arm = (on) => {
+    const was = armedRef.current;
+    if (on && !was) holdRef.current = { t0: performance.now(), img: null, snapAt: 0, done: false };
+    if (!on && was && holdRef.current && !holdRef.current.done) {
+      const h = holdRef.current;
+      logHard("fallo", performance.now() - h.t0, h.img);
+    }
+    if (!on) holdRef.current = null;
     armedRef.current = on; setArmed(on);
     if (on) unlockAudio();
     setTorchHW(torchWanted(on));
@@ -277,9 +309,16 @@ export default function ScanDemo() {
           const sx = (bx + ox) / s, sy = (by + oy) / s, sw = bw / s, sh = bh / s;
           canvas.width = Math.round(sw); canvas.height = Math.round(sh);
           ctx.drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+          const h = holdRef.current, now = performance.now();
+          if (h && now - h.snapAt > 700) { h.img = snap(canvas); h.snapAt = now; } // por si suelta sin leer
           const found = await detector.detect(canvas);
           const code = found.map((b) => acceptCode(b.format, b.rawValue)).find(Boolean) || null;
-          if (code && armedRef.current) { arm(false); handleRef.current(code); }
+          if (code && armedRef.current) {
+            const img = snap(canvas), ms = h ? performance.now() - h.t0 : 0;
+            lastReadRef.current = { code, img, ms };
+            if (h) { h.done = true; if (isHardRead("ok", ms)) logHard("ok", ms, img, code); }
+            arm(false); handleRef.current(code);
+          }
         } catch {}
         busy = false;
       }
@@ -290,6 +329,11 @@ export default function ScanDemo() {
   }, [cam]);
 
   useEffect(() => () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; }, []);
+  useEffect(() => {
+    const device = who().device;
+    if (!device || hard !== null) return;
+    listHardReads(device, showHard).then((items) => { setHard(items); setHardOk(true); }).catch(() => {});
+  }, [hard, showHard]);
   // la cámara se abre sola al entrar (Yomer, 21 dic); el botón queda de respaldo si falla o se cierra
   useEffect(() => { if (navigator.mediaDevices?.getUserMedia) startCam(); }, []);
 
@@ -309,6 +353,9 @@ export default function ScanDemo() {
     setLocal((p) => ({ ...p, [code]: target }));
     setPending((p) => (p.includes(code) ? p : [...p, code]));
     shareCode(code, target, who()).then((list) => { setShared(list); setPending((p) => p.filter((c) => c !== code)); }).catch(() => {});
+    // foto del código recién registrado, para revisar que el modelo y el color son los buenos (Yomer, 21 dic)
+    const lr = lastReadRef.current?.code === code ? lastReadRef.current : null;
+    logHard("nuevo", lr?.ms || 0, lr?.img || "", code, { target: targetLabel(target) });
     if (modeRef.current === "registrar") {
       setRecent((r) => [{ code, t, isNew: true }, ...r.filter((x) => x.code !== code)].slice(0, 8));
       setKnown(null);
@@ -537,6 +584,46 @@ export default function ScanDemo() {
             </>
           )}
         </section>}
+
+        {/* lecturas para revisar: fotos de lecturas difíciles y de códigos registrados (solo móviles con permiso) */}
+        {hardOk && (
+          <section style={{ marginTop: 12 }}>
+            <button onClick={() => { setShowHard((v) => !v); if (!showHard) setHard(null); }} className="flex items-center justify-between w-full" style={{ padding: "10px 4px", fontSize: 14, color: C.muted }}>
+              <span>Lecturas para revisar · {hard ? hard.length : "…"}</span>
+              <CaretDown size={16} weight="bold" style={{ transform: showHard ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
+            </button>
+            {showHard && (
+              <div className="flex flex-col" style={{ gap: 10 }}>
+                {hard && !hard.length && <p style={{ fontSize: 13, color: C.faint, padding: "4px 4px 10px" }}>Nada todavía. Aquí sale una foto cada vez que cuesta leer una caja (más de 3 s, o sueltas sin leer) y cada vez que se registra un código nuevo.</p>}
+                {(hard || []).map((r) => {
+                  const secs = (r.ms / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 });
+                  const tag = r.outcome === "nuevo" ? ["Registrado", C.accent] : r.outcome === "ok" ? [`Leyó en ${secs} s`, "#B7791F"] : [`No leyó · ${secs} s`, C.danger];
+                  return (
+                    <div key={r.id} style={{ ...GLASS_CARD, borderRadius: 16, padding: 10 }}>
+                      {r.img ? <img src={r.img} alt="Recuadro del escáner" onClick={() => setBigImg(r.img)} style={{ width: "100%", borderRadius: 10, display: "block", background: "#000", cursor: "zoom-in" }} />
+                        : <div style={{ fontSize: 12, color: C.faint, padding: "8px 0" }}>Sin foto: el código se escribió a mano.</div>}
+                      <div className="flex items-center justify-between" style={{ gap: 8, marginTop: 8 }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: "#fff", background: tag[1], borderRadius: 999, padding: "3px 9px" }}>{tag[0]}</span>
+                        <button onClick={() => { if (armDel === `l${r.id}`) { deleteHardRead(r.id, who().device).then(() => setHard((h) => (h || []).filter((x) => x.id !== r.id))).catch(() => {}); setArmDel(null); } else { setArmDel(`l${r.id}`); setTimeout(() => setArmDel((c) => (c === `l${r.id}` ? null : c)), 4000); } }}
+                          aria-label="Borrar esta lectura" className="flex items-center" style={{ gap: 4, color: armDel === `l${r.id}` ? C.danger : C.faint, fontSize: 13, fontWeight: 600, padding: 4 }}><Trash size={15} />{armDel === `l${r.id}` ? "¿Borrar?" : ""}</button>
+                      </div>
+                      {r.target && <div style={{ fontSize: 15, fontWeight: 600, color: C.ink, marginTop: 6 }}>{r.target}</div>}
+                      {r.code && <div style={{ fontSize: 13, color: C.muted, fontVariantNumeric: "tabular-nums", marginTop: 2 }}>{r.code}</div>}
+                      <div style={{ fontSize: 12, color: C.faint, marginTop: 4, lineHeight: 1.45 }}>
+                        {[fmtWhen(r.created_at), r.mode === "registrar" ? "Registrar" : "Contar", r.nick, phoneLabel(r.ua), r.torch && r.torch !== "sin" ? `linterna ${{ auto: "al pulsar", fija: "siempre", no: "apagada" }[r.torch] || r.torch}` : "sin linterna"].filter(Boolean).join(" · ")}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+        {bigImg && (
+          <div onClick={() => setBigImg(null)} className="fixed inset-0 flex items-center justify-center" style={{ zIndex: 80, background: "rgba(0,0,0,.85)", padding: 12 }}>
+            <img src={bigImg} alt="Recuadro del escáner, grande" style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 12 }} />
+          </div>
+        )}
 
         {/* códigos conocidos */}
         <section style={{ marginTop: 12 }}>
