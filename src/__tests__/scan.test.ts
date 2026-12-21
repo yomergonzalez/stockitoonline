@@ -49,6 +49,14 @@ describe("escáner de prueba (/demo)", () => {
     expect(m.C).toEqual({ ...pop, src: "aqui" });
     expect(m.X).toBeUndefined(); // fila del Sheet que no existe en el catálogo
   });
+
+  it("un código borrado desaparece, salvo que se haya vuelto a registrar aquí", () => {
+    const pop = { cat: "vertuo", model: "Pop", brand: "krups", color: "Blanca" };
+    const m = mergeCodes({ A: pop }, { B: pop }, { C: pop }, ["A", "B", "C"]);
+    expect(m.A).toBeUndefined();
+    expect(m.B).toBeUndefined();
+    expect(m.C).toEqual({ ...pop, src: "aqui" });
+  });
 });
 
 import { applyToCount } from "../demo/scanLogic";

@@ -106,10 +106,12 @@ export const CODES_API = "https://stockito-api.yomerg.workers.dev";
 
 /* Orden de prioridad Orden de prioridad en este móvil:
    lo que se aprendió aquí > la lista de todos > los de serie. */
-export const mergeCodes = (seed, shared, local) => {
+export const mergeCodes = (seed, shared, local, removed = []) => {
   const out = {};
   for (const [src, list] of [["serie", seed], ["todos", shared], ["aqui", local]])
     for (const [code, t] of Object.entries(list || {})) if (isValidTarget(t)) out[code] = { ...t, src };
+  // borrados en este móvil (p. ej. uno de serie equivocado), salvo que se haya vuelto a registrar aquí
+  for (const code of removed || []) if (!(local || {})[code]) delete out[code];
   return out;
 };
 
@@ -127,6 +129,10 @@ export const shareCode = (code, target, who = {}) => {
   return api({ method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify({ code, target: { cat, model, brand, color }, nick: who.nick || "", device: who.device || "" }) });
 };
+
+/* borra un código de la lista de todos (solo móviles con acceso al escáner; el servidor lo comprueba) */
+export const deleteCode = (code, who = {}) =>
+  api({ method: "DELETE", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ code, device: who.device || "" }) });
 
 /* ── «Pasar al conteo»: suma lo escaneado al conteo de la app (clave conteo-actual) ──────────
    stored  = conteo-actual ya leído (o null) · history = conteo-historial (más nuevo primero)
