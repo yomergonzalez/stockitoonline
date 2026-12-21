@@ -6,12 +6,12 @@ import { useEffect, useRef, useState } from "react";
 import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 import {
-  Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus, CaretLeft, CaretRight,
+  Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus, CaretLeft, CaretRight, PencilSimple,
 } from "@phosphor-icons/react";
 import { CATEGORIES, BRANDS, swatchFor, TallyMark } from "../InventarioNespresso";
 import { MachineIcon, MACHINE_CSS } from "../machines";
 import {
-  FORMATS, acceptCode, SEED_CODES, mergeCodes, fetchSharedCodes, shareCode, targetLabel, isValidTarget, allTargets, targetKey,
+  FORMATS, acceptCode, SEED_CODES, mergeCodes, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
   bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage,
 } from "./scanLogic";
 
@@ -26,6 +26,7 @@ const TALLY_KEY = "scan-demo-conteo";
 const CODES_KEY = "scan-demo-codigos"; // aprendidos en este móvil
 const SHARED_KEY = "scan-demo-compartidos"; // copia de la lista de todos (Cloudflare; sirve sin red)
 const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
+const REMOVED_KEY = "scan-demo-borrados"; // códigos borrados en este móvil (también los de serie)
 const PENDING_KEY = "scan-demo-pendientes"; // aprendidos aquí que aún no llegaron a la lista de todos
 const who = () => ({ nick: localStorage.getItem("conteo-apodo") || "", device: localStorage.getItem("conteo-dispositivo") || "" });
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -93,7 +94,9 @@ export default function ScanDemo() {
   const [local, setLocal] = useState(() => load(CODES_KEY, {}));
   const [shared, setShared] = useState(() => load(SHARED_KEY, {}));
   const [pending, setPending] = useState(() => load(PENDING_KEY, []));
-  const codes = mergeCodes(SEED_CODES, shared, local);
+  const [armDel, setArmDel] = useState(null);
+  const [removed, setRemoved] = useState(() => load(REMOVED_KEY, []));
+  const codes = mergeCodes(SEED_CODES, shared, local, removed);
   const [tally, setTally] = useState(() => load(TALLY_KEY, {}));
   const [cam, setCam] = useState("off"); // off | starting | on | error
   const [camErr, setCamErr] = useState("");
@@ -148,6 +151,7 @@ export default function ScanDemo() {
   useEffect(() => { localStorage.setItem(CODES_KEY, JSON.stringify(local)); }, [local]);
   useEffect(() => { localStorage.setItem(SHARED_KEY, JSON.stringify(shared)); }, [shared]);
   useEffect(() => { localStorage.setItem(PENDING_KEY, JSON.stringify(pending)); }, [pending]);
+  useEffect(() => { localStorage.setItem(REMOVED_KEY, JSON.stringify(removed)); }, [removed]);
 
   /* al abrir y al volver la red: baja la lista de todos y sube lo aprendido aquí */
   const localRef = useRef(local); localRef.current = local;
@@ -182,7 +186,7 @@ export default function ScanDemo() {
       buzz(); chime(true);
       setFlash({ ok: true, key: Date.now(), text: "Ya registrado", t });
       setRecent((r) => [{ code, t, isNew: false }, ...r.filter((x) => x.code !== code)].slice(0, 8));
-      setToast({ text: `Ya registrado: ${targetLabel(t)}` });
+      setToast({ text: `Ya registrado: ${targetLabel(t)}`, action: { label: "Corregir", run: () => { forget(code, true); setUnknown(code); } } });
       return;
     }
     if (t && isValidTarget(t)) {
@@ -270,14 +274,25 @@ export default function ScanDemo() {
 
   useEffect(() => () => streamRef.current?.getTracks().forEach((t) => t.stop()), []);
 
+  /* borrar un código: de este móvil, de la lista de todos (si hay permiso) y, si es de serie, ocultarlo aquí */
+  const forget = (code, quiet = false) => {
+    setLocal((p) => { const n = { ...p }; delete n[code]; return n; });
+    setPending((p) => p.filter((c) => c !== code));
+    setShared((p) => { const n = { ...p }; delete n[code]; return n; });
+    setRemoved((p) => (p.includes(code) ? p : [...p, code]));
+    setRecent((r) => r.filter((x) => x.code !== code));
+    deleteCode(code, who()).then((list) => setShared(list)).catch(() => { if (!quiet) setToast({ text: "Borrado solo en este móvil" }); });
+  };
+
   const assign = (t) => {
     const code = unknown, target = { cat: t.cat, model: t.model, brand: t.brand, color: t.color };
+    setRemoved((p) => p.filter((c) => c !== code));
     setLocal((p) => ({ ...p, [code]: target }));
     setPending((p) => (p.includes(code) ? p : [...p, code]));
     shareCode(code, target, who()).then((list) => { setShared(list); setPending((p) => p.filter((c) => c !== code)); }).catch(() => {});
     if (modeRef.current === "registrar") {
       setRecent((r) => [{ code, t, isNew: true }, ...r.filter((x) => x.code !== code)].slice(0, 8));
-      setToast({ text: `Registrado: ${targetLabel(t)}`, undo: () => { setLocal((p) => { const n = { ...p }; delete n[code]; return n; }); setRecent((r) => r.filter((x) => x.code !== code)); } });
+      setToast({ text: `Registrado: ${targetLabel(t)}`, undo: () => forget(code, true) });
     } else addOne(t, `Aprendido. +1 ${targetLabel(t)}`);
     setUnknown(null);
   };
@@ -498,7 +513,8 @@ export default function ScanDemo() {
                       <span className="block" style={{ fontSize: 12, color: C.faint, fontVariantNumeric: "tabular-nums" }}>{code} · {t.src === "aqui" ? (pending.includes(code) ? "aprendido aquí, sin compartir aún" : "aprendido aquí") : t.src === "todos" ? "de la lista de todos" : "de serie"}</span>
                     </span>
                   </span>
-                  {t.src === "aqui" && <button aria-label={`Olvidar ${code}`} onClick={() => { setLocal((p) => { const n = { ...p }; delete n[code]; return n; }); setPending((p) => p.filter((c) => c !== code)); }} style={{ color: C.faint, padding: 6 }}><Trash size={15} /></button>}
+                  <button aria-label={armDel === code ? `Confirmar borrar ${code}` : `Borrar ${code}`} onClick={() => { if (armDel === code) { forget(code); setArmDel(null); } else { setArmDel(code); setTimeout(() => setArmDel((c) => (c === code ? null : c)), 4000); } }}
+                    className="flex items-center flex-shrink-0" style={{ gap: 4, color: armDel === code ? C.danger : C.faint, padding: 6, fontSize: 13, fontWeight: 600 }}><Trash size={15} />{armDel === code ? "¿Borrar?" : ""}</button>
                 </div>
               ))}
             </div>
@@ -511,7 +527,8 @@ export default function ScanDemo() {
         <div className="fixed left-0 right-0 flex justify-center" style={{ bottom: 20, zIndex: 50, padding: "0 16px" }}>
           <div role="status" className="sd-in flex items-center" style={{ gap: 12, color: "#fff", borderRadius: 999, padding: "8px 8px 8px 18px", fontSize: 15, fontWeight: 500, ...INK_GLASS }}>
             <span>{toast.text}</span>
-            {toast.undo ? <button onClick={() => { toast.undo(); setToast(null); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}><ArrowCounterClockwise size={14} weight="bold" /> Deshacer</button> : <span style={{ width: 8 }} />}
+            {toast.action ? <button onClick={() => { const a = toast.action; setToast(null); a.run(); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}><PencilSimple size={14} weight="bold" /> {toast.action.label}</button>
+              : toast.undo ? <button onClick={() => { toast.undo(); setToast(null); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}><ArrowCounterClockwise size={14} weight="bold" /> Deshacer</button> : <span style={{ width: 8 }} />}
           </div>
         </div>
       )}

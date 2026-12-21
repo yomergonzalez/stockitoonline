@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { describe, it, expect } from "vitest";
-import { mergeCodes, acceptCode, isValidTarget, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard, allTargets } from "../demo/scanLogic";
+import { SEED_CODES, mergeCodes, acceptCode, isValidTarget, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard, allTargets } from "../demo/scanLogic";
 
 describe("escáner de prueba (/demo)", () => {
   it("solo acepta EAN-13 y códigos 55N", () => {
@@ -48,6 +48,14 @@ describe("escáner de prueba (/demo)", () => {
     expect(m.B).toEqual({ ...plus, src: "todos" });
     expect(m.C).toEqual({ ...pop, src: "aqui" });
     expect(m.X).toBeUndefined(); // fila del Sheet que no existe en el catálogo
+  });
+
+  it("un código borrado desaparece, salvo que se haya vuelto a registrar aquí", () => {
+    const pop = { cat: "vertuo", model: "Pop", brand: "krups", color: "Blanca" };
+    const m = mergeCodes({ A: pop }, { B: pop }, { C: pop }, ["A", "B", "C"]);
+    expect(m.A).toBeUndefined();
+    expect(m.B).toBeUndefined();
+    expect(m.C).toEqual({ ...pop, src: "aqui" });
   });
 });
 
@@ -109,5 +117,19 @@ describe("Registrar modelo", () => {
     expect(c.done).toBe(2);
     expect(c.total).toBe(allT().length);
     expect(c.missing.length).toBe(c.total - 2);
+  });
+});
+
+describe("códigos de serie", () => {
+  it("son EAN-13 válidos y apuntan a modelos y colores que existen", () => {
+    const codes = Object.entries(SEED_CODES);
+    expect(codes.length).toBeGreaterThan(10);
+    for (const [code, target] of codes) {
+      expect(acceptCode("ean_13", code)).toBe(code);
+      const d = code.split("").map(Number);
+      const sum = d.slice(0, 12).reduce((a, x, i) => a + x * (i % 2 ? 3 : 1), 0);
+      expect((10 - (sum % 10)) % 10).toBe(d[12]);
+      expect(isValidTarget(target)).toBe(true);
+    }
   });
 });
