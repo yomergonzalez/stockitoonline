@@ -103,6 +103,7 @@ export default function ScanDemo() {
   const [hasTorch, setHasTorch] = useState(false); // el móvil deja encender la linterna desde la web
   const [torchLock, setTorchLock] = useState(false); // linterna fija (si no, solo mientras se pulsa)
   const [toast, setToast] = useState(null); // { text, undo }
+  const [known, setKnown] = useState(null); // registrar: tarjeta «Ya registrado» { code, t, key }
   const [flash, setFlash] = useState(null); // { ok, key } animación en el visor tras leer
   const [last, setLast] = useState(null); // última caja sumada, para «Deshacer»
   const [unknown, setUnknown] = useState(null); // código sin dueño → hoja «¿Qué máquina es?»
@@ -168,6 +169,7 @@ export default function ScanDemo() {
     } catch {}
   };
   useEffect(() => { sync(); window.addEventListener("online", sync); return () => window.removeEventListener("online", sync); }, []);
+  useEffect(() => { if (!known) return; const t = setTimeout(() => setKnown(null), 8000); return () => clearTimeout(t); }, [known]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 1400); return () => clearTimeout(t); }, [flash]);
 
@@ -186,7 +188,8 @@ export default function ScanDemo() {
       buzz(); chime(true);
       setFlash({ ok: true, key: Date.now(), text: "Ya registrado", t });
       setRecent((r) => [{ code, t, isNew: false }, ...r.filter((x) => x.code !== code)].slice(0, 8));
-      setToast({ text: `Ya registrado: ${targetLabel(t)}`, action: { label: "Corregir", run: () => { forget(code, true); setUnknown(code); } } });
+      setToast(null);
+      setKnown({ code, t, key: Date.now() });
       return;
     }
     if (t && isValidTarget(t)) {
@@ -292,6 +295,7 @@ export default function ScanDemo() {
     shareCode(code, target, who()).then((list) => { setShared(list); setPending((p) => p.filter((c) => c !== code)); }).catch(() => {});
     if (modeRef.current === "registrar") {
       setRecent((r) => [{ code, t, isNew: true }, ...r.filter((x) => x.code !== code)].slice(0, 8));
+      setKnown(null);
       setToast({ text: `Registrado: ${targetLabel(t)}`, undo: () => forget(code, true) });
     } else addOne(t, `Aprendido. +1 ${targetLabel(t)}`);
     setUnknown(null);
@@ -522,6 +526,31 @@ export default function ScanDemo() {
         </section>
         {!registering && <p style={{ fontSize: 12, color: C.faint, marginTop: 14, lineHeight: 1.5 }}>Prototipo. Lo escaneado no entra en tu conteo hasta que pulses «Pasar al conteo».</p>}
       </div>
+
+      {known && !unknown && (
+        <div className="fixed left-0 right-0 flex justify-center" style={{ bottom: 16, zIndex: 50, padding: "0 12px" }}>
+          <div key={known.key} role="status" className="sd-in w-full" style={{ maxWidth: 440, padding: 14, ...GLASS_CARD, background: "rgba(255,255,255,.88)", borderRadius: 26, boxShadow: "inset 0 1px 0 #fff, 0 12px 34px rgba(30,26,29,.18)" }}>
+            <div className="flex items-center" style={{ gap: 14 }}>
+              <div className="flex items-center justify-center flex-shrink-0" style={{ width: 92, height: 92, borderRadius: 22, background: "linear-gradient(160deg,#F6F3EF,#E9E4DE)", boxShadow: "inset 0 0 0 1px rgba(30,26,29,.05)" }}>
+                <MachineIcon model={known.t.model} tint={swatchFor(known.t.color) || "#E8E3DD"} size={74} draw />
+              </div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <span className="inline-flex items-center" style={{ gap: 5, background: "#E4F1E6", color: "#2E6B3C", borderRadius: 999, padding: "3px 10px 3px 7px", fontSize: 12, fontWeight: 600 }}><Check size={13} weight="bold" /> Ya registrado</span>
+                <div style={{ fontFamily: SERIF, fontSize: 26, fontWeight: 600, lineHeight: 1.1, marginTop: 6, color: C.ink }}>{known.t.model}</div>
+                <div className="flex items-center" style={{ gap: 7, marginTop: 4, fontSize: 15, color: C.muted }}>
+                  {known.t.color && <Dot name={known.t.color} size={13} />}
+                  <span>{[brandLabel(known.t.brand), known.t.color].filter(Boolean).join(" · ")}</span>
+                </div>
+                <div style={{ fontSize: 12, color: C.faint, marginTop: 3, fontVariantNumeric: "tabular-nums" }}>{known.code}</div>
+              </div>
+            </div>
+            <div className="flex" style={{ gap: 8, marginTop: 12 }}>
+              <button onClick={() => { const { code } = known; setKnown(null); forget(code, true); setUnknown(code); }} className="flex items-center justify-center" style={{ flex: 1, gap: 6, height: 46, borderRadius: 999, fontSize: 15, fontWeight: 600, color: C.ink, ...WHITE_GLASS }}><PencilSimple size={16} weight="bold" /> Corregir</button>
+              <button onClick={() => setKnown(null)} className="flex items-center justify-center" style={{ flex: 1, height: 46, borderRadius: 999, fontSize: 15, fontWeight: 600, color: "#fff", ...INK_GLASS }}>Listo</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div className="fixed left-0 right-0 flex justify-center" style={{ bottom: 20, zIndex: 50, padding: "0 16px" }}>
