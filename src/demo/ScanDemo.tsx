@@ -11,7 +11,7 @@ import {
 import { CATEGORIES, BRANDS, swatchFor, TallyMark } from "../InventarioNespresso";
 import { MachineIcon, MACHINE_CSS } from "../machines";
 import {
-  FORMATS, acceptCode, SEED_CODES, mergeCodes, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
+  FORMATS, acceptCode, mergeCodes, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
   bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage,
 } from "./scanLogic";
 
@@ -96,7 +96,7 @@ export default function ScanDemo() {
   const [pending, setPending] = useState(() => load(PENDING_KEY, []));
   const [armDel, setArmDel] = useState(null);
   const [removed, setRemoved] = useState(() => load(REMOVED_KEY, []));
-  const codes = mergeCodes(SEED_CODES, shared, local, removed);
+  const codes = mergeCodes({}, shared, local, removed);
   const [tally, setTally] = useState(() => load(TALLY_KEY, {}));
   const [cam, setCam] = useState("off"); // off | starting | on | error
   const [camErr, setCamErr] = useState("");
