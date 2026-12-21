@@ -45,6 +45,7 @@ const ZONES = [["fuera", "Mostrador", "Fuera del POS", Storefront], ["dentro", "
 
 // recuadro de lectura, en fracción del visor (solo se lee lo que hay dentro)
 const BOX = { w: 0.82, h: 0.5 }; // visor bajo (230 px): el recuadro ocupa media altura
+const ROT_STEPS = [90, 45, -45]; // giros que se prueban, por turnos, cuando el recuadro tal cual no lee
 
 const CSS = `
 @keyframes sd-sweep { 0% { top: 8% } 50% { top: 88% } 100% { top: 8% } }
@@ -190,12 +191,12 @@ export default function ScanDemo() {
   const logTiming = (outcome, ms) => {
     const { device } = who();
     if (!device || (outcome === "fallo" && ms < GAVE_UP_MS)) return;
-    sendTiming({ device, mode: modeRef.current, outcome, ms: Math.round(ms), torch: tagNow() }).catch(() => {});
+    sendTiming({ device, mode: modeRef.current, outcome, ms: Math.round(ms), torch: tagNow(), rot: holdRef.current?.rot || 0 }).catch(() => {});
   };
   const logHard = (outcome, ms, img, code = "", extra = {}) => {
     const { device, nick } = who();
     if (!device || !isHardRead(outcome, ms)) return;
-    sendHardRead({ device, mode: modeRef.current, outcome, ms: Math.round(ms), code, torch: tagNow(), ua: navigator.userAgent, img: img || "", nick, ...extra })
+    sendHardRead({ device, mode: modeRef.current, outcome, ms: Math.round(ms), code, torch: tagNow(), rot: holdRef.current?.rot || 0, ua: navigator.userAgent, img: img || "", nick, ...extra })
       .then(() => setHard(null)) // se vuelve a pedir (con fotos solo si la lista está abierta)
       .catch(() => {});
   };
@@ -363,14 +364,30 @@ export default function ScanDemo() {
             if (torchNeeded(now - h.t0, luma)) setTorchHW(true);
           }
           if (h && now - h.snapAt > 700) { h.img = snap(canvas); h.snapAt = now; } // por si suelta sin leer
-          let found = await detect(canvas);
+          let found = await detect(canvas), rot = 0;
+          if (!found.length) n++;
           // códigos largos (GS1-128 de la CitiZ) que no caben en el recuadro: una de cada tres veces, probar todo el ancho
-          if (!found.length && ++n % 3 === 0) {
+          if (!found.length && n % 3 === 0) {
             const fw = Math.round(Math.min(vw, cw / s)), fx = Math.max(0, ox / s);
             canvas.width = fw; canvas.height = Math.round(sh);
             ctx.drawImage(v, fx, sy, fw, sh, 0, 0, canvas.width, canvas.height);
             found = await detect(canvas);
           }
+          // caja girada (Yomer, 21 dic: en diagonal no leía hasta enderezarla): otra de cada tres veces, un cuadrado
+          // centrado en el recuadro girado 90°, 45° o -45° (por turnos) para poner las barras en horizontal
+          // si un giro ya dio algo en esta pulsación, se repite en cada fotograma para confirmar enseguida (doble lectura)
+          if (!found.length && (n % 3 === 1 || h?.stick != null)) {
+            const angle = h?.stick ?? ROT_STEPS[Math.floor(n / 3) % ROT_STEPS.length];
+            const side = sw, k = Math.min(1, 900 / side), out = Math.round(side * k);
+            canvas.width = out; canvas.height = out;
+            ctx.save();
+            ctx.translate(out / 2, out / 2); ctx.rotate((-angle * Math.PI) / 180); ctx.scale(k, k);
+            ctx.drawImage(v, sx + sw / 2 - side / 2, sy + sh / 2 - side / 2, side, side, -side / 2, -side / 2, side, side);
+            ctx.restore();
+            found = await detect(canvas);
+            if (found.length) { rot = angle; if (h) h.stick = angle; }
+          }
+          if (h && found.length) h.rot = rot; // si la lectura buena salió girada, para medirlo
           const code = confirmRef.current(found.map((b) => acceptCode(b.format, b.rawValue)).find(Boolean) || null);
           if (code && armedRef.current) {
             const img = snap(canvas), ms = h ? performance.now() - h.t0 : 0;
