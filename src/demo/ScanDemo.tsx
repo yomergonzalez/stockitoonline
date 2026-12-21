@@ -44,7 +44,11 @@ const WHITE_GLASS = { background: "rgba(255,255,255,.86)", WebkitBackdropFilter:
 const ZONES = [["fuera", "Mostrador", "Fuera del POS", Storefront], ["dentro", "Depósito", "Dentro, almacén", Package]];
 
 // recuadro de lectura, en fracción del visor (solo se lee lo que hay dentro)
-const BOX = { w: 0.82, h: 0.5 }; // visor bajo (230 px): el recuadro ocupa media altura
+// recuadro alargado como un código de barras y casi de lado a lado (Yomer, 21 dic: con el recuadro pequeño Carlos se
+// alejaba para ver la etiqueta entera y el código quedaba diminuto). Se lee exactamente esta zona.
+const BOX = { w: 0.92, h: 0.4 };
+// guía: barras tenues dentro del recuadro, para que se entienda que el código debe llenarlo
+const GHOST_BARS = [2, 1, 1, 3, 1, 2, 1, 1, 2, 3, 1, 1, 2, 1, 3, 1, 2, 1, 1, 2, 1, 3, 1, 1, 2, 1, 2, 3, 1, 1, 2, 1, 1, 3, 2, 1];
 const ROT_STEPS = [90, 45, -45]; // giros que se prueban, por turnos, cuando el recuadro tal cual no lee
 
 const CSS = `
@@ -545,6 +549,11 @@ export default function ScanDemo() {
             <>
               {/* oscurece fuera del recuadro */}
               <div className="absolute pointer-events-none" style={{ ...boxStyle, borderRadius: 14, boxShadow: `0 0 0 2000px rgba(20,17,20,${armed ? ".58" : ".42"})`, transition: "box-shadow .15s" }} />
+              {!armed && !flash && (
+                <div aria-hidden="true" className="absolute pointer-events-none flex items-stretch justify-center" style={{ ...boxStyle, padding: "14px 9%", gap: 0, opacity: 0.2 }}>
+                  {GHOST_BARS.map((w, i) => <span key={i} style={{ flex: w, background: i % 2 ? "transparent" : "#fff" }} />)}
+                </div>
+              )}
               {/* esquinas */}
               <div className="absolute pointer-events-none" style={boxStyle}>
                 {[["left", "top"], ["right", "top"], ["left", "bottom"], ["right", "bottom"]].map(([x, y]) => (
@@ -572,7 +581,7 @@ export default function ScanDemo() {
                 <button onClick={stopCam} aria-label="Cerrar cámara" className="flex items-center justify-center" style={{ width: 40, height: 40, borderRadius: 999, color: "#fff", ...DARK_GLASS }}><X size={18} weight="bold" /></button>
               </div>
               <p className="absolute left-0 right-0 text-center pointer-events-none" style={{ bottom: 14, color: "#fff", fontSize: 13, opacity: flash ? 0 : 0.92, transition: "opacity .15s", textShadow: "0 1px 6px rgba(0,0,0,.5)" }}>
-                {armed ? "Leyendo…" : "Encaja el código de barras y mantén pulsado"}
+                {armed ? "Leyendo…" : "Acerca el móvil: que el código llene el recuadro"}
               </p>
             </>
           )}
