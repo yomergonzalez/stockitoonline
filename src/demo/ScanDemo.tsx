@@ -211,11 +211,14 @@ export default function ScanDemo() {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     torchRef.current.on = false;
-    setHasTorch(false); setTorchLock(false);
+    setHasTorch(false);
     setCam("off");
   };
 
+  const startingRef = useRef(false);
   const startCam = async () => {
+    if (startingRef.current || streamRef.current) return; // nunca dos cámaras a la vez
+    startingRef.current = true;
     unlockAudio();
     setCam("starting"); setCamErr("");
     try {
@@ -233,8 +236,8 @@ export default function ScanDemo() {
       setCam("on");
     } catch (e) {
       setCam("error");
-      setCamErr(e?.name === "NotAllowedError" ? "No hay permiso para la cámara. Actívalo en Ajustes › Safari › Cámara, o sigue contando a mano." : "No se pudo abrir la cámara. Sigue contando a mano.");
-    }
+      setCamErr(e?.name === "NotAllowedError" ? "No hay permiso para la cámara. En Safari: «aA» › Ajustes del sitio web › Cámara › Permitir. O sigue contando a mano." : "No se pudo abrir la cámara. Sigue contando a mano.");
+    } finally { startingRef.current = false; }
   };
 
   const cycleTorch = () => {
@@ -278,7 +281,9 @@ export default function ScanDemo() {
     return () => { alive = false; clearTimeout(timer); };
   }, [cam]);
 
-  useEffect(() => () => streamRef.current?.getTracks().forEach((t) => t.stop()), []);
+  useEffect(() => () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; }, []);
+  // la cámara se abre sola al entrar (Yomer, 21 dic); el botón queda de respaldo si falla o se cierra
+  useEffect(() => { if (navigator.mediaDevices?.getUserMedia) startCam(); }, []);
 
   /* borrar un código: de este móvil, de la lista de todos (si hay permiso) y, si es de serie, ocultarlo aquí */
   const forget = (code, quiet = false) => {
