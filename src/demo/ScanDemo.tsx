@@ -10,6 +10,7 @@ import {
 } from "@phosphor-icons/react";
 import { CATEGORIES, BRANDS, swatchFor, TallyMark } from "../InventarioNespresso";
 import { MachineIcon, MACHINE_CSS } from "../machines";
+import { setUpdateBusy, updateWhenFree } from "../autoUpdate";
 import {
   FORMATS, acceptCode, mergeCodes, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, deleteHardRead, phoneLabel, sendTiming, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
   bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage,
@@ -435,6 +436,15 @@ export default function ScanDemo() {
   const copy = async () => {
     try { await navigator.clipboard.writeText(tallyText(tally)); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch {}
   };
+
+  // versión nueva publicada: recarga sola al volver a la página, pero nunca leyendo una caja, con una hoja
+  // abierta o con la cámara funcionando (recargar puede volver a pedir permiso de cámara en iOS)
+  const camLive = () => { const tr = streamRef.current?.getVideoTracks()[0]; return !!tr && tr.readyState === "live"; };
+  const updBusy = !!(armed || unknown || sending || typing || showCodes || showHard || bigImg || toast || known || flash);
+  const updBusyRef = useRef(updBusy);
+  updBusyRef.current = updBusy;
+  useEffect(() => { setUpdateBusy(() => updBusyRef.current || camLive()); }, []);
+  useEffect(() => { if (!updBusy && !camLive()) updateWhenFree(); }, [updBusy, cam]);
 
   const boxStyle = { left: `${(1 - BOX.w) * 50}%`, top: `${(1 - BOX.h) * 50}%`, width: `${BOX.w * 100}%`, height: `${BOX.h * 100}%` };
   const cornerColor = flash ? (flash.ok ? "#7FD3A1" : "#F2C46B") : unknown ? "#F2C46B" : armed ? "#E2B9D4" : "rgba(255,255,255,.9)";

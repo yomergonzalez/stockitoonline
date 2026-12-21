@@ -96,6 +96,13 @@ Source: GitHub Actions). `vite.config.ts` uses `base: "./"` so the same build wo
 `yomergonzalez.github.io/stockitoonline/` and at a custom root domain. The app is a PWA
 (`public/manifest.webmanifest`, `public/sw.js` network-first offline cache, icons in `public/`)
 so it can be installed on iPhone via Safari → Share → Add to Home Screen.
+**Always the latest version** ([src/autoUpdate.ts](src/autoUpdate.ts), 21 Dec 2026, Yomer: the iPhone PWA stays in the
+background for days): on open and every time the page comes back to the foreground, it fetches the page's HTML with
+`no-store` and compares the Vite entry script hash; if it changed, it reloads, but never while the screen is busy
+(`setUpdateBusy`: any sheet open, a number being typed, undo toast; in the scanner also while reading or with the camera
+live, since a reload can re-ask camera permission on iOS). Pending updates apply when the sheet closes. `sw.js` fetches
+navigations with `cache: "no-cache"` because GitHub Pages sends `max-age=600`. A sessionStorage guard stops reload loops.
+When adding a new sheet/modal state, add it to `updBusy`.
 
 **Legacy VPS deploy:**
 

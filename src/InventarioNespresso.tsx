@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { MachineIcon } from "./machines";
+import { setUpdateBusy, updateWhenFree } from "./autoUpdate";
 import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
@@ -1665,6 +1666,15 @@ export default function InventarioNespresso() {
     ${MP_CSS}
     @media (prefers-reduced-motion: reduce) { .tapbtn:active, .rowbtn:active { animation: none; } .toast, .st-sheet { animation: none; } }
   `;
+
+  // versión nueva publicada: la app recarga sola al volver a ella, pero nunca con una hoja abierta
+  // ni con un número a medio escribir (ver autoUpdate.ts). El conteo ya está guardado en storage.
+  const updBusy = !!(showSummary || showReset || showHistory || openEntry || removeExtraName || addingExtra
+    || editing !== null || undo || reviewNag || showNick || offerLoad || showMenu || showReview || showHidden || openModel || loading);
+  const updBusyRef = useRef(updBusy);
+  updBusyRef.current = updBusy;
+  useEffect(() => { setUpdateBusy(() => updBusyRef.current); }, []);
+  useEffect(() => { if (!updBusy) updateWhenFree(); }, [updBusy]);
 
   if (loading) {
     return (
