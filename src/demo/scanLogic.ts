@@ -229,6 +229,19 @@ export const applyToCount = (stored, history, tally, zone, zonesOn, now = Date.n
   return { next, resetFrom };
 };
 
+/* Lo que ya tiene el conteo de la app, para decir en Contar «Se sumarán a las N del conteo» (Yomer, 21 dic: al volver
+   al escáner el total sale a 0 y no se entendía que se suma a lo anterior). null si no hay nada o si el conteo es uno
+   ya guardado de otro día (applyToCount empezaría uno nuevo). Solo máquinas, por zona. */
+export const countSoFar = (stored, history, now = Date.now()) => {
+  const s = stored && typeof stored === "object" ? stored : {};
+  const { resetFrom } = applyToCount(s, history, {}, "fuera", true, now);
+  if (resetFrom) return null;
+  const sum = (c) => linesOf(c || {}, []).reduce((a, l) => a + (Number(l.qty) || 0), 0);
+  const here = sum(s.counts), there = sum(s.other?.counts);
+  const fuera = s.zone === "dentro" ? there : here, dentro = s.zone === "dentro" ? here : there;
+  return fuera + dentro ? { fuera, dentro, total: fuera + dentro } : null;
+};
+
 /* «Registrar modelo»: cuántas combinaciones modelo·marca·color del catálogo tienen ya código */
 export const coverage = (codes) => {
   const have = new Set(Object.values(codes || {}).filter(isValidTarget).map(targetKey));

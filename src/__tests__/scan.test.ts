@@ -207,3 +207,16 @@ describe("linterna auto", () => {
     expect(torchText("auto-off")).toBe("linterna auto, apagada");
   });
 });
+
+describe("lo que ya tiene el conteo", () => {
+  it("cuenta por zona y no cuenta un conteo ya guardado de otro día", async () => {
+    const { countSoFar } = await import("../demo/scanLogic");
+    const { buildCounts } = await import("../InventarioNespresso");
+    const a = buildCounts(); a.vertuo.Pop.krups.Blanca = 2;
+    const b = buildCounts(); b.original.Pixie.krups[""] = 3;
+    expect(countSoFar({ counts: a, zone: "dentro", other: { counts: b } }, [])).toEqual({ fuera: 3, dentro: 2, total: 5 });
+    expect(countSoFar({ counts: buildCounts() }, [])).toBeNull();
+    const old = [{ id: "h1", at: new Date("2026-12-20T12:00:00").toISOString(), counts: a, extras: [] }];
+    expect(countSoFar({ counts: a, zone: "fuera" }, old, new Date("2026-12-21T12:00:00").getTime())).toBeNull();
+  });
+});
