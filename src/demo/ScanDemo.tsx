@@ -143,6 +143,12 @@ export default function ScanDemo() {
     if (q === "registrar" || q === "contar") return q;
     return localStorage.getItem(MODE_KEY) === "registrar" ? "registrar" : "contar";
   });
+  // ?modo= vale solo al entrar: se quita de la URL para que una recarga (iOS recarga la página si le falta memoria)
+  // no devuelva a «Registrar» a quien estaba contando (Carlos, 21 dic)
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    if (u.searchParams.has("modo")) { u.searchParams.delete("modo"); history.replaceState(history.state, "", u.pathname + u.search + u.hash); }
+  }, []);
   const registering = mode === "registrar";
   const modeRef = useRef(mode); modeRef.current = mode;
   const [recent, setRecent] = useState([]); // registrados en esta sesión: [{ code, t, isNew }]
@@ -278,6 +284,8 @@ export default function ScanDemo() {
       });
       streamRef.current = stream;
       const track = stream.getVideoTracks()[0];
+      // si iOS corta la cámara (llamada, bloqueo, otra app), se vuelve a abrir sola en vez de quedarse congelada
+      track.addEventListener("ended", () => { if (streamRef.current === stream) { streamRef.current = null; setCam("off"); setTimeout(startCam, 300); } });
       try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch {}
       try { if (track.getCapabilities?.().torch) setHasTorch(true); } catch {}
       const v = videoRef.current;
@@ -301,10 +309,15 @@ export default function ScanDemo() {
   /* bucle de lectura: recorta el recuadro del vídeo y lo pasa al lector */
   useEffect(() => {
     if (cam !== "on") return;
-    const detector = new BarcodeDetector({ formats: FORMATS });
+    let detector = new BarcodeDetector({ formats: FORMATS });
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    let alive = true, busy = false, timer;
+    let alive = true, busy = false, timer, n = 0;
+    // si el lector se cuelga (no contesta en 3 s), se descarta y se crea otro: antes el bucle se quedaba parado para siempre
+    const detect = (src) => Promise.race([
+      detector.detect(src),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("lento")), 3000)),
+    ]).catch((e) => { if (e?.message === "lento") detector = new BarcodeDetector({ formats: FORMATS }); return []; });
     const tick = async () => {
       if (!alive) return;
       const v = videoRef.current, view = viewRef.current;
@@ -321,7 +334,14 @@ export default function ScanDemo() {
           ctx.drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
           const h = holdRef.current, now = performance.now();
           if (h && now - h.snapAt > 700) { h.img = snap(canvas); h.snapAt = now; } // por si suelta sin leer
-          const found = await detector.detect(canvas);
+          let found = await detect(canvas);
+          // códigos largos (GS1-128 de la CitiZ) que no caben en el recuadro: una de cada tres veces, probar todo el ancho
+          if (!found.length && ++n % 3 === 0) {
+            const fw = Math.round(Math.min(vw, cw / s)), fx = Math.max(0, ox / s);
+            canvas.width = fw; canvas.height = Math.round(sh);
+            ctx.drawImage(v, fx, sy, fw, sh, 0, 0, canvas.width, canvas.height);
+            found = await detect(canvas);
+          }
           const code = confirmRef.current(found.map((b) => acceptCode(b.format, b.rawValue)).find(Boolean) || null);
           if (code && armedRef.current) {
             const img = snap(canvas), ms = h ? performance.now() - h.t0 : 0;
@@ -339,6 +359,17 @@ export default function ScanDemo() {
   }, [cam]);
 
   useEffect(() => () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; }, []);
+  // al volver a la página: si la cámara murió mientras tanto, reabrirla; si el vídeo se quedó en pausa, seguir
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState !== "visible") return;
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (streamRef.current && (!track || track.readyState === "ended")) { streamRef.current.getTracks().forEach((t) => t.stop()); streamRef.current = null; setCam("off"); startCam(); }
+      else if (streamRef.current && videoRef.current?.paused) videoRef.current.play().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
   useEffect(() => {
     const device = who().device;
     if (!device || hard !== null) return;

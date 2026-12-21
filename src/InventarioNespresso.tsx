@@ -2206,7 +2206,7 @@ export default function InventarioNespresso() {
             </button>
           )}
           {canRegister && (
-            <a href="./demo/?modo=registrar" aria-label="Registrar modelo (escáner)"
+            <a href="./demo/" aria-label="Escáner de cajas"
               className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
               style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
               <Barcode size={23} />
