@@ -67,6 +67,9 @@ export const summarize = (rows) => {
   return out;
 };
 
+// giro con el que salió la lectura buena: 0 (tal cual), 90, 45 o -45 (escáner, 21 dic)
+const rotOf = (v) => ([90, 45, -45].includes(Number(v)) ? Number(v) : 0);
+
 const lecturas = async (req, env, path) => {
   if (req.method !== "POST") return json(req, { ok: false, error: "Método no permitido" }, 405);
   const body = await readBody(req);
@@ -80,15 +83,15 @@ const lecturas = async (req, env, path) => {
     if (img && (!img.startsWith("data:image/jpeg;base64,") || img.length > MAX_IMG)) return json(req, { ok: false, error: "Foto no válida" }, 400);
     const outcome = ["ok", "fallo", "nuevo"].includes(body.outcome) ? body.outcome : "fallo";
     const ms = Math.max(0, Math.min(600000, Math.round(Number(body.ms) || 0)));
-    await env.DB.prepare("INSERT INTO lecturas (mode, outcome, ms, code, torch, ua, target, nick, img, device_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(str(body.mode, 12), outcome, ms, str(body.code, 60), str(body.torch, 12), str(body.ua, 200), str(body.target, 120), str(body.nick, 40), img, await shortHash(device)).run();
+    await env.DB.prepare("INSERT INTO lecturas (mode, outcome, ms, code, torch, rot, ua, target, nick, img, device_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(str(body.mode, 12), outcome, ms, str(body.code, 60), str(body.torch, 12), rotOf(body.rot), str(body.ua, 200), str(body.target, 120), str(body.nick, 40), img, await shortHash(device)).run();
     await env.DB.prepare(`DELETE FROM lecturas WHERE id NOT IN (SELECT id FROM lecturas ORDER BY id DESC LIMIT ${KEEP})`).run();
     return json(req, { ok: true });
   }
   if (path === "/lecturas/tiempo") {
     const ms = Math.max(0, Math.min(600000, Math.round(Number(body.ms) || 0)));
-    await env.DB.prepare("INSERT INTO tiempos (mode, outcome, ms, torch, device_hash) VALUES (?, ?, ?, ?, ?)")
-      .bind(body.mode === "registrar" ? "registrar" : "contar", body.outcome === "ok" ? "ok" : "fallo", ms, str(body.torch, 12), await shortHash(device)).run();
+    await env.DB.prepare("INSERT INTO tiempos (mode, outcome, ms, torch, rot, device_hash) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(body.mode === "registrar" ? "registrar" : "contar", body.outcome === "ok" ? "ok" : "fallo", ms, str(body.torch, 12), rotOf(body.rot), await shortHash(device)).run();
     await env.DB.prepare(`DELETE FROM tiempos WHERE id <= (SELECT id FROM tiempos ORDER BY id DESC LIMIT 1 OFFSET ${KEEP_TIMES})`).run();
     return json(req, { ok: true });
   }

@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS lecturas (
   outcome     TEXT NOT NULL DEFAULT '',   -- ok (leyó, pero tardó) | fallo (soltó sin leer) | nuevo (código registrado)
   ms          INTEGER NOT NULL DEFAULT 0, -- tiempo con el botón pulsado
   code        TEXT NOT NULL DEFAULT '',   -- el código, si al final lo leyó
-  torch       TEXT NOT NULL DEFAULT '',   -- auto | fija | no
+  torch       TEXT NOT NULL DEFAULT '',   -- auto-on | auto-off | fija | no | sin
+  rot         INTEGER NOT NULL DEFAULT 0, -- giro con el que leyó: 0, 90, 45, -45
   ua          TEXT NOT NULL DEFAULT '',   -- navegador / móvil
   target      TEXT NOT NULL DEFAULT '',   -- si se registró: «Pop · Krups · Roja»
   nick        TEXT NOT NULL DEFAULT '',   -- quién lo registró (nombre en la app)
@@ -37,5 +38,6 @@ CREATE TABLE IF NOT EXISTS tiempos (
   outcome     TEXT NOT NULL DEFAULT '',   -- ok | fallo (soltó tras ≥ 1 s sin leer)
   ms          INTEGER NOT NULL DEFAULT 0, -- tiempo con el botón pulsado hasta leer (o hasta soltar)
   torch       TEXT NOT NULL DEFAULT '',
+  rot         INTEGER NOT NULL DEFAULT 0, -- giro con el que leyó: 0, 90, 45, -45
   device_hash TEXT NOT NULL DEFAULT ''
 );
