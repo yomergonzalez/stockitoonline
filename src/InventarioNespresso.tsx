@@ -1223,7 +1223,9 @@ export default function InventarioNespresso() {
     const key = nickKey(nickRef.current);
     const mine = historyRef.current.filter((h) => !h.deleted && nickKey(h.nick) === key);
     const last = mine.reduce((m, h) => (!m || String(h.at) > String(m.at) ? h : m), null);
-    const same = last && JSON.stringify(linesOf(last.counts, last.extras)) === JSON.stringify(linesOf(allCounts, allExtras));
+    // el mismo stock que otro día sigue siendo el conteo de hoy: se guarda (salvo al reiniciar, que solo archiva lo no guardado)
+    const same = last && (via === "reinicio" || dayKey(last.at) === dayKey(Date.now()))
+      && JSON.stringify(linesOf(last.counts, last.extras)) === JSON.stringify(linesOf(allCounts, allExtras));
     if (same) {
       // mismo conteo (p. ej. Guardar y luego WhatsApp): solo se apunta cómo se envió
       if (last.usage) {

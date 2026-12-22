@@ -202,6 +202,24 @@ describe("historial", () => {
     expect(within(await openSummary()).getByRole("button", { name: "Guardar conteo" })).toBeTruthy();
   });
 
+  test("un conteo igual al del sábado pasado se guarda hoy, se confirma y no avisa de lo que falta", async () => {
+    freezeClock();
+    const counts = { vertuo: { Pop: { krups: { Blanca: 1 } } } };
+    const reviewed = Object.fromEntries(CATEGORIES.flatMap((c: any) => c.models.map((m: any) => [`${c.id}/${m.name}`, m.name !== "Pop"])));
+    store.set("conteo-actual", JSON.stringify({ counts: { vertuo: { Pop: { krups: { Blanca: 2 } } } }, extras: [], reviewed }));
+    store.set("conteo-historial", JSON.stringify([entry("1", LAST_WEEK, counts)]));
+    store.set("conteo-apodo", "Carlos");
+    await start();
+    fireEvent.click(btn("Restar 1 a Pop · Krups Blanca"));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Marcar Pop como revisado/ }));
+    const sheet = await openSummary();
+    expect(within(sheet).queryByText(/por revisar/)).toBeNull();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
+    expect(await within(sheet).findByRole("button", { name: /Conteo guardado/ })).toBeTruthy();
+    expect(within(sheet).queryByText(/por revisar/)).toBeNull();
+    expect(saved("conteo-historial")).toHaveLength(2);
+  });
+
   test("tras guardar, el resumen enlaza al conteo en Resúmenes guardados", async () => {
     seed({ nick: "Carlos" });
     await start();
