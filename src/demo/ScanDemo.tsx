@@ -701,7 +701,7 @@ export default function ScanDemo() {
 
       <div className="relative" style={{ maxWidth: 480, margin: "0 auto", padding: "14px 16px 0" }}>
         {/* cabecera como la de la app: marca, total grande en Fraunces y una pastilla */}
-        <header style={{ marginBottom: 14 }}>
+        <header style={{ marginBottom: 10 }}>
           <div className="flex items-center justify-between" style={{ gap: 8 }}>
             <div className="flex items-center" style={{ gap: 8 }}>
               <TallyMark size={24} ink={C.ink} slash={C.accent} />
@@ -716,7 +716,7 @@ export default function ScanDemo() {
               <CaretLeft size={12} weight="bold" /> Volver
             </a>
           </div>
-          <div className="flex items-baseline" style={{ gap: 8, marginTop: 10 }}>
+          <div className="flex items-baseline" style={{ gap: 8, marginTop: 6 }}>
             <span style={{ fontFamily: SERIF, fontSize: 46, fontWeight: 500, fontVariationSettings: "'SOFT' 100", lineHeight: 0.85, letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums" }}>{registering ? cov.done : total}</span>
             <span style={{ fontFamily: SERIF, fontSize: 16, fontWeight: 500, fontStyle: "italic", fontVariationSettings: "'SOFT' 100" }}>{registering ? `de ${cov.total} modelos registrados` : cajas(total)}</span>
           </div>
@@ -812,10 +812,12 @@ export default function ScanDemo() {
           return (
             /* mismo tamaño y sitio que el visor (Yomer, 22 dic: sin doble fondo; arriba se sigue leyendo «N cajas»):
                foto y modelo arriba, marca y color en una fila, separados */
-            <div key={flash.key} className="sd-card2 absolute pointer-events-none flex flex-col" style={{ left: 0, right: 0, top: 0, height: 230, zIndex: 30, borderRadius: 22, background: "rgba(255,255,255,.98)", boxShadow: "0 10px 30px rgba(30,26,29,.18)", padding: "16px 18px 12px", overflow: "hidden" }}>
+            <div key={flash.key} className="sd-card2 absolute pointer-events-none flex flex-col" style={{ left: 0, right: 0, top: 0, height: 230, zIndex: 30, borderRadius: 22, background: "rgba(255,255,255,.98)", boxShadow: "0 10px 30px rgba(30,26,29,.18)", padding: "0 18px 12px", overflow: "hidden" }}>
+              {/* franja del color de la máquina (Yomer, 22 dic: ayuda a ver el color de un vistazo) */}
+              <div style={{ height: 18, margin: "0 -18px 12px", background: band }} />
               <div className="flex items-center" style={{ gap: 14, flex: 1, minHeight: 0 }}>
-                <div className={`${flash.ok ? "" : "mc-wobble"} flex items-center justify-center flex-shrink-0`} style={{ width: 104, height: 104, borderRadius: 24, background: "#fff", border: `3px solid ${band}`, boxShadow: "0 3px 10px rgba(0,0,0,.10)" }}>
-                  <MachineIcon model={flash.ok ? flash.t?.model : "?"} color={flash.t?.color} tint={sw || "#E8E3DD"} size={88} draw={flash.ok} ink={flash.ok ? "#1E1A1D" : "#8A5F00"} />
+                <div className={`${flash.ok ? "" : "mc-wobble"} flex items-center justify-center flex-shrink-0`} style={{ width: 96, height: 96, borderRadius: 22, background: "#fff", border: "1px solid rgba(30,26,29,.08)", boxShadow: "0 3px 10px rgba(0,0,0,.10)" }}>
+                  <MachineIcon model={flash.ok ? flash.t?.model : "?"} color={flash.t?.color} tint={sw || "#E8E3DD"} size={82} draw={flash.ok} ink={flash.ok ? "#1E1A1D" : "#8A5F00"} />
                 </div>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="flex items-center" style={{ gap: 4, fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", whiteSpace: "nowrap", color: flash.ok ? "#2E6B3C" : "#8A5F00" }}>
@@ -838,8 +840,8 @@ export default function ScanDemo() {
                   </div>
                 </div>
               )}
-              {flash.isNew && <span className="sd-stamp absolute" style={{ top: 12, right: 12, borderRadius: 999, padding: "5px 12px", background: C.accent, color: "#fff", fontWeight: 800, fontSize: 15, boxShadow: "0 3px 10px rgba(0,0,0,.2)" }}>Nuevo</span>}
-              {flash.ok && !flash.text && <span className="sd-stamp absolute" style={{ top: 12, right: 12, borderRadius: 999, padding: "5px 13px", background: "#2E8B57", color: "#fff", fontWeight: 800, fontSize: 20, boxShadow: "0 3px 10px rgba(0,0,0,.2)" }}>+1</span>}
+              {flash.isNew && <span className="sd-stamp absolute" style={{ top: 28, right: 12, borderRadius: 999, padding: "5px 12px", background: C.accent, color: "#fff", fontWeight: 800, fontSize: 15, boxShadow: "0 3px 10px rgba(0,0,0,.2)" }}>Nuevo</span>}
+              {flash.ok && !flash.text && <span className="sd-stamp absolute" style={{ top: 28, right: 12, borderRadius: 999, padding: "5px 13px", background: "#2E8B57", color: "#fff", fontWeight: 800, fontSize: 20, boxShadow: "0 3px 10px rgba(0,0,0,.2)" }}>+1</span>}
             </div>
           );
         })()}
@@ -847,7 +849,7 @@ export default function ScanDemo() {
 
         {/* mandos: escribir · disparador · deshacer */}
         {cam === "on" && (
-          <div className="flex items-center justify-between" style={{ marginTop: 14, padding: "0 10px" }}>
+          <div className="flex items-center justify-between" style={{ marginTop: 10, padding: "0 10px" }}>
             <button onClick={() => setTyping(true)} aria-label="Escribir código" className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: C.ink, ...WHITE_GLASS }}><Keyboard size={22} /></button>
             {/* zona de pulsar: botón + etiqueta y bastante margen a los lados (Yomer, 21 dic: con el dedo un poco fuera, iOS
                 seleccionaba «Mantén pulsado» y sacaba Copiar/Traducir). Se captura el dedo: si se desliza, sigue leyendo hasta soltar. */}
@@ -888,10 +890,11 @@ export default function ScanDemo() {
         {registering && <RegisterCard cov={cov} recent={recent} hl={hl} />}
 
         {/* lo escaneado */}
-        {!registering && <section style={{ marginTop: 14, padding: "16px 16px 14px", ...GLASS_CARD }}>
-          <div className="flex items-baseline justify-between" style={{ marginBottom: rows.length ? 6 : 0 }}>
+        {/* sin el total grande (Yomer, 22 dic: «dice 35 dos veces»; ya está arriba y en la barra) */}
+        {!registering && <section style={{ marginTop: 10, padding: "12px 16px 14px", ...GLASS_CARD }}>
+          <div className="flex items-baseline justify-between" style={{ marginBottom: rows.length ? 4 : 0 }}>
             <h2 style={{ fontSize: 12, fontWeight: 650, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em" }}>Escaneado</h2>
-            <span><span style={{ fontFamily: SERIF, fontSize: 32, fontWeight: 500, fontVariationSettings: "'SOFT' 100" }}>{total}</span> <span style={{ fontFamily: SERIF, fontStyle: "italic", color: C.muted }}>{cajas(total)}</span></span>
+            {rows.length > 0 && <span style={{ fontSize: 12.5, color: C.faint }}>{rows.length} {rows.length === 1 ? "modelo" : "modelos"}</span>}
           </div>
           {!rows.length && <p style={{ fontSize: 14, color: C.faint, marginTop: 4 }}>Todavía nada. Cada caja leída aparece aquí.</p>}
           {rows.map((r) => {
