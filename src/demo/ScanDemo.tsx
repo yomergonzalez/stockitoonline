@@ -912,7 +912,48 @@ export default function ScanDemo() {
               <span>Lecturas para revisar · {hard ? hard.length : "…"}</span>
               <CaretDown size={16} weight="bold" style={{ transform: showHard ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
             </button>
-            {stats && (stats.contar.n + stats.registrar.n > 0) && (
+            {stats?.dias && (() => {
+              /* por día en hora de Madrid, sin los móviles de Yomer (22 dic: «quisiera saber los datos de hoy de Carlos:
+                 cuántos se leyeron y cuántos dieron fallos»). Pulsaciones = leídas + fallos (no cuenta los escritos a mano) */
+              const pct = (d) => d.n ? `${Math.round((d.ok / d.n) * 100)} %` : "—";
+              const dayName = (k) => new Date(k + "T12:00:00Z").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(/\./g, "").replace(/^./, (c) => c.toUpperCase());
+              const today = stats.dias.find((d) => d.dia === stats.hoy) || { n: 0, ok: 0, fallos: 0, mediana: 0 };
+              const before = stats.dias.filter((d) => d.dia !== stats.hoy);
+              const tile = (label, d) => (
+                <div style={{ ...GLASS_CARD, borderRadius: 16, padding: "10px 12px" }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>{label}</div>
+                  <div style={{ fontFamily: SERIF, fontSize: 28, fontWeight: 600, color: C.ink, lineHeight: 1.15, marginTop: 2 }}>{pct(d)}</div>
+                  <div style={{ fontSize: 12, color: C.faint }}>{d.n ? "de las pulsaciones leyeron" : "sin lecturas"}</div>
+                  {d.n > 0 && <div style={{ fontSize: 12.5, color: C.muted, marginTop: 6, lineHeight: 1.5, fontVariantNumeric: "tabular-nums" }}>
+                    {d.ok} de {d.n} leídas<br />
+                    <span style={{ color: d.fallos ? C.danger : C.muted }}>{d.fallos} {d.fallos === 1 ? "fallo" : "fallos"}</span>{d.ok ? ` · ${secs(d.mediana)}` : ""}
+                  </div>}
+                </div>
+              );
+              return (
+                <div style={{ marginBottom: 10 }}>
+                  <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                    {tile("Hoy", today)}
+                    {tile("Esta semana", stats.semana)}
+                  </div>
+                  {before.length > 0 && (
+                    <div style={{ ...GLASS_CARD, borderRadius: 16, padding: "10px 12px", marginTop: 8 }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>Días anteriores</div>
+                      <div className="flex flex-col" style={{ gap: 3, marginTop: 6 }}>
+                        {before.map((d) => (
+                          <div key={d.dia} className="flex items-center justify-between" style={{ fontSize: 13, color: C.ink, gap: 8, fontVariantNumeric: "tabular-nums" }}>
+                            <span>{dayName(d.dia)}</span>
+                            <span style={{ color: C.muted }}>{d.ok}/{d.n} · <span style={{ color: d.fallos ? C.danger : C.muted }}>{d.fallos} {d.fallos === 1 ? "fallo" : "fallos"}</span> · <b style={{ color: C.ink, fontWeight: 600 }}>{pct(d)}</b></span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div style={{ fontSize: 11.5, color: C.faint, marginTop: 6, padding: "0 4px" }}>Sin tus móviles · hora de Madrid</div>
+                </div>
+              );
+            })()}
+            {stats && !stats.dias && (stats.contar.n + stats.registrar.n > 0) && (
               <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
                 {[["contar", "Contar"], ["registrar", "Registrar"]].map(([id, label]) => {
                   const st = stats[id];
