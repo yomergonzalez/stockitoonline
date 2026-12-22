@@ -73,7 +73,8 @@ export const summarize = (rows) => {
 };
 
 // giro con el que salió la lectura buena: 0 (tal cual), 90, 45 o -45 (escáner, 21 dic)
-const rotOf = (v) => ([90, 45, -45].includes(Number(v)) ? Number(v) : 0);
+// giro con el que se leyó (-90…90), o 1 = recuadro ampliado (escáner, 22 dic)
+const rotOf = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= -90 && n <= 90 ? n : 0; };
 
 const lecturas = async (req, env, path) => {
   if (req.method !== "POST") return json(req, { ok: false, error: "Método no permitido" }, 405);

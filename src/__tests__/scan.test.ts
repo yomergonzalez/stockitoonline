@@ -7,7 +7,9 @@ describe("escáner de prueba (/demo)", () => {
   it("solo acepta EAN-13 y códigos 55N", () => {
     expect(acceptCode("ean_13", "7615300000013")).toBe("7615300000013");
     expect(acceptCode("ean_13", "761530000001")).toBeNull();
-    expect(acceptCode("code_128", "55n123abc")).toBe("55N123ABC");
+    expect(acceptCode("code_128", "55n0000123")).toBe("55N0000123");
+    expect(acceptCode("code_128", "55N0000078-S660504")).toBe("55N0000078"); // SKU con sufijo de lote: solo el SKU
+    expect(acceptCode("code_128", "2621234567890123")).toBeNull(); // número de serie de la etiqueta
     expect(acceptCode("code_128", "SN99887766")).toBeNull();
     expect(acceptCode("data_matrix", "https://x.y")).toBeNull();
   });
