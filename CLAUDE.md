@@ -154,8 +154,11 @@ To ship a change:
   open/save/delete/leave/error to an append-only **Eventos** tab; `sheets/Uso.gs` turns Datos + Eventos into an
   owner-only **Uso semanal** tab (incl. half-done counts, phones that open but never saved, errors). Never expose that data through a public web-app action: device ids
   are access keys.
-- **Scanner access («Registrar modelo», `/demo/`).** The bottom bar shows a barcode button to `./demo/?modo=registrar` only when
-  SHA-256 of `"stockito:" + device id` (first 16 hex) is in `REGISTRAR_DEVICES` (Carlos, Yomer), or after opening
-  `/?registrar=<clave>` once, or typing the clave as «Tu nombre» (works in the installed PWA, where iOS opens links in Safari; the name stays) (sets `conteo-registrar` = "1"). Only hashes live in the code: device ids are access keys.
+- **Scanner access (`/demo/`).** Since 22 Dec 2026 (Yomer) the bottom bar's barcode button (`./demo/`) is shown to everyone. The
+  «Registrar modelo» tab only shows when SHA-256 of `"stockito:" + device id` (first 16 hex) is in `REGISTRAR_DEVICES` (Carlos, Yomer),
+  or after opening `/?registrar=<clave>` once, or typing the clave as «Tu nombre» (sets `conteo-registrar` = "1"). Anyone can still teach an
+  unknown code while counting: it works at once on their phone, and the worker stores it in `propuestas` (not `codigos`) unless the device
+  is in the worker's `ADMINS`; only `OWNERS` (Yomer's phones) see «Códigos por aprobar» in the scanner and approve or reject. Only hashes
+  live in the code: device ids are access keys.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps
   its own counts.

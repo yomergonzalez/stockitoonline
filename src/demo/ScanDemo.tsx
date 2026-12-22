@@ -8,11 +8,11 @@ import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 import {
   Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus, CaretLeft, CaretRight, PencilSimple,
 } from "@phosphor-icons/react";
-import { CATEGORIES, BRANDS, swatchFor, TallyMark } from "../InventarioNespresso";
+import { CATEGORIES, BRANDS, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_KEY, shortHash } from "../InventarioNespresso";
 import { MachineIcon, MACHINE_CSS } from "../machines";
 import { setUpdateBusy, updateWhenFree } from "../autoUpdate";
 import {
-  FORMATS, acceptCode, mergeCodes, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, deleteHardRead, phoneLabel, sendTiming, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
+  FORMATS, acceptCode, mergeCodes, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
   bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage, countSoFar,
 } from "./scanLogic";
 
@@ -162,8 +162,28 @@ export default function ScanDemo() {
     const u = new URL(window.location.href);
     if (u.searchParams.has("modo")) { u.searchParams.delete("modo"); history.replaceState(history.state, "", u.pathname + u.search + u.hash); }
   }, []);
-  const registering = mode === "registrar";
-  const modeRef = useRef(mode); modeRef.current = mode;
+  // «Registrar modelo» solo en los móviles de Carlos y Yomer (o los activados con la clave); el resto solo cuenta (22 dic)
+  const [canRegister, setCanRegister] = useState(() => localStorage.getItem(REGISTRAR_KEY) === "1");
+  useEffect(() => {
+    const d = who().device;
+    if (!canRegister && d) shortHash(d).then((h) => { if (REGISTRAR_DEVICES.includes(h)) setCanRegister(true); }).catch(() => {});
+  }, []);
+  // códigos por aprobar (solo Yomer: el servidor dice que no a los demás)
+  const [props, setProps] = useState(null); // null = sin pedir
+  const [propsOk, setPropsOk] = useState(false);
+  useEffect(() => {
+    const d = who().device;
+    if (!d || props !== null) return;
+    listProposals(d).then((items) => { setProps(items); setPropsOk(true); }).catch(() => setProps([]));
+  }, [props]);
+  const decide = (p, ok) => {
+    const d = who().device;
+    setProps((l) => (l || []).filter((x) => x.id !== p.id));
+    (ok ? approveProposal(p.id, d).then((list) => setShared(list)) : rejectProposal(p.id, d)).catch(() => { setToast({ text: "No se pudo, prueba otra vez" }); setProps(null); });
+  };
+  const registering = mode === "registrar" && canRegister;
+  const modeRef = useRef(mode);
+  modeRef.current = registering ? "registrar" : "contar";
   const [recent, setRecent] = useState([]); // registrados en esta sesión: [{ code, t, isNew }]
 
   const videoRef = useRef(null);
@@ -245,7 +265,7 @@ export default function ScanDemo() {
       let list = await fetchSharedCodes();
       for (const code of pendingRef.current) {
         const t = localRef.current[code];
-        if (t) list = await shareCode(code, t, who());
+        if (t) list = (await shareCode(code, t, who())).codes;
         setPending((p) => p.filter((c) => c !== code));
       }
       setShared(list);
@@ -443,7 +463,9 @@ export default function ScanDemo() {
     setRemoved((p) => p.filter((c) => c !== code));
     setLocal((p) => ({ ...p, [code]: target }));
     setPending((p) => (p.includes(code) ? p : [...p, code]));
-    shareCode(code, target, who()).then((list) => { setShared(list); setPending((p) => p.filter((c) => c !== code)); }).catch(() => {});
+    shareCode(code, target, who()).then(({ codes: list }) => {
+      setShared(list); setPending((p) => p.filter((c) => c !== code));
+    }).catch(() => {});
     // foto del código recién registrado, para revisar que el modelo y el color son los buenos (Yomer, 21 dic)
     const lr = lastReadRef.current?.code === code ? lastReadRef.current : null;
     logHard("nuevo", lr?.ms || 0, lr?.img || "", code, { target: targetLabel(target) });
@@ -452,7 +474,7 @@ export default function ScanDemo() {
       setKnown(null);
       setFlash({ ok: true, key: Date.now(), text: "Registrado", t, isNew: true });
       setToast({ text: `Registrado: ${targetLabel(t)}`, undo: () => forget(code, true) });
-    } else addOne(t, `Aprendido. +1 ${targetLabel(t)}`, true);
+    } else addOne(t, canRegister ? `Aprendido. +1 ${targetLabel(t)}` : `+1 ${targetLabel(t)} · solo en tu móvil hasta que se apruebe`, true);
     setUnknown(null);
   };
 
@@ -534,12 +556,12 @@ export default function ScanDemo() {
         </header>
 
         {/* Contar / Registrar modelo */}
-        <div role="tablist" aria-label="Modo" className="flex" style={{ padding: 4, gap: 4, borderRadius: 999, marginBottom: 12, ...WHITE_GLASS, background: "rgba(255,255,255,.55)" }}>
+        {canRegister && <div role="tablist" aria-label="Modo" className="flex" style={{ padding: 4, gap: 4, borderRadius: 999, marginBottom: 12, ...WHITE_GLASS, background: "rgba(255,255,255,.55)" }}>
           {[["contar", "Contar cajas"], ["registrar", "Registrar modelo"]].map(([id, label]) => (
             <button key={id} role="tab" aria-selected={mode === id} onClick={() => { arm(false); setMode(id); }} className="flex-1"
               style={{ borderRadius: 999, padding: "9px 10px", fontSize: 14, fontWeight: 600, color: mode === id ? C.ink : C.muted, background: mode === id ? "#fff" : "transparent", boxShadow: mode === id ? "0 1px 4px rgba(30,26,29,.12)" : "none", transition: "background .15s" }}>{label}</button>
           ))}
-        </div>
+        </div>}
 
         {/* visor */}
         <div className="relative">
@@ -712,6 +734,35 @@ export default function ScanDemo() {
             </>
           )}
         </section>}
+
+        {/* códigos por aprobar: los enseñan móviles que no son de Carlos ni de Yomer; solo Yomer los ve (22 dic) */}
+        {propsOk && props && props.length > 0 && (
+          <section style={{ marginTop: 14 }}>
+            <h2 style={{ fontSize: 14, fontWeight: 600, color: C.ink, padding: "6px 4px 8px" }}>Códigos por aprobar · {props.length}</h2>
+            <div className="flex flex-col" style={{ gap: 10 }}>
+              {props.map((p) => {
+                const t = { cat: p.cat, model: p.model, brand: p.brand, color: p.color };
+                return (
+                  <div key={p.id} style={{ ...GLASS_CARD, borderRadius: 16, padding: 10 }}>
+                    {p.img ? <img src={p.img} alt="Foto del código" onClick={() => setBigImg(p.img)} style={{ width: "100%", borderRadius: 10, display: "block", background: "#000", cursor: "zoom-in" }} />
+                      : <div style={{ fontSize: 12, color: C.faint, padding: "4px 0" }}>Sin foto (código escrito a mano o sin red).</div>}
+                    <div className="flex items-center" style={{ gap: 8, marginTop: 8 }}>
+                      <Dot name={p.color} size={14} />
+                      <span style={{ fontSize: 16, fontWeight: 650, color: C.ink }}>{targetLabel(t)}</span>
+                    </div>
+                    <div style={{ fontSize: 13, color: C.muted, fontVariantNumeric: "tabular-nums", marginTop: 2 }}>{p.code}</div>
+                    {p.now_model && <div style={{ fontSize: 12.5, color: C.danger, marginTop: 4 }}>Ahora es: {targetLabel({ model: p.now_model, brand: p.now_brand, color: p.now_color })}. Aprobar lo cambia para todos.</div>}
+                    <div style={{ fontSize: 12, color: C.faint, marginTop: 4 }}>{[p.nick || "Sin nombre", fmtWhen(p.created_at)].join(" · ")}</div>
+                    <div className="flex" style={{ gap: 8, marginTop: 10 }}>
+                      <button onClick={() => decide(p, true)} className="flex-1 flex items-center justify-center" style={{ gap: 6, borderRadius: 999, padding: "10px 12px", background: "#2E8B57", color: "#fff", fontWeight: 650, fontSize: 14.5 }}><Check size={16} weight="bold" /> Aprobar</button>
+                      <button onClick={() => decide(p, false)} className="flex-1 flex items-center justify-center" style={{ gap: 6, borderRadius: 999, padding: "10px 12px", color: C.ink, fontWeight: 600, fontSize: 14.5, ...WHITE_GLASS }}><X size={16} weight="bold" /> Rechazar</button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* lecturas para revisar: fotos de lecturas difíciles y de códigos registrados (solo móviles con permiso) */}
         {hardOk && (

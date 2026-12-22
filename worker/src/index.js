@@ -1,7 +1,11 @@
 /**
  * Stockito API · lista compartida de códigos de barras del escáner (/demo/).
  *   GET  /codes  → { ok, codes: { código: { cat, model, brand, color } } }
- *   POST /codes  { code, target, nick, device } → añade si no existe (gana el primero) y devuelve la lista
+ *   POST /codes  { code, target, nick, device } → móviles de Carlos y Yomer (ADMINS): añade si no existe (gana el primero).
+ *                Cualquier otro móvil: queda «por aprobar» (tabla propuestas) y responde pending: true. Siempre devuelve la lista.
+ *   POST /propuestas/lista   { device } (solo Yomer: OWNERS) → códigos por aprobar, con la foto de la lectura si la hay
+ *   POST /propuestas/aprobar { device, id } (solo Yomer) → pasa a la lista de todos (reemplaza si ya existía)
+ *   POST /propuestas/rechazar { device, id } (solo Yomer)
  *   DELETE /codes { code, device } → borra un código; solo móviles con acceso al escáner (hash del id, como en la app)
  *   POST /lecturas        { device, mode, outcome, ms, code, torch, ua, target, nick, img } → guarda una lectura difícil
  *                         o un código recién registrado (outcome "nuevo"), con una foto JPEG pequeña del recuadro
@@ -9,7 +13,7 @@
  *   POST /lecturas/borrar { device, id } (solo Yomer: OWNERS)
  *   POST /lecturas/tiempo { device, mode, outcome, ms, torch } → una fila mínima por pulsación (sin foto), para las
  *                         métricas de lectura; se guardan las 5000 últimas. La lista devuelve el resumen de 30 días (stats).
- *   Las tres solo para los móviles con acceso al escáner. Se guardan como mucho 200 (las más viejas se borran).
+ *   /lecturas y /lecturas/tiempo aceptan cualquier móvil con id (22 dic: el escáner es para todos). Se guardan como mucho 200 / 5000.
  * La API nunca devuelve quién enseñó cada código (los ids de teléfono son llaves del historial).
  * Si alguien se equivoca, se corrige la fila en D1 a mano.
  */
@@ -42,7 +46,8 @@ const listCodes = async (db) => {
   return out;
 };
 
-const isAdmin = async (device) => /^d[0-9a-z]{8,40}$/.test(device) && ADMINS.includes(await shortHash(device));
+const DEVICE_RE = /^d[0-9a-z]{8,40}$/;
+const isAdmin = async (device) => DEVICE_RE.test(device) && ADMINS.includes(await shortHash(device));
 const isOwner = async (device) => /^d[0-9a-z]{8,40}$/.test(device) && OWNERS.includes(await shortHash(device));
 const readBody = async (req) => { try { return JSON.parse(await req.text()); } catch { return null; } };
 const MAX_IMG = 250000; // ~180 KB de JPEG en base64
@@ -75,7 +80,7 @@ const lecturas = async (req, env, path) => {
   const body = await readBody(req);
   if (!body) return json(req, { ok: false, error: "JSON no válido" }, 400);
   const device = str(body.device, 41);
-  if (!(await isAdmin(device))) return json(req, { ok: false, error: "Sin permiso" }, 403);
+  if (!DEVICE_RE.test(device)) return json(req, { ok: false, error: "Sin permiso" }, 403);
   if ((path === "/lecturas/lista" || path === "/lecturas/borrar") && !(await isOwner(device)))
     return json(req, { ok: false, error: "Sin permiso" }, 403);
   if (path === "/lecturas") {
@@ -113,6 +118,36 @@ const lecturas = async (req, env, path) => {
   return json(req, { ok: false, error: "No existe" }, 404);
 };
 
+/* Códigos enseñados por móviles que no son de Carlos ni de Yomer: esperan a que Yomer los apruebe (22 dic) */
+const propuestas = async (req, env, path) => {
+  if (req.method !== "POST") return json(req, { ok: false, error: "Método no permitido" }, 405);
+  const body = await readBody(req);
+  if (!body) return json(req, { ok: false, error: "JSON no válido" }, 400);
+  if (!(await isOwner(str(body.device, 41)))) return json(req, { ok: false, error: "Sin permiso" }, 403);
+  if (path === "/propuestas/lista") {
+    const { results } = await env.DB.prepare(
+      `SELECT p.id, p.created_at, p.code, p.cat, p.model, p.brand, p.color, p.nick,
+              c.model AS now_model, c.brand AS now_brand, c.color AS now_color,
+              (SELECT l.img FROM lecturas l WHERE l.code = p.code AND l.device_hash = p.device_hash AND l.outcome = 'nuevo' ORDER BY l.id DESC LIMIT 1) AS img
+         FROM propuestas p LEFT JOIN codigos c ON c.code = p.code ORDER BY p.id DESC LIMIT 100`).all();
+    return json(req, { ok: true, items: results.map((r) => ({ ...r, img: r.img || "" })) });
+  }
+  const id = Math.round(Number(body.id) || 0);
+  const row = await env.DB.prepare("SELECT * FROM propuestas WHERE id = ?").bind(id).first();
+  if (!row) return json(req, { ok: false, error: "Ya no está" }, 404);
+  if (path === "/propuestas/aprobar") {
+    await env.DB.prepare("INSERT OR REPLACE INTO codigos (code, cat, model, brand, color, nick, device) VALUES (?, ?, ?, ?, ?, ?, '')")
+      .bind(row.code, row.cat, row.model, row.brand, row.color, row.nick).run();
+    await env.DB.prepare("DELETE FROM propuestas WHERE code = ?").bind(row.code).run();
+    return json(req, { ok: true, codes: await listCodes(env.DB) });
+  }
+  if (path === "/propuestas/rechazar") {
+    await env.DB.prepare("DELETE FROM propuestas WHERE id = ?").bind(id).run();
+    return json(req, { ok: true });
+  }
+  return json(req, { ok: false, error: "No existe" }, 404);
+};
+
 const str = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 
 export default {
@@ -121,6 +156,9 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors(req) });
     if (url.pathname.startsWith("/lecturas")) {
       try { return await lecturas(req, env, url.pathname); } catch { return json(req, { ok: false, error: "Error interno" }, 500); }
+    }
+    if (url.pathname.startsWith("/propuestas/")) {
+      try { return await propuestas(req, env, url.pathname); } catch { return json(req, { ok: false, error: "Error interno" }, 500); }
     }
     if (url.pathname !== "/codes") return json(req, { ok: false, error: "No existe" }, 404);
     try {
@@ -133,7 +171,13 @@ export default {
         if (!CODE_RE.test(code)) return json(req, { ok: false, error: "Código no válido" }, 400);
         if (!CATS.includes(t.cat) || !BRANDS.includes(t.brand) || !str(t.model, 60))
           return json(req, { ok: false, error: "Falta la máquina" }, 400);
-        const device = /^d[0-9a-z]{8,40}$/.test(str(body.device, 41)) ? str(body.device, 41) : "";
+        const device = DEVICE_RE.test(str(body.device, 41)) ? str(body.device, 41) : "";
+        if (!(await isAdmin(device))) {
+          // otro móvil: lo usa ya en su teléfono, y para los demás queda por aprobar (uno por código y móvil)
+          await env.DB.prepare("INSERT OR REPLACE INTO propuestas (code, cat, model, brand, color, nick, device_hash) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .bind(code, t.cat, str(t.model, 60), t.brand, str(t.color, 60), str(body.nick, 40), device ? await shortHash(device) : "").run();
+          return json(req, { ok: true, pending: true, codes: await listCodes(env.DB) });
+        }
         await env.DB.prepare("INSERT OR IGNORE INTO codigos (code, cat, model, brand, color, nick, device) VALUES (?, ?, ?, ?, ?, ?, ?)")
           .bind(code, t.cat, str(t.model, 60), t.brand, str(t.color, 60), str(body.nick, 40), device).run();
         return json(req, { ok: true, codes: await listCodes(env.DB) });
