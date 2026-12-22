@@ -55,7 +55,7 @@ const KEEP = 200;
 const KEEP_TIMES = 5000;
 
 /* resumen de 30 días por modo: lecturas, fallos, media y mediana de lo que tarda en leer (solo las que leyeron) */
-export const summarize = (all) => {
+export const summarize = (all, now = Date.now()) => {
   const out = {};
   const rows = all.filter((r) => !r.outcome || r.outcome === "ok" || r.outcome === "fallo"); // «tecleado»/«salida» no son pulsaciones
   for (const mode of ["contar", "registrar"]) {
@@ -71,7 +71,33 @@ export const summarize = (all) => {
     };
   }
   out.tras = afterFails(all);
+  Object.assign(out, byDay(rows, now));
   return out;
+};
+
+/* Por día en hora de Madrid (Yomer, 22 dic: «el total en 30 días no me da mucha utilidad… los datos de hoy de Carlos»):
+   pulsaciones, leídas y fallos de cada día con datos (los 8 últimos), y lo mismo para esta semana (lunes a hoy). */
+const MADRID = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" });
+const whenOf = (r) => Date.parse(String(r.created_at).replace(" ", "T") + "Z") || 0;
+const tally = (rs) => {
+  const ok = rs.filter((r) => r.outcome === "ok").map((r) => r.ms).sort((a, b) => a - b);
+  const mid = ok.length ? (ok.length % 2 ? ok[(ok.length - 1) / 2] : (ok[ok.length / 2 - 1] + ok[ok.length / 2]) / 2) : 0;
+  return { n: rs.length, ok: ok.length, fallos: rs.length - ok.length, mediana: Math.round(mid) };
+};
+export const byDay = (rows, now = Date.now()) => {
+  const groups = new Map();
+  for (const r of rows) {
+    const t = whenOf(r); if (!t) continue;
+    const k = MADRID.format(t);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(r);
+  }
+  const hoy = MADRID.format(now);
+  const wd = (new Date(hoy + "T12:00:00Z").getUTCDay() + 6) % 7; // 0 = lunes
+  const lunes = new Date(Date.parse(hoy + "T12:00:00Z") - wd * 86400000).toISOString().slice(0, 10);
+  const dias = [...groups.keys()].sort().reverse().slice(0, 8).map((dia) => ({ dia, ...tally(groups.get(dia)) }));
+  const semana = tally([...groups].filter(([k]) => k >= lunes && k <= hoy).flatMap(([, rs]) => rs));
+  return { hoy, lunes, dias, semana };
 };
 
 /* Qué pasó después de cada fallo (Yomer, 22 dic: «saber si al final la logró»). Se mira lo siguiente que pasó en la misma
@@ -137,7 +163,8 @@ const lecturas = async (req, env, path) => {
     const { results } = await env.DB.prepare(`SELECT ${cols} FROM lecturas ORDER BY id DESC LIMIT 60`).all();
     let stats = null;
     try {
-      const t = await env.DB.prepare("SELECT id, created_at, mode, outcome, ms, code, ses FROM tiempos WHERE created_at >= datetime('now', '-30 days')").all();
+      // los móviles de Yomer (OWNERS) no entran en las cifras (22 dic: «las únicas válidas son las de Carlos»); se siguen guardando
+      const t = await env.DB.prepare(`SELECT id, created_at, mode, outcome, ms, code, ses FROM tiempos WHERE created_at >= datetime('now', '-30 days') AND device_hash NOT IN (${OWNERS.map(() => "?").join(", ")})`).bind(...OWNERS).all();
       stats = summarize(t.results);
     } catch {} // sin la tabla tiempos todavía
     return json(req, { ok: true, items: results, stats });

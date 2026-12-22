@@ -7,7 +7,7 @@ import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 import {
   Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus, CaretLeft, CaretRight, PencilSimple,
-  SpeakerHigh, SpeakerSlash,
+  SpeakerHigh, SpeakerSlash, Plus,
 } from "@phosphor-icons/react";
 import { CATEGORIES, BRANDS, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_KEY, shortHash } from "../InventarioNespresso";
 import { MachineIcon, MACHINE_CSS, preloadMachines } from "../machines";
@@ -33,6 +33,9 @@ const SES = Math.random().toString(36).slice(2, 10); // una visita al escáner (
 const LENS_KEY = "scan-demo-lente"; // "auto" (lo que elija iOS) | "principal" (solo la cámara trasera normal), prueba 22 dic
 /* De cerca, iOS 17+ cambia sola a la gran angular y recorta (WebKit 262416): la imagen pierde nitidez y los códigos de
    barras finas (55N de De'Longhi) dejan de leerse. «Principal» abre la cámara trasera simple, sin ese cambio. */
+// el mismo código otra vez en menos de 1,5 s es la misma caja leída dos veces (Yomer, 22 dic: dos pulsaciones casi seguidas
+// sumaron dos). Cajas iguales seguidas llevan más: lo más rápido de Carlos fueron 3 s. No se pierde: el aviso deja sumarla.
+const DUP_MS = 1500;
 const SOUND_KEY = "scan-demo-sonido"; // true = suena también con el iPhone en silencio (Yomer, 22 dic) · false = sin sonido
 const TORCH_KEY = "scan-demo-linterna"; // "auto" (sin luz y se enciende solo si está oscuro) | "fija" | "no", por móvil
 const ORDER_KEY = "scan-demo-orden"; // { "cat/model/brand/color": ms } última vez que sumó: la lista va de la más reciente a la más antigua
@@ -249,6 +252,7 @@ export default function ScanDemo() {
   const armedRef = useRef(false);
   // lecturas difíciles: cuándo empezó la pulsación y la última foto del recuadro
   const holdRef = useRef(null); // { t0, raw (copia del recuadro), snapAt, done }
+  const lastAcceptRef = useRef(null); // { code, at } de la última lectura aceptada, para no contar la misma caja dos veces
   const confirmRef = useRef(makeConfirm(2)); // el mismo código en 2 fotogramas seguidos antes de aceptarlo
   const lastReadRef = useRef(null); // { code, img, ms } de la última lectura, para guardar la foto si es un código nuevo
   // métrica de cada pulsación (sin foto): leyó, o soltó tras ≥ 1 s sin leer
@@ -343,8 +347,14 @@ export default function ScanDemo() {
   };
 
   /* un código aceptado entra aquí (cámara o teclado) */
-  const handleCode = (code) => {
+  const handleCode = (code, { dup = false } = {}) => {
     const t = codesRef.current[code];
+    if (dup && t && isValidTarget(t)) {
+      // la misma caja leída dos veces seguidas: no se suma, pero se puede sumar con un toque si eran dos cajas
+      buzz(20);
+      setToast({ text: "Esa ya se sumó", action: { label: "Sumar otra", icon: Plus, run: () => { buzz(); chime(true); setFlash({ ok: true, key: Date.now(), t }); addOne(t, `+1 ${targetLabel(t)}`); } } });
+      return;
+    }
     if (modeRef.current === "registrar" && t && isValidTarget(t)) {
       // ya lo conocemos: decir cuál es, sin sumar nada
       buzz(); chime(true);
@@ -526,7 +536,11 @@ export default function ScanDemo() {
             const img = snap(canvas), ms = h ? performance.now() - h.t0 : 0;
             lastReadRef.current = { code, img, ms };
             if (h) { h.done = true; logTiming("ok", ms, code); if (isHardRead("ok", ms)) logHard("ok", ms, img, code); }
-            arm(false); handleRef.current(code);
+            arm(false);
+            const prev = lastAcceptRef.current, at = performance.now();
+            lastAcceptRef.current = { code, at };
+            if (modeRef.current === "contar" && prev && prev.code === code && at - prev.at < DUP_MS) handleRef.current(code, { dup: true });
+            else handleRef.current(code);
           }
         } catch {}
         busy = false;
@@ -786,8 +800,15 @@ export default function ScanDemo() {
             {/* zona de pulsar: botón + etiqueta y bastante margen a los lados (Yomer, 21 dic: con el dedo un poco fuera, iOS
                 seleccionaba «Mantén pulsado» y sacaba Copiar/Traducir). Se captura el dedo: si se desliza, sigue leyendo hasta soltar. */}
             <div className="flex flex-col items-center justify-center"
-              onPointerDown={(e) => { e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} if (!unknown) arm(true); }}
-              onPointerUp={() => arm(false)} onPointerCancel={() => arm(false)} onLostPointerCapture={() => arm(false)}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                if (e.isPrimary === false) return; // un segundo dedo mientras el primero sigue pulsando no vuelve a armar
+                try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                if (!unknown) arm(true);
+              }}
+              onPointerUp={(e) => { if (e.isPrimary !== false) arm(false); }}
+              onPointerCancel={(e) => { if (e.isPrimary !== false) arm(false); }}
+              onLostPointerCapture={(e) => { if (e.isPrimary !== false) arm(false); }}
               onContextMenu={(e) => e.preventDefault()}
               style={{ flex: 1, alignSelf: "stretch", margin: "-10px 8px", padding: "10px 0", gap: 6, touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", cursor: "pointer" }}>
               <button
@@ -891,7 +912,48 @@ export default function ScanDemo() {
               <span>Lecturas para revisar · {hard ? hard.length : "…"}</span>
               <CaretDown size={16} weight="bold" style={{ transform: showHard ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
             </button>
-            {stats && (stats.contar.n + stats.registrar.n > 0) && (
+            {stats?.dias && (() => {
+              /* por día en hora de Madrid, sin los móviles de Yomer (22 dic: «quisiera saber los datos de hoy de Carlos:
+                 cuántos se leyeron y cuántos dieron fallos»). Pulsaciones = leídas + fallos (no cuenta los escritos a mano) */
+              const pct = (d) => d.n ? `${Math.round((d.ok / d.n) * 100)} %` : "—";
+              const dayName = (k) => new Date(k + "T12:00:00Z").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(/\./g, "").replace(/^./, (c) => c.toUpperCase());
+              const today = stats.dias.find((d) => d.dia === stats.hoy) || { n: 0, ok: 0, fallos: 0, mediana: 0 };
+              const before = stats.dias.filter((d) => d.dia !== stats.hoy);
+              const tile = (label, d) => (
+                <div style={{ ...GLASS_CARD, borderRadius: 16, padding: "10px 12px" }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>{label}</div>
+                  <div style={{ fontFamily: SERIF, fontSize: 28, fontWeight: 600, color: C.ink, lineHeight: 1.15, marginTop: 2 }}>{pct(d)}</div>
+                  <div style={{ fontSize: 12, color: C.faint }}>{d.n ? "de las pulsaciones leyeron" : "sin lecturas"}</div>
+                  {d.n > 0 && <div style={{ fontSize: 12.5, color: C.muted, marginTop: 6, lineHeight: 1.5, fontVariantNumeric: "tabular-nums" }}>
+                    {d.ok} de {d.n} leídas<br />
+                    <span style={{ color: d.fallos ? C.danger : C.muted }}>{d.fallos} {d.fallos === 1 ? "fallo" : "fallos"}</span>{d.ok ? ` · ${secs(d.mediana)}` : ""}
+                  </div>}
+                </div>
+              );
+              return (
+                <div style={{ marginBottom: 10 }}>
+                  <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                    {tile("Hoy", today)}
+                    {tile("Esta semana", stats.semana)}
+                  </div>
+                  {before.length > 0 && (
+                    <div style={{ ...GLASS_CARD, borderRadius: 16, padding: "10px 12px", marginTop: 8 }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>Días anteriores</div>
+                      <div className="flex flex-col" style={{ gap: 3, marginTop: 6 }}>
+                        {before.map((d) => (
+                          <div key={d.dia} className="flex items-center justify-between" style={{ fontSize: 13, color: C.ink, gap: 8, fontVariantNumeric: "tabular-nums" }}>
+                            <span>{dayName(d.dia)}</span>
+                            <span style={{ color: C.muted }}>{d.ok}/{d.n} · <span style={{ color: d.fallos ? C.danger : C.muted }}>{d.fallos} {d.fallos === 1 ? "fallo" : "fallos"}</span> · <b style={{ color: C.ink, fontWeight: 600 }}>{pct(d)}</b></span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div style={{ fontSize: 11.5, color: C.faint, marginTop: 6, padding: "0 4px" }}>Sin tus móviles · hora de Madrid</div>
+                </div>
+              );
+            })()}
+            {stats && !stats.dias && (stats.contar.n + stats.registrar.n > 0) && (
               <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
                 {[["contar", "Contar"], ["registrar", "Registrar"]].map(([id, label]) => {
                   const st = stats[id];
@@ -1031,7 +1093,7 @@ export default function ScanDemo() {
         <div className="fixed left-0 right-0 flex justify-center" style={{ bottom: 20, zIndex: 50, padding: "0 16px" }}>
           <div role="status" className="sd-in flex items-center" style={{ gap: 12, color: "#fff", borderRadius: 999, padding: "8px 8px 8px 18px", fontSize: 15, fontWeight: 500, ...INK_GLASS }}>
             <span>{toast.text}</span>
-            {toast.action ? <button onClick={() => { const a = toast.action; setToast(null); a.run(); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}><PencilSimple size={14} weight="bold" /> {toast.action.label}</button>
+            {toast.action ? <button onClick={() => { const a = toast.action; setToast(null); a.run(); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}>{(() => { const I = toast.action.icon || PencilSimple; return <I size={14} weight="bold" />; })()} {toast.action.label}</button>
               : toast.undo ? <button onClick={() => { toast.undo(); setToast(null); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}><ArrowCounterClockwise size={14} weight="bold" /> Deshacer</button> : <span style={{ width: 8 }} />}
           </div>
         </div>

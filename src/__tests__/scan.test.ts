@@ -190,6 +190,23 @@ describe("métricas de lectura", () => {
     expect(s.tras).toMatchObject({ fallos: 6, leida: 2, escrita: 1, salio: 1, sinDato: 2 });
     expect(s.tras.cajas).toEqual([{ code: "111", fallos: 2 }, { code: "222", fallos: 1 }]);
   });
+  it("agrupa por día de Madrid y suma la semana desde el lunes", () => {
+    const r = (created_at, outcome, ms = 1000) => ({ mode: "contar", outcome, ms, created_at });
+    const now = Date.parse("2026-12-22T12:00:00Z"); // martes
+    const s = summarize([
+      r("2026-12-22 11:00:00", "ok", 400), r("2026-12-22 11:01:00", "ok", 600), r("2026-12-22 11:02:00", "fallo"),
+      r("2026-12-21 23:30:00", "ok"),   // 00:30 del martes en Madrid
+      r("2026-12-21 10:00:00", "fallo"), r("2026-12-21 10:01:00", "ok"),
+      r("2026-12-20 10:00:00", "ok"),   // domingo: semana anterior
+      { mode: "contar", outcome: "tecleado", ms: 0, created_at: "2026-12-22 11:03:00" },
+    ], now);
+    expect(s.hoy).toBe("2026-12-22");
+    expect(s.lunes).toBe("2026-12-21");
+    expect(s.dias[0]).toEqual({ dia: "2026-12-22", n: 4, ok: 3, fallos: 1, mediana: 600 });
+    expect(s.dias[1]).toMatchObject({ dia: "2026-12-21", n: 2, ok: 1, fallos: 1 });
+    expect(s.dias[2].dia).toBe("2026-12-20");
+    expect(s.semana).toMatchObject({ n: 6, ok: 4, fallos: 2 });
+  });
   it("escribe los segundos en español", () => {
     expect(secs(1234)).toBe("1,2 s");
     expect(secs(800)).toBe("0,8 s");
