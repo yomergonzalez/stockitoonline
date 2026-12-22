@@ -177,9 +177,29 @@ describe("historial", () => {
     const sheet = await openSummary();
     fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
     await waitFor(() => expect(saved("conteo-historial")).toHaveLength(1));
-    fireEvent.click(within(sheet).getByRole("button", { name: /^(Guardar conteo|Guardado)$/ }));
+    // un segundo toque seguido no duplica ni saca del resumen
+    fireEvent.click(await within(sheet).findByRole("button", { name: /Conteo guardado/ }));
     await new Promise((r) => setTimeout(r, 20));
     expect(saved("conteo-historial")).toHaveLength(1);
+    expect(screen.getByRole("dialog", { name: "Resumen" })).toBeTruthy();
+  });
+
+  test("«Conteo guardado» se queda hasta que cambia el conteo, y «Guardados» da un pulso al cerrar", async () => {
+    seed({ nick: "Carlos" });
+    await start();
+    plus("Plus · Krups Negra");
+    let sheet = await openSummary();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
+    await within(sheet).findByRole("button", { name: /Conteo guardado/ });
+    expect(within(sheet).queryByRole("button", { name: "Guardar conteo" })).toBeNull();
+    expect(within(sheet).queryByText(/por revisar/)).toBeNull();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Cerrar" }));
+    expect(btn("Resúmenes guardados").className).toContain("saved-pulse");
+    sheet = await openSummary();
+    expect(within(sheet).getByRole("button", { name: /Conteo guardado/ })).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Cerrar" }));
+    plus("Plus · Krups Negra");
+    expect(within(await openSummary()).getByRole("button", { name: "Guardar conteo" })).toBeTruthy();
   });
 
   test("tras guardar, el resumen enlaza al conteo en Resúmenes guardados", async () => {
@@ -188,7 +208,9 @@ describe("historial", () => {
     plus("Plus · Krups Negra");
     const sheet = await openSummary();
     fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
-    fireEvent.click(await within(sheet).findByRole("button", { name: /Ver en Resúmenes guardados/ }));
+    const done = await within(sheet).findByRole("button", { name: /Conteo guardado.*Ver guardados/ });
+    await new Promise((r) => setTimeout(r, 850)); // los toques seguidos al guardar se ignoran
+    fireEvent.click(done);
     expect(await screen.findByRole("dialog", { name: "Conteo guardado" })).toBeTruthy();
   });
 
