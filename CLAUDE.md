@@ -49,6 +49,10 @@ Live at **https://stockito.online**.
   row that opens the entry, until the count changes (it used to revert after 2.5 s and Carlos tapped it 5 times); taps within 800 ms of saving are ignored.
   Closing the summary after a save gives «Guardados» one pulse (`saved-pulse`). The «Faltan N» row is hidden while saved. Saving the same stock as on another day creates today's entry
   (`recordHistory` only skips duplicates within the day, or on «Reiniciar»).
+- **Máquinas en 3D** (Yomer, 22 Dec 2026): `MachineIcon` shows a 3D render per model **and colour** from `src/machines3d/<model>--<color>.webp`
+  (240 px, own models built from the official product photos, no logos). Source and renderer: [tools/machines3d/](tools/machines3d/) (Blender as a
+  Python module, not a project dependency). New colour = one line in `IMAGES` of `render.py`; new model = a function in `models.py`. `machines.test.tsx`
+  fails if a catalogue colour has no image. Without a colour, `DEFAULT_COLOR` picks a sample. The silhouettes below stay as fallback (offline, or no render).
 - **Siluetas** (Yomer, 20 Dec 2026): [src/machines.tsx](src/machines.tsx) has one simple line drawing per model (`MachineIcon`,
   viewBox 64, own drawings, no logos; unknown models fall back to a generic machine, `"?"` = unknown code). Shown in the
   «Modelo a modelo» sheet header (stone fill) and in the scanner: a read box draws the machine and fills it with the colour

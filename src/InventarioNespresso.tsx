@@ -2324,10 +2324,10 @@ export default function InventarioNespresso() {
         return (
           <Sheet label={model.name} onClose={() => setOpenModel(null)}>
             {/* cabecera en una línea (Yomer, 20 dic: el título ocupaba mucho) */}
-            <div className="flex-shrink-0 flex items-center justify-between gap-3" style={{ padding: "6px 20px 10px 16px" }}>
-              {/* silueta del modelo (Yomer, 20 dic) */}
-              <span className="flex-shrink-0 flex items-center justify-center" style={{ width: 46, height: 46, borderRadius: 12, background: SURFACE, boxShadow: "var(--st-shadow)" }}>
-                <MachineIcon model={model.name} size={38} />
+            <div className="flex-shrink-0 flex items-center justify-between gap-3" style={{ padding: "3px 20px 7px 16px" }}>
+              {/* el modelo en 3D (Yomer, 22 dic) */}
+              <span className="flex-shrink-0 flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 13, background: SURFACE, boxShadow: "var(--st-shadow)" }}>
+                <MachineIcon model={model.name} size={48} />
               </span>
               <div className="min-w-0 flex-1 flex items-baseline gap-2">
                 <h2 className="truncate" style={{ flexShrink: 0, maxWidth: "100%", margin: 0, ...serif(22, 500), lineHeight: 1.1, letterSpacing: "-0.01em" }}>{model.name}</h2>

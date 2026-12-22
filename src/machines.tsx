@@ -1,4 +1,26 @@
-/* Siluetas de cafeteras (Yomer, 20 dic 2026): dibujos propios y simples, trazo redondeado tipo Phosphor.
+import { useState } from "react";
+
+/* Cafeteras en 3D (Yomer, 22 dic 2026): modeladas desde cero mirando las fotos oficiales, sin logos.
+   Los modelos y el script que genera las imágenes están en tools/machines3d/ (una imagen por modelo y color).
+   Las siluetas de abajo quedan de reserva: sin conexión si la imagen no está en caché, o para un modelo sin 3D. */
+const slug = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const IMAGES = Object.fromEntries(
+  Object.entries(import.meta.glob("./machines3d/*.webp", { eager: true, query: "?url", import: "default" }))
+    .map(([path, url]) => [path.slice(path.lastIndexOf("/") + 1, -5), url]),
+);
+/* color con el que sale un modelo cuando no se pide ninguno (hoja «Modelo a modelo») */
+const DEFAULT_COLOR = {
+  "Essenza Mini": "Lima", Inissia: "Roja", Pop: "Mint", Next: "Roja", Plus: "Roja", Lattissima: "Blanca",
+  "Bundle Pop + Travel Mug": "Blanca", "Vertuo Up": "Blue",
+};
+export const machineImage = (model, color) =>
+  IMAGES[`${slug(model)}--${slug(color)}`] || IMAGES[`${slug(model)}--${slug(DEFAULT_COLOR[model])}`] || IMAGES[slug(model)] || null;
+
+/* las pide en segundo plano: en el escáner la tarjeta dura poco y la imagen tiene que estar ya, y así
+   el service worker las guarda para cuando no hay cobertura */
+export const preloadMachines = () => { for (const url of Object.values(IMAGES)) new Image().src = url as string; };
+
+/* Siluetas (Yomer, 20 dic 2026): dibujos propios y simples, trazo redondeado tipo Phosphor.
    No son calcos de fotos ni llevan logos. Cuerpo «b» relleno con el color de la máquina (tint), líneas «l» en tinta.
    viewBox 64×64. `draw` anima el trazo y luego el relleno (al leer una caja en el escáner). */
 
@@ -102,19 +124,32 @@ export const hasMachineShape = (model) => !!SHAPES[model];
 export const MACHINE_CSS = `
 .mc-draw .mc-l, .mc-draw .mc-b { stroke-dasharray: 1; stroke-dashoffset: 1; animation: mc-trace .45s cubic-bezier(.4,0,.2,1) forwards; }
 .mc-draw .mc-b { fill-opacity: 0; animation: mc-trace .45s cubic-bezier(.4,0,.2,1) forwards, mc-fill .3s ease .38s forwards; }
+.mc-in { animation: mc-in .5s cubic-bezier(.2,1.3,.4,1) both; transform-origin: 50% 90%; }
 .mc-pop { animation: mc-pop .42s cubic-bezier(.2,1.4,.4,1) both; }
 .mc-wobble { animation: mc-wob .7s ease-in-out both; transform-origin: 50% 80%; }
 @keyframes mc-trace { to { stroke-dashoffset: 0; } }
 @keyframes mc-fill { to { fill-opacity: 1; } }
+@keyframes mc-in { from { transform: translateY(-14%) scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes mc-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes mc-wob { 0% { transform: scale(.6) rotate(0); opacity: 0; } 30% { transform: scale(1) rotate(-8deg); opacity: 1; } 55% { transform: rotate(6deg); } 80% { transform: rotate(-3deg); } 100% { transform: rotate(0); } }
 @media (prefers-reduced-motion: reduce) {
   .mc-draw .mc-l, .mc-draw .mc-b { animation: none; stroke-dashoffset: 0; fill-opacity: 1; }
-  .mc-pop, .mc-wobble { animation: none; }
+  .mc-in, .mc-pop, .mc-wobble { animation: none; }
 }`;
 
-/* model: nombre del modelo (como en CATEGORIES) o "?" para un código desconocido */
-export function MachineIcon({ model, tint = "#E8E3DD", size = 40, draw = false, ink = "#1E1A1D" }) {
+/* model: nombre del modelo (como en CATEGORIES) o "?" para un código desconocido.
+   color: el de la caja («Mint»); sin él, el color de muestra. `draw` la anima al entrar. */
+export function MachineIcon({ model, color = "", tint, size = 40, draw = false, ink }: any) {
+  const src = model === "?" ? null : machineImage(model, color);
+  const [failed, setFailed] = useState(null);
+  if (!src || failed === src) return <Silhouette model={model} tint={tint} size={size} draw={draw} ink={ink} />;
+  return (
+    <img key={src} src={src} alt="" aria-hidden="true" width={size} height={size} draggable={false} className={draw ? "mc-in" : undefined}
+      onError={() => setFailed(src)} style={{ display: "block", width: size, height: size, objectFit: "contain" }} />
+  );
+}
+
+function Silhouette({ model, tint = "#E8E3DD", size = 40, draw = false, ink = "#1E1A1D" }) {
   const sw = 2.2;
   if (model === "?") {
     return (

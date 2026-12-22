@@ -9,7 +9,7 @@ import {
   Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus, CaretLeft, CaretRight, PencilSimple,
 } from "@phosphor-icons/react";
 import { CATEGORIES, BRANDS, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_KEY, shortHash } from "../InventarioNespresso";
-import { MachineIcon, MACHINE_CSS } from "../machines";
+import { MachineIcon, MACHINE_CSS, preloadMachines } from "../machines";
 import { setUpdateBusy, updateWhenFree } from "../autoUpdate";
 import {
   FORMATS, acceptCode, mergeCodes, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
@@ -240,6 +240,7 @@ export default function ScanDemo() {
   };
   pausedRef.current = !!unknown || typing || sending;
 
+  useEffect(() => { const t = setTimeout(preloadMachines, 600); return () => clearTimeout(t); }, []);
   useEffect(() => { localStorage.setItem(TALLY_KEY, JSON.stringify(tally)); }, [tally]);
   useEffect(() => { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); }, [order]);
   useEffect(() => { if (!Object.keys(tally).length && Object.keys(order).length) setOrder({}); }, [tally]);
@@ -630,7 +631,7 @@ export default function ScanDemo() {
             <div key={flash.key} className="sd-card absolute pointer-events-none" style={{ left: "50%", top: 115, zIndex: 30, width: 280, borderRadius: 28, background: "rgba(255,255,255,.98)", boxShadow: "0 18px 48px rgba(0,0,0,.42)", textAlign: "center" }}>
               <div style={{ height: 50, borderRadius: "28px 28px 0 0", background: band }} />
               <div className={`${flash.ok ? "" : "mc-wobble"} flex items-center justify-center`} style={{ width: 96, height: 96, margin: "-48px auto 0", borderRadius: 26, background: "#fff", boxShadow: "0 4px 14px rgba(0,0,0,.16)" }}>
-                <MachineIcon model={flash.ok ? flash.t?.model : "?"} tint={sw || "#E8E3DD"} size={78} draw={flash.ok} ink={flash.ok ? "#1E1A1D" : "#8A5F00"} />
+                <MachineIcon model={flash.ok ? flash.t?.model : "?"} color={flash.t?.color} tint={sw || "#E8E3DD"} size={84} draw={flash.ok} ink={flash.ok ? "#1E1A1D" : "#8A5F00"} />
               </div>
               <div style={{ padding: "8px 18px 10px" }}>
                 <div className="flex items-center justify-center" style={{ gap: 4, fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", whiteSpace: "nowrap", color: flash.ok ? "#2E6B3C" : "#8A5F00" }}>
@@ -857,7 +858,7 @@ export default function ScanDemo() {
           <div key={known.key} role="status" className="sd-in w-full" style={{ maxWidth: 440, padding: 14, ...GLASS_CARD, background: "rgba(255,255,255,.88)", borderRadius: 26, boxShadow: "inset 0 1px 0 #fff, 0 12px 34px rgba(30,26,29,.18)" }}>
             <div className="flex items-center" style={{ gap: 14 }}>
               <div className="flex items-center justify-center flex-shrink-0" style={{ width: 92, height: 92, borderRadius: 22, background: "linear-gradient(160deg,#F6F3EF,#E9E4DE)", boxShadow: "inset 0 0 0 1px rgba(30,26,29,.05)" }}>
-                <MachineIcon model={known.t.model} tint={swatchFor(known.t.color) || "#E8E3DD"} size={74} draw />
+                <MachineIcon model={known.t.model} color={known.t.color} tint={swatchFor(known.t.color) || "#E8E3DD"} size={82} draw />
               </div>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <span className="inline-flex items-center" style={{ gap: 5, background: "#E4F1E6", color: "#2E6B3C", borderRadius: 999, padding: "3px 10px 3px 7px", fontSize: 12, fontWeight: 600 }}><Check size={13} weight="bold" /> Ya registrado</span>
@@ -983,7 +984,7 @@ function AssignSheet({ code, onPick, onSkip }) {
         )}
         <span key={model?.model || "?"} className={model ? "mc-pop flex-shrink-0 flex items-center justify-center" : "mc-wobble flex-shrink-0 flex items-center justify-center"}
           style={{ width: 52, height: 52, borderRadius: 14, background: "#fff", boxShadow: "0 1px 2px rgba(30,26,29,.06),0 4px 14px rgba(30,26,29,.06)" }}>
-          <MachineIcon model={model ? model.model : "?"} size={42} ink={model ? "#1E1A1D" : "#8A5F00"} />
+          <MachineIcon model={model ? model.model : "?"} size={model ? 46 : 42} ink={model ? "#1E1A1D" : "#8A5F00"} />
         </span>
         <div style={{ minWidth: 0 }}>
           <p style={{ fontSize: 12, fontWeight: 650, color: "#8A5F00", textTransform: "uppercase", letterSpacing: ".08em" }}>
