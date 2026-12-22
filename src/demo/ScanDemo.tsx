@@ -51,8 +51,10 @@ const ZONES = [["fuera", "Mostrador", "Fuera del POS", Storefront], ["dentro", "
 const BOX = { w: 0.92, h: 0.4 };
 // guía: barras tenues dentro del recuadro, para que se entienda que el código debe llenarlo
 const GHOST_BARS = [2, 1, 1, 3, 1, 2, 1, 1, 2, 3, 1, 1, 2, 1, 3, 1, 2, 1, 1, 2, 1, 3, 1, 1, 2, 1, 2, 3, 1, 1, 2, 1, 1, 3, 2, 1];
-const ROT_STEPS = [90, 45, -45]; // giros que se prueban, por turnos, cuando el recuadro tal cual no lee
-const EXTRA_STEPS = [90, 45, "wide", -45]; // un intento extra por fotograma fallido, por turnos
+// intentos extra cuando el recuadro tal cual no lee, por turnos (dos por fotograma). 22 dic (Yomer): con solo 90/45/-45
+// fallaban las etiquetas a ~20-25° y ~65-75°; «zoom» = recuadro ampliado para códigos pequeños (caja lejos)
+const EXTRA_STEPS = [90, 67, "zoom", -67, 45, -45, 22, -22, "wide"];
+const STEP_LOG = { zoom: 1, wide: 0 }; // cómo se guarda en «rot» (tiempos/lecturas): 1 = ampliado
 
 const CSS = `
 @keyframes sd-sweep { 0% { top: 8% } 50% { top: 88% } 100% { top: 8% } }
@@ -409,7 +411,12 @@ export default function ScanDemo() {
           if (h && now - h.snapAt > 700) { h.img = snap(canvas); h.snapAt = now; } // por si suelta sin leer
           // solo cuentan los códigos que aceptamos: el número de serie («260 …») u otras barras de la etiqueta no deben
           // cortar la búsqueda ni fijar un giro (22 dic: lecturas de 2–6 s con la etiqueta de lado)
-          const good = (list) => list.map((b) => acceptCode(b.format, b.rawValue)).find(Boolean) || null;
+          // si en el mismo fotograma salen dos códigos distintos (22 dic: el lector a veces da un EAN falso con dígito de
+          // control válido junto al bueno), se prefiere uno ya conocido
+          const good = (list) => {
+            const ok = list.map((b) => acceptCode(b.format, b.rawValue)).filter(Boolean);
+            return ok.find((c) => codesRef.current[c]) || ok[0] || null;
+          };
           // recorte girado: un cuadrado centrado en el recuadro, girado para poner las barras en horizontal
           const rotated = (angle) => {
             const side = sw, k = Math.min(1, 900 / side), out = Math.round(side * k);
@@ -420,26 +427,34 @@ export default function ScanDemo() {
             ctx.restore();
             return detect(canvas);
           };
+          // ampliado: el recuadro a 1,5× con suavizado. Códigos pequeños (caja lejos, 22 dic, Carlos) que tal cual no se leen
+          const zoomed = () => {
+            const k = Math.min(1.5, 1600 / sw);
+            canvas.width = Math.round(sw * k); canvas.height = Math.round(sh * k);
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+            return detect(canvas);
+          };
+          const wide = () => {
+            const fw = Math.round(Math.min(vw, cw / s)), fx = Math.max(0, ox / s);
+            canvas.width = fw; canvas.height = Math.round(sh);
+            ctx.drawImage(v, fx, sy, fw, sh, 0, 0, canvas.width, canvas.height);
+            return detect(canvas);
+          };
+          const tryStep = (step) => (step === "wide" ? wide() : step === "zoom" ? zoomed() : rotated(step));
           let code = null, rot = 0;
-          // si un giro ya leyó en esta pulsación, se prueba primero ese giro para confirmar enseguida (doble lectura)
-          if (h?.stick != null) { code = good(await rotated(h.stick)); if (code) rot = h.stick; }
+          // si un intento extra ya leyó en esta pulsación, se repite primero para confirmar enseguida (doble lectura)
+          if (h?.stick != null) { code = good(await tryStep(h.stick)); if (code) rot = STEP_LOG[h.stick] ?? h.stick; }
           if (!code) {
             if (h?.stick != null) { canvas.width = Math.round(sw); canvas.height = Math.round(sh); ctx.drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height); }
             code = good(await detect(canvas));
           }
-          if (!code) {
-            // un intento extra en cada fotograma fallido, por turnos: todo el ancho (GS1-128 largos), 90°, 45°, -45°
-            // (antes: cada giro solo una vez de cada 9 fotogramas, y con un giro por fotograma de cada 3)
+          // dos intentos extra en cada fotograma fallido, por turnos (EXTRA_STEPS): cada uno vuelve cada ~5 fotogramas
+          for (let i = 0; !code && i < 2; i++) {
             const step = EXTRA_STEPS[n++ % EXTRA_STEPS.length];
-            if (step === "wide") {
-              const fw = Math.round(Math.min(vw, cw / s)), fx = Math.max(0, ox / s);
-              canvas.width = fw; canvas.height = Math.round(sh);
-              ctx.drawImage(v, fx, sy, fw, sh, 0, 0, canvas.width, canvas.height);
-              code = good(await detect(canvas));
-            } else if (step !== h?.stick) {
-              code = good(await rotated(step));
-              if (code) { rot = step; if (h) h.stick = step; }
-            }
+            if (step === h?.stick) continue;
+            code = good(await tryStep(step));
+            if (code) { rot = STEP_LOG[step] ?? step; if (h) h.stick = step; }
           }
           if (h && code) h.rot = rot; // si la lectura buena salió girada, para medirlo
           code = confirmRef.current(code);

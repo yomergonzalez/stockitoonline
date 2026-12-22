@@ -20,7 +20,9 @@ export const gs1Gtin = (raw) => {
 export const acceptCode = (format, raw) => {
   const v = String(raw || "").trim();
   if (format === "ean_13") return /^\d{13}$/.test(v) ? v : null;
-  if (/^55N/i.test(v)) return v.toUpperCase();
+  // SKU de De'Longhi: «55N0000078», a veces con sufijo de lote («55N0000078-S660504», Carlos 22 dic): solo cuenta el SKU
+  const sku = /^55N\d+/i.exec(v);
+  if (sku) return sku[0].toUpperCase();
   return format === "code_39" ? null : gs1Gtin(v);
 };
 
