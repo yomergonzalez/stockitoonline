@@ -14,7 +14,7 @@ import { MachineIcon, MACHINE_CSS, preloadMachines } from "../machines";
 import { setUpdateBusy, updateWhenFree } from "../autoUpdate";
 import {
   FORMATS, acceptCode, mergeCodes, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, sendTimingLeaving, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
-  bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage, countSoFar,
+  isBack, pickMainBack, bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage, countSoFar,
 } from "./scanLogic";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
@@ -30,6 +30,9 @@ const SHARED_KEY = "scan-demo-compartidos"; // copia de la lista de todos (Cloud
 const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
 const REMOVED_KEY = "scan-demo-borrados"; // códigos borrados en este móvil (también los de serie)
 const SES = Math.random().toString(36).slice(2, 10); // una visita al escáner (carga de página)
+const LENS_KEY = "scan-demo-lente"; // "auto" (lo que elija iOS) | "principal" (solo la cámara trasera normal), prueba 22 dic
+/* De cerca, iOS 17+ cambia sola a la gran angular y recorta (WebKit 262416): la imagen pierde nitidez y los códigos de
+   barras finas (55N de De'Longhi) dejan de leerse. «Principal» abre la cámara trasera simple, sin ese cambio. */
 const SOUND_KEY = "scan-demo-sonido"; // true = suena también con el iPhone en silencio (Yomer, 22 dic) · false = sin sonido
 const TORCH_KEY = "scan-demo-linterna"; // "auto" (sin luz y se enciende si no lee en 1 s o está oscuro) | "fija" | "no", por móvil
 const ORDER_KEY = "scan-demo-orden"; // { "cat/model/brand/color": ms } última vez que sumó: la lista va de la más reciente a la más antigua
@@ -272,7 +275,7 @@ export default function ScanDemo() {
   const logHard = (outcome, ms, img, code = "", extra = {}) => {
     const { device, nick } = who();
     if (!device || !isHardRead(outcome, ms)) return;
-    sendHardRead({ device, mode: modeRef.current, outcome, ms: Math.round(ms), code, torch: tagNow(), rot: holdRef.current?.rot || 0, ua: navigator.userAgent, img: img || "", nick, ...extra })
+    sendHardRead({ device, mode: modeRef.current, outcome, ms: Math.round(ms), code, torch: tagNow(), rot: holdRef.current?.rot || 0, ua: `${navigator.userAgent} · cam: ${camInfoRef.current} · lente: ${lensRef.current}`.slice(0, 200), img: img || "", nick, ...extra })
       .then(() => setHard(null)) // se vuelve a pedir (con fotos solo si la lista está abierta)
       .catch(() => {});
   };
@@ -373,18 +376,39 @@ export default function ScanDemo() {
   };
 
   const startingRef = useRef(false);
+  const [lens, setLens] = useState(() => (load(LENS_KEY, "auto") === "principal" ? "principal" : "auto"));
+  const lensRef = useRef(lens); lensRef.current = lens;
+  const [lensChoice, setLensChoice] = useState(false); // solo si el móvil tiene varias cámaras traseras
+  const camInfoRef = useRef(""); // qué cámara y resolución da el navegador, va con cada lectura difícil (ua)
+  const toggleLens = () => {
+    const next = lens === "auto" ? "principal" : "auto";
+    lensRef.current = next; setLens(next);
+    localStorage.setItem(LENS_KEY, JSON.stringify(next));
+    streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null;
+    setCam("off"); setTimeout(startCam, 50);
+  };
   const startCam = async () => {
     if (startingRef.current || streamRef.current) return; // nunca dos cámaras a la vez
     startingRef.current = true;
     unlockAudio();
     setCam("starting"); setCamErr("");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-      });
+      const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+      let stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, ...size } });
+      // con permiso ya hay nombres de cámaras: ¿hay más de una trasera? entonces se puede elegir la principal
+      try {
+        const devs = await navigator.mediaDevices.enumerateDevices();
+        const main = pickMainBack(devs), backs = devs.filter((d) => d.kind === "videoinput" && isBack(d.label || "")).length;
+        setLensChoice(backs > 1 && main ? true : false);
+        const cur = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
+        if (lensRef.current === "principal" && main && main.deviceId !== cur) {
+          stream.getTracks().forEach((t) => t.stop());
+          stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: { exact: main.deviceId }, ...size } });
+        }
+      } catch {}
       streamRef.current = stream;
       const track = stream.getVideoTracks()[0];
+      try { const st = track.getSettings?.() || {}; camInfoRef.current = `${track.label || "?"} ${st.width || "?"}x${st.height || "?"}${st.zoom ? ` zoom ${st.zoom}` : ""}`; } catch {}
       // si iOS corta la cámara (llamada, bloqueo, otra app), se vuelve a abrir sola en vez de quedarse congelada
       track.addEventListener("ended", () => { if (streamRef.current === stream) { streamRef.current = null; setCam("off"); setTimeout(startCam, 300); } });
       try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch {}
@@ -683,6 +707,13 @@ export default function ScanDemo() {
                     style={{ height: 40, gap: 5, padding: "0 12px 0 10px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: torchMode === "fija" ? C.ink : "#fff", ...(torchMode === "fija" ? { background: "#FFE9A8" } : DARK_GLASS) }}>
                     <Flashlight size={18} weight={torchMode === "fija" ? "fill" : "regular"} style={{ opacity: torchMode === "no" ? 0.5 : 1 }} />
                     {{ auto: "Auto", fija: "Siempre", no: "Apagada" }[torchMode]}
+                  </button>
+                )}
+                {/* prueba de lente (22 dic): solo en los móviles de Yomer (la lista de lecturas solo carga para él) */}
+                {hardOk && lensChoice && (
+                  <button onClick={toggleLens} aria-label={`Lente: ${lens === "auto" ? "automática (iOS elige)" : "principal fija"}. Tocar para cambiar`}
+                    className="flex items-center justify-center" style={{ height: 40, padding: "0 12px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: "#fff", ...DARK_GLASS }}>
+                    {lens === "auto" ? "Lente auto" : "Lente 1×"}
                   </button>
                 )}
                 <button onClick={toggleSound} aria-label={sound ? "Sonido activado, suena también en silencio. Tocar para quitarlo" : "Sonido quitado. Tocar para activarlo"} aria-pressed={sound}
