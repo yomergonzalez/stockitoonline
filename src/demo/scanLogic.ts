@@ -182,7 +182,27 @@ export const pickMainBack = (devs) => {
   const plain = back.filter((d) => !/triple|dual|doble|ultra|gran angular|wide|tele/i.test(d.label));
   return (plain.length ? plain : back).sort((a, b) => a.label.length - b.label.length)[0] || null;
 };
-export const sendTiming = (t) => post("/lecturas/tiempo", t);
+/* Filas de tiempos que no llegan (sin red en el almacén, 22 dic) se guardan y se reenvían luego: si no, un corte de
+   red se ve igual que «no pasó nada». Máximo QUEUE_MAX filas; cada una lleva cuándo pasó (at) */
+const QUEUE_KEY = "scan-demo-pendientes", QUEUE_MAX = 300;
+const readQueue = () => { try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]") || []; } catch { return []; } };
+const writeQueue = (q) => { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q.slice(-QUEUE_MAX))); } catch {} };
+export const queueTiming = (t) => writeQueue([...readQueue(), t]);
+let flushing = false;
+export const flushTimings = async () => {
+  if (flushing) return; flushing = true;
+  try {
+    let q = readQueue();
+    while (q.length) {
+      await post("/lecturas/tiempo", q[0]);
+      q = readQueue().slice(1); writeQueue(q);
+    }
+  } catch {} finally { flushing = false; }
+};
+export const sendTiming = (t) => {
+  const row = { ...t, at: t.at || new Date().toISOString() };
+  return post("/lecturas/tiempo", row).then((r) => { flushTimings(); return r; }, (e) => { queueTiming(row); throw e; });
+};
 /* al salir del escáner: fetch con keepalive para que llegue aunque la página se cierre */
 export const sendTimingLeaving = (t) => { try { fetch(`${CODES_API}/lecturas/tiempo`, { method: "POST", keepalive: true, headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(t) }).catch(() => {}); } catch {} };
 /* códigos por aprobar (solo Yomer) */

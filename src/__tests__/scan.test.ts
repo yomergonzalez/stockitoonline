@@ -263,3 +263,14 @@ describe("lente principal", () => {
     expect(pickMainBack([v("f", "Front Camera")])).toBeNull();
   });
 });
+
+import { whenSent } from "../../worker/src/index.js";
+describe("filas que llegan tarde (sin red)", () => {
+  it("guarda la hora del móvil si es de los 3 últimos días", () => {
+    const now = Date.parse("2026-12-22T12:00:00Z");
+    expect(whenSent("2026-12-22T11:30:48.123Z", now)).toBe("2026-12-22 11:30:48");
+    expect(whenSent("2026-12-10T11:30:48Z", now)).toBe(null);
+    expect(whenSent("2026-12-23T11:30:48Z", now)).toBe(null);
+    expect(whenSent("", now)).toBe(null);
+  });
+});

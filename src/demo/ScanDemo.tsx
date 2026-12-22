@@ -13,7 +13,7 @@ import { CATEGORIES, BRANDS, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_
 import { MachineIcon, MACHINE_CSS, preloadMachines } from "../machines";
 import { setUpdateBusy, updateWhenFree } from "../autoUpdate";
 import {
-  FORMATS, acceptCode, mergeCodes, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, sendTimingLeaving, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
+  FORMATS, flushTimings, acceptCode, mergeCodes, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, sendTimingLeaving, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
   isBack, pickMainBack, bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage, countSoFar,
 } from "./scanLogic";
 
@@ -40,6 +40,19 @@ const SOUND_KEY = "scan-demo-sonido"; // true = suena también con el iPhone en 
 const TORCH_KEY = "scan-demo-linterna"; // "auto" (sin luz y se enciende solo si está oscuro) | "fija" | "no", por móvil
 const ORDER_KEY = "scan-demo-orden"; // { "cat/model/brand/color": ms } última vez que sumó: la lista va de la más reciente a la más antigua
 const PENDING_KEY = "scan-demo-pendientes"; // aprendidos aquí que aún no llegaron a la lista de todos
+/* rastro de lo que puede parar el escáner (22 dic: a Carlos se le paró dos días a mitad del conteo sin dejar nada):
+   errores, cámara congelada, página que iOS cerró y volvió a abrir, y códigos que pidieron registrarse. Va a tiempos
+   (outcome error | recarga | desconocido, code = detalle corto); si no hay red, se guarda y se manda luego */
+let reports = 0;
+const report = (outcome, detail = "", mode = "contar") => {
+  try {
+    const device = localStorage.getItem("conteo-dispositivo") || "";
+    if (!device || (outcome === "error" && reports++ >= 8)) return;
+    if (outcome === "cerrado") { sendTimingLeaving({ device, mode, outcome, ms: 0, code: String(detail).slice(0, 60), ses: SES, at: new Date().toISOString() }); return; }
+    sendTiming({ device, mode, outcome, ms: 0, code: String(detail).slice(0, 60), ses: SES }).catch(() => {});
+  } catch {}
+};
+const ALIVE_KEY = "scan-demo-vivo"; // { ses, at, n }: la página estaba a la vista; se borra al salir bien
 const who = () => ({ nick: localStorage.getItem("conteo-apodo") || "", device: localStorage.getItem("conteo-dispositivo") || "" });
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 
@@ -85,6 +98,8 @@ const CSS = `
 .sd-stamp { animation: sd-stamp 1.25s ease-out both }
 .sd-ring { animation: sd-ring 1s ease-out infinite }
 .sd-in { animation: sd-in .22s ease-out }
+@keyframes sd-shake { 0%, 100% { transform: none } 20% { transform: translateX(-8px) } 40% { transform: translateX(7px) } 60% { transform: translateX(-5px) } 80% { transform: translateX(3px) } }
+.sd-shake { animation: sd-shake .4s ease-in-out }
 @media (prefers-reduced-motion: reduce) { .sd-sweep, .sd-pop, .sd-ring, .sd-in, .sd-burst, .sd-tint, .sd-stamp { animation: none } .sd-card { animation: none; transform: translate(-50%,-50%) } .sd-card2 { animation: none } }
 `;
 
@@ -105,9 +120,9 @@ const unlockAudio = () => {
     if (audioCtx.state === "suspended") audioCtx.resume();
   } catch {}
 };
-const note = (freq, at, dur, vol) => {
+const note = (freq, at, dur, vol, type = "sine") => {
   const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-  o.type = "sine"; o.frequency.value = freq;
+  o.type = type; o.frequency.value = freq;
   g.gain.setValueAtTime(0.0001, at);
   g.gain.exponentialRampToValueAtTime(vol, at + 0.008); // ataque corto, sin clic
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
@@ -119,14 +134,20 @@ const chime = (ok = true) => {
     audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
     const t = audioCtx.currentTime + 0.01;
     if (ok) { note(1318.5, t, 0.12, 0.12); note(1975.5, t + 0.07, 0.22, 0.1); } // Mi6 → Si6, sube: «hecho»
-    else { note(659.3, t, 0.16, 0.1); note(523.3, t + 0.12, 0.28, 0.09); } // Mi5 → Do5, baja: «¿qué es?»
+    // código nuevo: tres pitidos iguales, más fuertes y con más cuerpo (Yomer, 22 dic: el de antes, dos notas suaves que
+    // bajaban, se confundía con el bueno y Carlos pudo no notar que el escáner esperaba a que eligiera el modelo)
+    else for (let i = 0; i < 3; i++) note(587.3, t + i * 0.16, 0.11, 0.2, "triangle"); // Re5 ×3: «¡eh, mira!»
   } catch {}
 };
 
 /* foto pequeña del recuadro (JPEG, máx. 480 px de ancho) para las lecturas difíciles */
+/* lienzos reutilizados (22 dic): en iPhone cada <canvas> nuevo reserva memoria que Safari tarda en soltar; con cientos de
+   lecturas seguidas la página se puede quedar sin memoria y iOS la cierra (Carlos se quedó sin escáner a mitad) */
+const reuse = {};
+const scratch = (name) => (reuse[name] ||= document.createElement("canvas"));
 const snap = (src) => {
   try {
-    const k = Math.min(1, 480 / src.width), c = document.createElement("canvas");
+    const k = Math.min(1, 480 / src.width), c = scratch("snap");
     c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
     c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
     return c.toDataURL("image/jpeg", 0.7);
@@ -139,7 +160,7 @@ const MAX_IMG = 240000;
 const snapFull = (src) => {
   try {
     for (const [k, q] of [[1, 0.9], [1, 0.8], [1, 0.65], [0.8, 0.65], [0.6, 0.65]]) {
-      const c = document.createElement("canvas");
+      const c = scratch("full");
       c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
       c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
       const u = c.toDataURL("image/jpeg", q);
@@ -150,7 +171,7 @@ const snapFull = (src) => {
 };
 const copyCanvas = (src, dst) => {
   try {
-    dst ||= document.createElement("canvas");
+    dst ||= scratch("raw");
     dst.width = src.width; dst.height = src.height;
     dst.getContext("2d").drawImage(src, 0, 0);
     return dst;
@@ -228,6 +249,8 @@ export default function ScanDemo() {
     (ok ? approveProposal(p.id, d).then((list) => setShared(list)) : rejectProposal(p.id, d)).catch(() => { setToast({ text: "No se pudo, prueba otra vez" }); setProps(null); });
   };
   const registering = mode === "registrar" && canRegister;
+  const canRegisterRef = useRef(canRegister);
+  canRegisterRef.current = canRegister;
   const modeRef = useRef(mode);
   modeRef.current = registering ? "registrar" : "contar";
   const [recent, setRecent] = useState([]); // registrados en esta sesión: [{ code, t, isNew }]
@@ -346,6 +369,9 @@ export default function ScanDemo() {
         setPending((p) => p.filter((c) => c !== code));
       }
       setShared(list);
+      // en los móviles que borran en el servidor (Carlos, Yomer), un código que vuelve a estar en la lista es que alguien
+      // lo registró otra vez: deja de estar oculto aquí
+      if (canRegisterRef.current) setRemoved((p) => { const n = p.filter((c) => !list[c]); return n.length === p.length ? p : n; });
     } catch {}
   };
   useEffect(() => { sync(); window.addEventListener("online", sync); return () => window.removeEventListener("online", sync); }, []);
@@ -390,6 +416,7 @@ export default function ScanDemo() {
     } else {
       buzz(120); chime(false);
       setFlash({ ok: false, key: Date.now() });
+      report("desconocido", code, modeRef.current); // qué caja pidió registrarse (22 dic: a Carlos le pidió una de ayer)
       setUnknown(code);
     }
   };
@@ -439,7 +466,7 @@ export default function ScanDemo() {
       const track = stream.getVideoTracks()[0];
       try { const st = track.getSettings?.() || {}; camInfoRef.current = `${track.label || "?"} ${st.width || "?"}x${st.height || "?"}${st.zoom ? ` zoom ${st.zoom}` : ""}`; } catch {}
       // si iOS corta la cámara (llamada, bloqueo, otra app), se vuelve a abrir sola en vez de quedarse congelada
-      track.addEventListener("ended", () => { if (streamRef.current === stream) { streamRef.current = null; setCam("off"); setTimeout(startCam, 300); } });
+      track.addEventListener("ended", () => { if (streamRef.current === stream) { report("error", "camara ended"); streamRef.current = null; setCam("off"); setTimeout(startCam, 300); } });
       try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch {}
       try { if (track.getCapabilities?.().torch) setHasTorch(true); } catch {}
       const v = videoRef.current;
@@ -447,6 +474,7 @@ export default function ScanDemo() {
       await v.play();
       setCam("on");
     } catch (e) {
+      report("error", `camara ${e?.name || ""} ${e?.message || ""}`.trim());
       setCam("error");
       setCamErr(e?.name === "NotAllowedError" ? "No hay permiso para la cámara. En Safari: «aA» › Ajustes del sitio web › Cámara › Permitir. O sigue contando a mano." : "No se pudo abrir la cámara. Sigue contando a mano.");
     } finally { startingRef.current = false; }
@@ -472,8 +500,10 @@ export default function ScanDemo() {
   useEffect(() => {
     if (cam !== "on") return;
     let detector = new BarcodeDetector({ formats: FORMATS });
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    // un lienzo por tipo de recorte, para no cambiar de tamaño (y reservar memoria) varias veces por fotograma
+    const mk = (name) => { const c = scratch(`tick-${name}`); return [c, c.getContext("2d", { willReadFrequently: true })]; };
+    const [canvas, ctx] = mk("box"), [cR, xR] = mk("rot"), [cZ, xZ] = mk("zoom"), [cW, xW] = mk("wide");
+    const size = (c, w, h) => { if (c.width !== w) c.width = w; if (c.height !== h) c.height = h; };
     let alive = true, busy = false, timer, n = 0;
     // si el lector se cuelga (no contesta en 3 s), se descarta y se crea otro: antes el bucle se quedaba parado para siempre
     const detect = (src) => Promise.race([
@@ -492,7 +522,7 @@ export default function ScanDemo() {
           const ox = (vw * s - cw) / 2, oy = (vh * s - ch) / 2;
           const bw = cw * BOX.w, bh = ch * BOX.h, bx = (cw - bw) / 2, by = (ch - bh) / 2;
           const sx = (bx + ox) / s, sy = (by + oy) / s, sw = bw / s, sh = bh / s;
-          canvas.width = Math.round(sw); canvas.height = Math.round(sh);
+          size(canvas, Math.round(sw), Math.round(sh));
           ctx.drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
           const h = holdRef.current, now = performance.now();
           // linterna «auto»: primero sin luz (el reflejo en el blanco confunde al lector); se enciende si tarda o está oscuro
@@ -513,35 +543,32 @@ export default function ScanDemo() {
           // recorte girado: un cuadrado centrado en el recuadro, girado para poner las barras en horizontal
           const rotated = (angle) => {
             const side = sw, k = Math.min(1, 900 / side), out = Math.round(side * k);
-            canvas.width = out; canvas.height = out;
-            ctx.save();
-            ctx.translate(out / 2, out / 2); ctx.rotate((-angle * Math.PI) / 180); ctx.scale(k, k);
-            ctx.drawImage(v, sx + sw / 2 - side / 2, sy + sh / 2 - side / 2, side, side, -side / 2, -side / 2, side, side);
-            ctx.restore();
-            return detect(canvas);
+            size(cR, out, out); xR.clearRect(0, 0, out, out);
+            xR.save();
+            xR.translate(out / 2, out / 2); xR.rotate((-angle * Math.PI) / 180); xR.scale(k, k);
+            xR.drawImage(v, sx + sw / 2 - side / 2, sy + sh / 2 - side / 2, side, side, -side / 2, -side / 2, side, side);
+            xR.restore();
+            return detect(cR);
           };
           // ampliado: el recuadro a 1,5× con suavizado. Códigos pequeños (caja lejos, 22 dic, Carlos) que tal cual no se leen
           const zoomed = () => {
             const k = Math.min(1.5, 1600 / sw);
-            canvas.width = Math.round(sw * k); canvas.height = Math.round(sh * k);
-            ctx.imageSmoothingQuality = "high";
-            ctx.drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-            return detect(canvas);
+            size(cZ, Math.round(sw * k), Math.round(sh * k));
+            xZ.imageSmoothingQuality = "high";
+            xZ.drawImage(v, sx, sy, sw, sh, 0, 0, cZ.width, cZ.height);
+            return detect(cZ);
           };
           const wide = () => {
             const fw = Math.round(Math.min(vw, cw / s)), fx = Math.max(0, ox / s);
-            canvas.width = fw; canvas.height = Math.round(sh);
-            ctx.drawImage(v, fx, sy, fw, sh, 0, 0, canvas.width, canvas.height);
-            return detect(canvas);
+            size(cW, fw, Math.round(sh));
+            xW.drawImage(v, fx, sy, fw, sh, 0, 0, cW.width, cW.height);
+            return detect(cW);
           };
           const tryStep = (step) => (step === "wide" ? wide() : step === "zoom" ? zoomed() : rotated(step));
           let code = null, rot = 0;
           // si un intento extra ya leyó en esta pulsación, se repite primero para confirmar enseguida (doble lectura)
           if (h?.stick != null) { code = good(await tryStep(h.stick)); if (code) rot = STEP_LOG[h.stick] ?? h.stick; }
-          if (!code) {
-            if (h?.stick != null) { canvas.width = Math.round(sw); canvas.height = Math.round(sh); ctx.drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height); }
-            code = good(await detect(canvas));
-          }
+          if (!code) code = good(await detect(canvas));
           // dos intentos extra en cada fotograma fallido, por turnos (EXTRA_STEPS): cada uno vuelve cada ~5 fotogramas
           for (let i = 0; !code && i < 2; i++) {
             const step = EXTRA_STEPS[n++ % EXTRA_STEPS.length];
@@ -561,14 +588,50 @@ export default function ScanDemo() {
             if (modeRef.current === "contar" && prev && prev.code === code && at - prev.at < DUP_MS) handleRef.current(code, { dup: true });
             else handleRef.current(code);
           }
-        } catch {}
+        } catch (e) { report("error", `lectura: ${e?.message || e}`); }
         busy = false;
       }
       timer = setTimeout(tick, 120);
     };
     tick();
-    return () => { alive = false; clearTimeout(timer); };
+    /* vigilante: si el vídeo deja de avanzar 3 s con la página a la vista (pista «muted», cámara congelada), se reabre
+       la cámara y se apunta. Como mucho 3 veces por minuto, para no entrar en bucle */
+    let lastT = -1, still = 0, restarts = [];
+    const dog = setInterval(() => {
+      const v = videoRef.current;
+      if (!alive || !v || document.visibilityState !== "visible" || !streamRef.current) { still = 0; lastT = -1; return; }
+      const t = v.currentTime;
+      still = t === lastT ? still + 1 : 0; lastT = t;
+      if (still < 3) return;
+      still = 0;
+      const now = Date.now(); restarts = restarts.filter((x) => now - x < 60000);
+      if (restarts.length >= 3) return;
+      restarts.push(now);
+      const tr = streamRef.current?.getVideoTracks()[0];
+      report("error", `camara parada${tr?.muted ? " muted" : ""}${v.paused ? " pausa" : ""} ${tr?.readyState || "?"}`);
+      streamRef.current?.getTracks().forEach((x) => x.stop()); streamRef.current = null;
+      setCam("off"); setTimeout(startCam, 300);
+    }, 1000);
+    return () => { alive = false; clearTimeout(timer); clearInterval(dog); };
   }, [cam]);
+  /* ¿la visita anterior acabó sin salir? (iOS cierra la página por memoria y la vuelve a abrir): se apunta una vez */
+  useEffect(() => {
+    const prev = load(ALIVE_KEY, null);
+    if (prev && prev.ses !== SES && Date.now() - prev.at < 10 * 60000) report("recarga", `${prev.ses} hace ${Math.round((Date.now() - prev.at) / 1000)}s cajas ${prev.n}`);
+    const beat = () => { if (document.visibilityState === "visible") localStorage.setItem(ALIVE_KEY, JSON.stringify({ ses: SES, at: Date.now(), n: leftRef.current })); };
+    let gone = false;
+    const bye = () => { localStorage.removeItem(ALIVE_KEY); if (!gone) { gone = true; report("cerrado", `cajas ${leftRef.current}`, modeRef.current); } };
+    const vis = () => { if (document.visibilityState === "visible") { if (gone) { gone = false; report("abierto", `vuelve cajas ${leftRef.current}`, modeRef.current); } beat(); } else bye(); };
+    beat();
+    report("abierto", `cajas ${leftRef.current}`, modeRef.current);
+    const t = setInterval(beat, 5000);
+    document.addEventListener("visibilitychange", vis); window.addEventListener("pagehide", bye);
+    const onErr = (e) => report("error", `js: ${e?.message || e?.reason?.message || e?.reason || "?"}`);
+    window.addEventListener("error", onErr); window.addEventListener("unhandledrejection", onErr);
+    flushTimings();
+    window.addEventListener("online", flushTimings);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); window.removeEventListener("pagehide", bye); window.removeEventListener("error", onErr); window.removeEventListener("unhandledrejection", onErr); window.removeEventListener("online", flushTimings); };
+  }, []);
 
   useEffect(() => () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; }, []);
   // al volver a la página: si la cámara murió mientras tanto, reabrirla; si el vídeo se quedó en pausa, seguir
@@ -597,7 +660,9 @@ export default function ScanDemo() {
     setShared((p) => { const n = { ...p }; delete n[code]; return n; });
     setRemoved((p) => (p.includes(code) ? p : [...p, code]));
     setRecent((r) => r.filter((x) => x.code !== code));
-    deleteCode(code, who()).then((list) => setShared(list)).catch(() => { if (!quiet) setToast({ text: "Borrado solo en este móvil" }); });
+    // borrado también en el servidor: ya no hace falta ocultarlo aquí (antes quedaba oculto para siempre, aunque
+    // alguien lo volviera a registrar, y este móvil lo pedía una y otra vez; 22 dic)
+    deleteCode(code, who()).then((list) => { setShared(list); setRemoved((p) => p.filter((c) => c !== code)); }).catch(() => { if (!quiet) setToast({ text: "Borrado solo en este móvil" }); });
   };
 
   const assign = (t) => {
@@ -1175,7 +1240,7 @@ export default function ScanDemo() {
           <button onClick={() => setDiscarding(null)} className="w-full" style={{ marginTop: 10, borderRadius: 999, padding: "14px 16px", fontWeight: 600, fontSize: 16, color: C.ink, ...WHITE_GLASS }}>Cancelar</button>
         </BottomSheet>
       )}
-      {unknown && <AssignSheet code={unknown} onPick={assign} onSkip={() => setUnknown(null)} />}
+      {unknown && <AssignSheet code={unknown} onPick={assign} onSkip={() => { report("desconocido", `${unknown} saltado`, modeRef.current); setUnknown(null); }} />}
       {typing && <TypeSheet onClose={() => setTyping(false)} onCode={(c) => { setTyping(false); logTiming("tecleado", 0, c); handleCode(c); }} />}
       {sending && <SendSheet total={total} zonesOn={zonesOn} onClose={() => setSending(false)} onSend={sendToCount} />}
     </div>
@@ -1247,6 +1312,10 @@ function SendSheet({ total, zonesOn, onClose, onSend }) {
 function AssignSheet({ code, onPick, onSkip }) {
   /* dos pasos, como en la app: 1) qué modelo; 2) marca y color en una sola lista (un toque elige) */
   const [model, setModel] = useState(null); // { cat, model }
+  // tocar fuera de la hoja (p. ej. queriendo pulsar el botón de leer) no la cierra: vuelve a sonar y se sacude, para que se
+  // vea que el escáner espera aquí (22 dic). Para seguir sin elegir, «Ahora no · seguir escaneando»
+  const [nudge, setNudge] = useState(0);
+  const poke = () => { chime(false); buzz(80); setNudge((n) => n + 1); };
   const targets = allTargets();
   const variants = (cat, name) => targets.filter((t) => t.cat === cat && t.model === name);
   const pickModel = (cat, name) => {
@@ -1263,7 +1332,8 @@ function AssignSheet({ code, onPick, onSkip }) {
   const label = { fontSize: 12, fontWeight: 650, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em", margin: "16px 4px 6px" };
 
   return (
-    <BottomSheet onClose={onSkip} label="Código nuevo">
+    <BottomSheet onClose={poke} label="Código nuevo">
+      <div key={nudge} className={nudge ? "sd-shake" : ""}>
       <div className="flex items-center" style={{ gap: 10 }}>
         {model && (
           <button onClick={() => setModel(null)} aria-label="Volver a modelos" className="flex items-center justify-center flex-shrink-0"
@@ -1317,7 +1387,8 @@ function AssignSheet({ code, onPick, onSkip }) {
         );
       })}
 
-      <button onClick={onSkip} style={{ marginTop: 20, width: "100%", borderRadius: 999, padding: "12px 14px", color: C.muted, fontSize: 14, ...WHITE_GLASS }}>No es una máquina, ignorar</button>
+      <button onClick={onSkip} style={{ marginTop: 20, width: "100%", borderRadius: 999, padding: "12px 14px", color: C.muted, fontSize: 14, ...WHITE_GLASS }}>Ahora no · seguir escaneando</button>
+      </div>
     </BottomSheet>
   );
 }
