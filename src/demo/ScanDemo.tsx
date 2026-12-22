@@ -34,7 +34,7 @@ const LENS_KEY = "scan-demo-lente"; // "auto" (lo que elija iOS) | "principal" (
 /* De cerca, iOS 17+ cambia sola a la gran angular y recorta (WebKit 262416): la imagen pierde nitidez y los códigos de
    barras finas (55N de De'Longhi) dejan de leerse. «Principal» abre la cámara trasera simple, sin ese cambio. */
 const SOUND_KEY = "scan-demo-sonido"; // true = suena también con el iPhone en silencio (Yomer, 22 dic) · false = sin sonido
-const TORCH_KEY = "scan-demo-linterna"; // "auto" (sin luz y se enciende si no lee en 1 s o está oscuro) | "fija" | "no", por móvil
+const TORCH_KEY = "scan-demo-linterna"; // "auto" (sin luz y se enciende solo si está oscuro) | "fija" | "no", por móvil
 const ORDER_KEY = "scan-demo-orden"; // { "cat/model/brand/color": ms } última vez que sumó: la lista va de la más reciente a la más antigua
 const PENDING_KEY = "scan-demo-pendientes"; // aprendidos aquí que aún no llegaron a la lista de todos
 const who = () => ({ nick: localStorage.getItem("conteo-apodo") || "", device: localStorage.getItem("conteo-dispositivo") || "" });
@@ -244,7 +244,7 @@ export default function ScanDemo() {
     track.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {});
   };
   // mantener para leer: solo se lee mientras el botón está pulsado, y una caja por pulsación.
-  // La linterna: «auto» se enciende sola si no lee en 1 s o está oscuro, «fija» siempre, «no» nunca (se elige con su botón).
+  // La linterna: «auto» se enciende sola si está oscuro, «fija» siempre, «no» nunca (se elige con su botón).
   const [armed, setArmed] = useState(false);
   const armedRef = useRef(false);
   // lecturas difíciles: cuándo empezó la pulsación y la última foto del recuadro
@@ -703,7 +703,7 @@ export default function ScanDemo() {
               {/* arriba: linterna y cerrar */}
               <div className="absolute flex" style={{ top: 10, right: 10, gap: 8 }}>
                 {hasTorch && (
-                  <button onClick={cycleTorch} aria-label={`Linterna: ${{ auto: "automática, se enciende si no lee o está oscuro", fija: "siempre encendida", no: "apagada" }[torchMode]}. Tocar para cambiar`} className="flex items-center justify-center"
+                  <button onClick={cycleTorch} aria-label={`Linterna: ${{ auto: "automática, se enciende si está oscuro", fija: "siempre encendida", no: "apagada" }[torchMode]}. Tocar para cambiar`} className="flex items-center justify-center"
                     style={{ height: 40, gap: 5, padding: "0 12px 0 10px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: torchMode === "fija" ? C.ink : "#fff", ...(torchMode === "fija" ? { background: "#FFE9A8" } : DARK_GLASS) }}>
                     <Flashlight size={18} weight={torchMode === "fija" ? "fill" : "regular"} style={{ opacity: torchMode === "no" ? 0.5 : 1 }} />
                     {{ auto: "Auto", fija: "Siempre", no: "Apagada" }[torchMode]}
