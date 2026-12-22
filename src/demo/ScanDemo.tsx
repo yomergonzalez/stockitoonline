@@ -13,7 +13,7 @@ import { CATEGORIES, BRANDS, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_
 import { MachineIcon, MACHINE_CSS, preloadMachines } from "../machines";
 import { setUpdateBusy, updateWhenFree } from "../autoUpdate";
 import {
-  FORMATS, acceptCode, mergeCodes, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
+  FORMATS, acceptCode, mergeCodes, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, sendTimingLeaving, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
   bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage, countSoFar,
 } from "./scanLogic";
 
@@ -29,6 +29,7 @@ const CODES_KEY = "scan-demo-codigos"; // aprendidos en este móvil
 const SHARED_KEY = "scan-demo-compartidos"; // copia de la lista de todos (Cloudflare; sirve sin red)
 const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
 const REMOVED_KEY = "scan-demo-borrados"; // códigos borrados en este móvil (también los de serie)
+const SES = Math.random().toString(36).slice(2, 10); // una visita al escáner (carga de página)
 const SOUND_KEY = "scan-demo-sonido"; // true = suena también con el iPhone en silencio (Yomer, 22 dic) · false = sin sonido
 const TORCH_KEY = "scan-demo-linterna"; // "auto" (sin luz y se enciende si no lee en 1 s o está oscuro) | "fija" | "no", por móvil
 const ORDER_KEY = "scan-demo-orden"; // { "cat/model/brand/color": ms } última vez que sumó: la lista va de la más reciente a la más antigua
@@ -224,11 +225,26 @@ export default function ScanDemo() {
   const confirmRef = useRef(makeConfirm(2)); // el mismo código en 2 fotogramas seguidos antes de aceptarlo
   const lastReadRef = useRef(null); // { code, img, ms } de la última lectura, para guardar la foto si es un código nuevo
   // métrica de cada pulsación (sin foto): leyó, o soltó tras ≥ 1 s sin leer
-  const logTiming = (outcome, ms) => {
+  // cada fila lleva el código leído y la visita al escáner (SES), para saber qué pasó tras un fallo (Yomer, 22 dic)
+  const failOpenRef = useRef(false); // el último intento fue un fallo y aún no se ha leído ni escrito nada
+  const logTiming = (outcome, ms, code = "") => {
     const { device } = who();
     if (!device || (outcome === "fallo" && ms < GAVE_UP_MS)) return;
-    sendTiming({ device, mode: modeRef.current, outcome, ms: Math.round(ms), torch: tagNow(), rot: holdRef.current?.rot || 0 }).catch(() => {});
+    failOpenRef.current = outcome === "fallo";
+    sendTiming({ device, mode: modeRef.current, outcome, ms: Math.round(ms), torch: tagNow(), rot: holdRef.current?.rot || 0, code, ses: SES }).catch(() => {});
   };
+  // salir del escáner justo después de un fallo (volver a la app, cerrar, cambiar de app): se apunta una vez
+  useEffect(() => {
+    const leave = () => {
+      if (document.visibilityState === "visible" || !failOpenRef.current) return;
+      const { device } = who();
+      failOpenRef.current = false;
+      if (device) sendTimingLeaving({ device, mode: modeRef.current, outcome: "salida", ms: 0, ses: SES });
+    };
+    document.addEventListener("visibilitychange", leave);
+    window.addEventListener("pagehide", leave);
+    return () => { document.removeEventListener("visibilitychange", leave); window.removeEventListener("pagehide", leave); };
+  }, []);
   const logHard = (outcome, ms, img, code = "", extra = {}) => {
     const { device, nick } = who();
     if (!device || !isHardRead(outcome, ms)) return;
@@ -461,7 +477,7 @@ export default function ScanDemo() {
           if (code && armedRef.current) {
             const img = snap(canvas), ms = h ? performance.now() - h.t0 : 0;
             lastReadRef.current = { code, img, ms };
-            if (h) { h.done = true; logTiming("ok", ms); if (isHardRead("ok", ms)) logHard("ok", ms, img, code); }
+            if (h) { h.done = true; logTiming("ok", ms, code); if (isHardRead("ok", ms)) logHard("ok", ms, img, code); }
             arm(false); handleRef.current(code);
           }
         } catch {}
@@ -840,6 +856,36 @@ export default function ScanDemo() {
                 })}
               </div>
             )}
+            {stats?.tras?.fallos > 0 && (() => {
+              /* tras cada fallo, lo siguiente en la misma visita al escáner (Yomer, 22 dic). «Se leyó después» es probable,
+                 no seguro: no se sabe si era la misma caja */
+              const t = stats.tras, pct = (n) => `${Math.round((n / t.fallos) * 100)} %`;
+              const rows = [["Se leyó después (probable)", t.leida, "#2E8B57"], ["Se escribió a mano", t.escrita, "#B7791F"], ["Salió sin leerla", t.salio, C.danger], ["Sin dato (app antigua o nada después)", t.sinDato, C.faint]].filter((r) => r[1]);
+              return (
+                <div style={{ ...GLASS_CARD, borderRadius: 16, padding: "10px 12px", marginBottom: 10 }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>Después de un fallo · {t.fallos} {t.fallos === 1 ? "fallo" : "fallos"}</div>
+                  <div className="flex flex-col" style={{ gap: 3, marginTop: 6 }}>
+                    {rows.map(([label, n, col]) => (
+                      <div key={label} className="flex items-center justify-between" style={{ fontSize: 13, color: C.ink }}>
+                        <span className="flex items-center" style={{ gap: 7 }}><span style={{ width: 8, height: 8, borderRadius: 99, background: col }} />{label}</span>
+                        <span style={{ fontVariantNumeric: "tabular-nums", color: C.muted }}>{n} · {pct(n)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {t.cajas?.length > 0 && <>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: C.muted, marginTop: 10 }}>Las que más cuestan</div>
+                    <div className="flex flex-col" style={{ gap: 2, marginTop: 4 }}>
+                      {t.cajas.map((c) => (
+                        <div key={c.code} className="flex items-center justify-between" style={{ fontSize: 13, color: C.ink, gap: 8 }}>
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{codes[c.code] ? targetLabel(codes[c.code]) : c.code}</span>
+                          <span style={{ fontVariantNumeric: "tabular-nums", color: C.muted, flexShrink: 0 }}>{c.fallos} {c.fallos === 1 ? "fallo" : "fallos"} antes</span>
+                        </div>
+                      ))}
+                    </div>
+                  </>}
+                </div>
+              );
+            })()}
             {showHard && (
               <div className="flex flex-col" style={{ gap: 10 }}>
                 {hard && !hard.length && <p style={{ fontSize: 13, color: C.faint, padding: "4px 4px 10px" }}>Nada todavía. Aquí sale una foto cada vez que cuesta leer una caja (más de 3 s, o sueltas sin leer) y cada vez que se registra un código nuevo.</p>}
@@ -937,7 +983,7 @@ export default function ScanDemo() {
       )}
 
       {unknown && <AssignSheet code={unknown} onPick={assign} onSkip={() => setUnknown(null)} />}
-      {typing && <TypeSheet onClose={() => setTyping(false)} onCode={(c) => { setTyping(false); handleCode(c); }} />}
+      {typing && <TypeSheet onClose={() => setTyping(false)} onCode={(c) => { setTyping(false); logTiming("tecleado", 0, c); handleCode(c); }} />}
       {sending && <SendSheet total={total} zonesOn={zonesOn} onClose={() => setSending(false)} onSend={sendToCount} />}
     </div>
   );
