@@ -96,7 +96,8 @@ const shortHash = async (s) => {
 const OFFER_KEY = "conteo-oferta-vista"; // último conteo que ya se ofreció cargar (o se reinició)
 const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver blankUsage)
 /* ajustes de este teléfono: { zones: false → cuenta todo junto (sin Mostrador/Depósito),
-   hidden: { "cat/modelo": true } → modelos que esta tienda no tiene (no salen para contar; el resumen los sigue poniendo a 0) } */
+   hidden: { "cat/modelo": true } → modelos que esta tienda no tiene (no salen para contar; el resumen los sigue poniendo a 0);
+   "cat/modelo": false → uno de DEFAULT_HIDDEN que se volvió a mostrar a mano } */
 const PREFS_KEY = "conteo-ajustes";
 /* ── Datos de uso (para mejorar la app) ──────────────────────────────
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
@@ -273,6 +274,12 @@ const linesOf = (c, ex) => {
 
 const MODEL_COUNT = CATEGORIES.reduce((s, c) => s + c.models.length, 0);
 const reviewKey = (catId, mName) => `${catId}/${mName}`;
+/* modelos ocultos por defecto en todos los teléfonos: nadie los ha tenido en ningún conteo
+   desde octubre y Carlos confirmó que no los usa (Yomer, 22 dic 2026). Se pueden volver a
+   mostrar en «Ocultar modelos»; el resumen y WhatsApp los siguen poniendo a 0. */
+const DEFAULT_HIDDEN = ["original/Lattissima Touch", "vertuo/Plus", "vertuo/Lattissima", "vertuo/Bundle Pop + Travel Mug"];
+/* hidden[key] === true → oculto a mano; false → mostrado a mano; sin clave → lo que diga DEFAULT_HIDDEN */
+const isHiddenIn = (hidden, key) => (hidden && key in hidden ? hidden[key] === true : DEFAULT_HIDDEN.includes(key));
 
 /* muestra de color para cada nombre de color */
 const SWATCHES = {
@@ -1170,7 +1177,9 @@ export default function InventarioNespresso() {
   };
   const toggleHidden = (key) => {
     const hidden = { ...prefs.hidden };
-    if (hidden[key]) delete hidden[key]; else hidden[key] = true;
+    const next = !isHiddenIn(hidden, key);
+    // si coincide con el valor por defecto no se guarda; si no, queda la elección a mano (también false)
+    if (next === DEFAULT_HIDDEN.includes(key)) delete hidden[key]; else hidden[key] = next;
     savePrefs({ ...prefs, hidden });
   };
 
@@ -1194,7 +1203,7 @@ export default function InventarioNespresso() {
       extrasNames: allExtras.filter((e) => e.qty > 0).length,
       zoneSwitches: u.zoneSwitches || 0,
       zonesOff: !zonesOn,
-      hiddenModels: Object.keys(prefs.hidden).length,
+      hiddenModels: hiddenCount,
       view: prefs.view || "lista",
       zones: ZONES.map(([z]) => z).filter((z) => zoneSum(z) + zoneOf(z).extras.reduce((s, e) => s + (e.qty || 0), 0) > 0),
       ...deviceInfo(),
@@ -1393,10 +1402,10 @@ export default function InventarioNespresso() {
   const vTotal = CATEGORIES.reduce((s, c) => s + vCat(c), 0);
   const vXTotal = vX.reduce((s, e) => s + (e.qty || 0), 0);
   /* modelos que se cuentan en este teléfono: los ocultos no salen, salvo si tienen algo contado */
-  const shownModel = (catId, m) => !prefs.hidden[reviewKey(catId, m.name)] || modelTotalIn(counts, catId, m) > 0;
+  const shownModel = (catId, m) => !isHiddenIn(prefs.hidden, reviewKey(catId, m.name)) || modelTotalIn(counts, catId, m) > 0;
   const shownModels = CATEGORIES.flatMap((c) => c.models.filter((m) => shownModel(c.id, m)).map((m) => ({ cat: c, m, key: reviewKey(c.id, m.name) })));
   const shownCount = shownModels.length;
-  const hiddenCount = Object.keys(prefs.hidden).length;
+  const hiddenCount = CATEGORIES.reduce((n, c) => n + c.models.filter((m) => isHiddenIn(prefs.hidden, reviewKey(c.id, m.name))).length, 0);
   const reviewedCount = shownModels.filter((x) => reviewed[x.key]).length;
   liveRef.current = { reviewed: reviewedCount, models: shownModels.length, units: grandTotal + extrasTotal, view: prefs.view || "lista", zone: zonesOn ? zone : "todo" };
   /* cada apodo ve solo sus conteos (los antiguos sin apodo se ven siempre) */
@@ -2510,7 +2519,7 @@ export default function InventarioNespresso() {
                 <span style={{ fontSize: 13, fontWeight: 600, color: MUTED, padding: "0 8px" }}>{g.title}</span>
                 <div style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", overflow: "hidden" }}>
                   {g.rows.map(({ cat, m, key }, i) => {
-                    const off = !!prefs.hidden[key];
+                    const off = isHiddenIn(prefs.hidden, key);
                     const n = modelTotal(cat.id, m);
                     const sub = [g.showCat && cat.name, off && n > 0 && `hoy hay ${n}, sigue visible`].filter(Boolean).join(" · ");
                     return (
@@ -2946,4 +2955,4 @@ export default function InventarioNespresso() {
 }
 
 /* para los tests (src/__tests__): la lógica pura del recuento */
-export { CATEGORIES, BRANDS, keysFor, buildCounts, modelTotalIn, catTotalIn, linesOf, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_KEY, shortHash };
+export { DEFAULT_HIDDEN, isHiddenIn, CATEGORIES, BRANDS, keysFor, buildCounts, modelTotalIn, catTotalIn, linesOf, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_KEY, shortHash };

@@ -155,7 +155,7 @@ describe("revisión", () => {
 describe("historial", () => {
   test("Guardar pide el nombre la primera vez y guarda el conteo", async () => {
     await start();
-    plus("Plus · Krups Negra", 2);
+    plus("Next · Krups Gris claro", 2);
     const sheet = await openSummary();
     fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
     const ask = await screen.findByRole("dialog", { name: "¿Quién firma el conteo?" });
@@ -164,16 +164,16 @@ describe("historial", () => {
     await waitFor(() => expect(saved("conteo-historial")).toHaveLength(1));
     const [h] = saved("conteo-historial");
     expect(h).toMatchObject({ nick: "Carlos", total: 2, cats: { original: 0, vertuo: 2 } });
-    expect(h.counts.vertuo.Plus.krups.Negra).toBe(2);
+    expect(h.counts.vertuo.Next.krups["Gris claro"]).toBe(2);
     expect(store.get("conteo-apodo")).toBe("Carlos");
     // guardar no borra lo contado
-    expect(shown("Plus · Krups Negra")).toBe(2);
+    expect(shown("Next · Krups Gris claro")).toBe(2);
   });
 
   test("guardar dos veces lo mismo no duplica el conteo", async () => {
     seed({ nick: "Carlos" });
     await start();
-    plus("Plus · Krups Negra");
+    plus("Next · Krups Gris claro");
     const sheet = await openSummary();
     fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
     await waitFor(() => expect(saved("conteo-historial")).toHaveLength(1));
@@ -187,7 +187,7 @@ describe("historial", () => {
   test("«Conteo guardado» se queda hasta que cambia el conteo, y «Guardados» da un pulso al cerrar", async () => {
     seed({ nick: "Carlos" });
     await start();
-    plus("Plus · Krups Negra");
+    plus("Next · Krups Gris claro");
     let sheet = await openSummary();
     fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
     await within(sheet).findByRole("button", { name: /Conteo guardado/ });
@@ -198,7 +198,7 @@ describe("historial", () => {
     sheet = await openSummary();
     expect(within(sheet).getByRole("button", { name: /Conteo guardado/ })).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("button", { name: "Cerrar" }));
-    plus("Plus · Krups Negra");
+    plus("Next · Krups Gris claro");
     expect(within(await openSummary()).getByRole("button", { name: "Guardar conteo" })).toBeTruthy();
   });
 
@@ -224,7 +224,7 @@ describe("historial", () => {
     freezeClock();
     seed({ nick: "Carlos" });
     await start();
-    plus("Plus · Krups Negra");
+    plus("Next · Krups Gris claro");
     expect(screen.queryByText(/Guardado hoy/)).toBeNull(); // contar no es guardar
     expect(screen.queryByRole("button", { name: /Cambios sin guardar/ })).toBeNull();
     const sheet = await openSummary();
@@ -234,7 +234,7 @@ describe("historial", () => {
     expect(screen.getByText("Guardado hoy, 10:00")).toBeTruthy();
     // una hora después corrige
     vi.setSystemTime(new Date(NOW.getTime() + 60 * 60 * 1000));
-    plus("Plus · Krups Negra");
+    plus("Next · Krups Gris claro");
     expect(screen.queryByText(/Guardado hoy/)).toBeNull();
     const id = saved("conteo-historial")[0].id;
     fireEvent.click(btn("Cambios sin guardar. Guardar"));
@@ -248,7 +248,7 @@ describe("historial", () => {
   test("tras reiniciar no avisa, y el conteo nuevo no pisa el que ya se guardó hoy", async () => {
     seed({ nick: "Carlos" });
     await start();
-    plus("Plus · Krups Negra", 2);
+    plus("Next · Krups Gris claro", 2);
     const sheet = await openSummary();
     fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
     await within(sheet).findByRole("button", { name: /Conteo guardado/ });
@@ -257,9 +257,9 @@ describe("historial", () => {
     fireEvent.click(await screen.findByText(/^Reiniciar/));
     const dlg = await screen.findByRole("dialog", { name: /einiciar/ });
     fireEvent.click(within(dlg).getByRole("button", { name: /einiciar|Empezar|cero/ }));
-    await waitFor(() => expect(shown("Plus · Krups Negra")).toBe(0));
+    await waitFor(() => expect(shown("Next · Krups Gris claro")).toBe(0));
     expect(screen.queryByRole("button", { name: /Cambios sin guardar/ })).toBeNull();
-    plus("Plus · Krups Negra");
+    plus("Next · Krups Gris claro");
     expect(screen.queryByRole("button", { name: /Cambios sin guardar/ })).toBeNull();
     fireEvent.click(within(await openSummary()).getByRole("button", { name: "Guardar conteo" }));
     await waitFor(() => expect(saved("conteo-historial")).toHaveLength(2));
@@ -269,7 +269,7 @@ describe("historial", () => {
   test("tras guardar, el resumen enlaza al conteo en Resúmenes guardados", async () => {
     seed({ nick: "Carlos" });
     await start();
-    plus("Plus · Krups Negra");
+    plus("Next · Krups Gris claro");
     const sheet = await openSummary();
     fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
     const done = await within(sheet).findByRole("button", { name: /Conteo guardado.*Ver guardados/ });
@@ -426,6 +426,35 @@ describe("menú: forma de contar y tu tienda", () => {
     expect(await whatsAppText()).toMatch(/Pixie/);
   });
 
+  test("Lattissima Touch, Plus, Lattissima y Bundle salen ocultos por defecto, pero siguen a 0 en el resumen", async () => {
+    await start();
+    expect(screen.queryByRole("button", { name: "Sumar 1 a Plus · Krups Negra" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Sumar 1 a Bundle Pop/ })).toBeNull();
+    const text = await whatsAppText();
+    expect(text).toContain("• *Plus* (0)");
+    expect(text).toContain("Lattissima Touch");
+  });
+
+  test("un oculto por defecto se puede volver a mostrar y queda guardado como elección", async () => {
+    await start();
+    openMenu();
+    expect(screen.getByText("4 ocultos al contar")).toBeTruthy();
+    fireEvent.click(screen.getByText("Ocultar modelos"));
+    const sw = screen.getByRole("switch", { name: "Plus" });
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(sw);
+    await waitFor(() => expect(saved("conteo-ajustes").hidden).toEqual({ "vertuo/Plus": false }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Ocultar modelos" })).getByRole("button", { name: "Listo" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Más opciones" })).getByRole("button", { name: "Listo" }));
+    expect(btn("Sumar 1 a Plus · Krups Negra")).toBeTruthy();
+  });
+
+  test("un oculto por defecto que ya tiene unidades sigue saliendo para contar", async () => {
+    seed({ current: { original: {}, vertuo: { Plus: { krups: { Negra: 1 } } } } });
+    await start();
+    expect(btn("Sumar 1 a Plus · Krups Negra")).toBeTruthy();
+  });
+
   test("«Modelo a modelo»: lista corta, la hoja cuenta y «Listo» lo marca revisado", async () => {
     await start();
     openMenu();
@@ -471,7 +500,7 @@ describe("conteos por teléfono, no por nombre", () => {
   test("la primera vez que se guarda con nombre, el teléfono recibe un id y lo manda a Sheets", async () => {
     const calls = fakeSheets();
     await start();
-    plus("Plus · Krups Negra");
+    plus("Next · Krups Gris claro");
     const sheet = await openSummary();
     fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
     const ask = await screen.findByRole("dialog", { name: "¿Quién firma el conteo?" });
@@ -517,7 +546,7 @@ describe("sin nombre («Ahora no»)", () => {
 
   test("tras «Ahora no» avisa que se guardó sin nombre y deja ponerlo después", async () => {
     await start();
-    plus("Plus · Krups Negra");
+    plus("Next · Krups Gris claro");
     const sheet = await openSummary();
     fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
     fireEvent.click(await screen.findByRole("button", { name: "Ahora no" }));
