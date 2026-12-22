@@ -220,6 +220,52 @@ describe("historial", () => {
     expect(saved("conteo-historial")).toHaveLength(2);
   });
 
+  test("cambiar algo tras guardar avisa, y «Guardar» en la cabecera actualiza el conteo de hoy", async () => {
+    freezeClock();
+    seed({ nick: "Carlos" });
+    await start();
+    plus("Plus · Krups Negra");
+    expect(screen.queryByText(/Guardado hoy/)).toBeNull(); // contar no es guardar
+    expect(screen.queryByRole("button", { name: /Cambios sin guardar/ })).toBeNull();
+    const sheet = await openSummary();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
+    await within(sheet).findByRole("button", { name: /Conteo guardado/ });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Cerrar" }));
+    expect(screen.getByText("Guardado hoy, 10:00")).toBeTruthy();
+    // una hora después corrige
+    vi.setSystemTime(new Date(NOW.getTime() + 60 * 60 * 1000));
+    plus("Plus · Krups Negra");
+    expect(screen.queryByText(/Guardado hoy/)).toBeNull();
+    const id = saved("conteo-historial")[0].id;
+    fireEvent.click(btn("Cambios sin guardar. Guardar"));
+    expect(await screen.findByText("Guardado hoy, 11:00")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Cambios sin guardar/ })).toBeNull();
+    await waitFor(() => expect(saved("conteo-historial")[0].total).toBe(2));
+    expect(saved("conteo-historial")).toHaveLength(1);
+    expect(saved("conteo-historial")[0].id).toBe(id);
+  });
+
+  test("tras reiniciar no avisa, y el conteo nuevo no pisa el que ya se guardó hoy", async () => {
+    seed({ nick: "Carlos" });
+    await start();
+    plus("Plus · Krups Negra", 2);
+    const sheet = await openSummary();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
+    await within(sheet).findByRole("button", { name: /Conteo guardado/ });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Cerrar" }));
+    fireEvent.click(btn(/^Ajustes/));
+    fireEvent.click(await screen.findByText(/^Reiniciar/));
+    const dlg = await screen.findByRole("dialog", { name: /einiciar/ });
+    fireEvent.click(within(dlg).getByRole("button", { name: /einiciar|Empezar|cero/ }));
+    await waitFor(() => expect(shown("Plus · Krups Negra")).toBe(0));
+    expect(screen.queryByRole("button", { name: /Cambios sin guardar/ })).toBeNull();
+    plus("Plus · Krups Negra");
+    expect(screen.queryByRole("button", { name: /Cambios sin guardar/ })).toBeNull();
+    fireEvent.click(within(await openSummary()).getByRole("button", { name: "Guardar conteo" }));
+    await waitFor(() => expect(saved("conteo-historial")).toHaveLength(2));
+    expect(saved("conteo-historial").map((h: any) => h.total)).toEqual([1, 2]);
+  });
+
   test("tras guardar, el resumen enlaza al conteo en Resúmenes guardados", async () => {
     seed({ nick: "Carlos" });
     await start();
@@ -492,11 +538,11 @@ describe("sin nombre («Ahora no»)", () => {
     expect(shown("Pop · Krups Blanca")).toBe(0);
   });
 
-  test("lo guardado otro día dice el día, no solo la hora", async () => {
+  test("un conteo sin guardar de otro día dice de cuándo es, no que esté guardado", async () => {
     freezeClock();
     store.set("conteo-actual", JSON.stringify({ counts: { vertuo: { Pop: { krups: { Blanca: 5 } } } }, extras: [], reviewed: {}, savedAt: LAST_WEEK }));
     await start();
-    expect(screen.getByText(/guardado el 21 nov/i)).toBeTruthy();
+    expect(screen.getByText(/Último cambio, 21 nov/)).toBeTruthy();
   });
 });
 

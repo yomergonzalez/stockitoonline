@@ -534,6 +534,8 @@ export default function InventarioNespresso() {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [savedAt, setSavedAt] = useState(null);
+  // id del conteo guardado que corresponde a lo que hay en el contador ("" = ninguno, undefined = datos de antes de esto)
+  const entryIdRef = useRef(undefined);
   const [showSummary, setShowSummary] = useState(false);
   const [showReset, setShowReset] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -618,6 +620,7 @@ export default function InventarioNespresso() {
           const res = await window.storage.get(STORAGE_KEY);
           if (res && res.value) {
             const p = JSON.parse(res.value);
+            if (typeof p.entry === "string") entryIdRef.current = p.entry;
             setCounts(buildCounts(p.counts || {}));
             setExtras(Array.isArray(p.extras) ? p.extras : []);
             const rv = p.reviewed && typeof p.reviewed === "object" ? p.reviewed : {};
@@ -780,7 +783,7 @@ export default function InventarioNespresso() {
     (async () => {
       try {
         if (typeof window !== "undefined" && window.storage) {
-          await window.storage.set(STORAGE_KEY, JSON.stringify({ counts: nextCounts, extras: nextExtras, reviewed: nextReviewed, savedAt: stamp, zone: nextZone, other: nextParked }));
+          await window.storage.set(STORAGE_KEY, JSON.stringify({ counts: nextCounts, extras: nextExtras, reviewed: nextReviewed, savedAt: stamp, zone: nextZone, other: nextParked, entry: entryIdRef.current }));
         }
       } catch (e) {}
     })();
@@ -987,7 +990,7 @@ export default function InventarioNespresso() {
 
   /* guarda el estado anterior para poder deshacer el último cambio */
   const remember = (label, createdId = null) => {
-    setUndo({ label, createdId, snap: { counts, extras, reviewed, history, collapsed, zone, parked } });
+    setUndo({ label, createdId, snap: { counts, extras, reviewed, history, collapsed, zone, parked, entryId: entryIdRef.current } });
     if (undoTimer.current) clearTimeout(undoTimer.current);
     undoTimer.current = setTimeout(() => setUndo(null), 3000);
   };
@@ -995,6 +998,7 @@ export default function InventarioNespresso() {
     if (!undo) return;
     track("undos");
     const { snap } = undo;
+    entryIdRef.current = snap.entryId;
     persist(snap.counts, snap.extras, snap.reviewed, snap.zone, snap.parked);
     if (snap.history !== history) {
       // lo que cambió vuelve a subirse; lo creado por la acción deshecha se borra también en la hoja
@@ -1208,6 +1212,7 @@ export default function InventarioNespresso() {
     remember(`Cargado el conteo de las ${fmtTime(entry.at)}`);
     const exOf = (x) => (x || []).map((e) => ({ name: e.name, qty: Number(e.qty) || 0 }));
     const zf = entry.zones && entry.zones.fuera, zd = entry.zones && entry.zones.dentro;
+    entryIdRef.current = dayKey(entry.at) === todayKey ? entry.id : "";
     if (zf) persist(buildCounts(zf.counts || {}), exOf(zf.extras), {}, "fuera", zd ? { counts: buildCounts(zd.counts || {}), extras: exOf(zd.extras), reviewed: {} } : null);
     else persist(buildCounts(entry.counts || {}), exOf(entry.extras), {}, "fuera", null);
     setCollapsed({});
@@ -1216,16 +1221,19 @@ export default function InventarioNespresso() {
   };
 
   const MERGE_MS = 15 * 60 * 1000;
-  /* añade el conteo al historial: si no cambió nada no duplica, y si el último
-     es de hace menos de 15 min lo actualiza en vez de crear otro.
+  const sameLines = (a, b) => JSON.stringify(linesOf(a.counts, a.extras)) === JSON.stringify(linesOf(b.counts, b.extras));
+  /* lo del contador es exactamente ese conteo guardado (también lo que hay en cada zona, si se separan) */
+  const matches = (h) => sameLines(h, { counts: allCounts, extras: allExtras })
+    && (!zonesOn || !h.zones || ZONES.every(([z]) => sameLines(h.zones[z] || {}, zoneOf(z))));
+  /* añade el conteo al historial: si no cambió nada no duplica, y si es una corrección del que ya se guardó hoy
+     (sin reiniciar entre medias) lo actualiza en vez de crear otro.
      Devuelve el id del conteo nuevo (null si no se creó ninguno). */
   const recordHistory = (via = "guardar") => {
     const key = nickKey(nickRef.current);
     const mine = historyRef.current.filter((h) => !h.deleted && nickKey(h.nick) === key);
     const last = mine.reduce((m, h) => (!m || String(h.at) > String(m.at) ? h : m), null);
     // el mismo stock que otro día sigue siendo el conteo de hoy: se guarda (salvo al reiniciar, que solo archiva lo no guardado)
-    const same = last && (via === "reinicio" || dayKey(last.at) === dayKey(Date.now()))
-      && JSON.stringify(linesOf(last.counts, last.extras)) === JSON.stringify(linesOf(allCounts, allExtras));
+    const same = last && (via === "reinicio" || dayKey(last.at) === dayKey(Date.now())) && matches(last);
     if (same) {
       // mismo conteo (p. ej. Guardar y luego WhatsApp): solo se apunta cómo se envió
       if (last.usage) {
@@ -1234,11 +1242,16 @@ export default function InventarioNespresso() {
         syncNow();
       }
       markSeen(last.id);
+      entryIdRef.current = last.id;
       return null;
     }
     const fresh = withUsage(makeHistoryEntry(), via);
     resetUsage();
-    if (last && Date.now() - new Date(last.at).getTime() < MERGE_MS) {
+    const corrects = last && (entryIdRef.current === undefined
+      ? Date.now() - new Date(last.at).getTime() < MERGE_MS
+      : entryIdRef.current === last.id && dayKey(last.at) === dayKey(Date.now()));
+    if (corrects) {
+      entryIdRef.current = last.id;
       persistHistory(historyRef.current.map((h) => (h === last ? { ...fresh, id: last.id, usage: mergeUsage(last.usage, fresh.usage) } : h)));
       markSeen(last.id);
       syncNow();
@@ -1246,6 +1259,7 @@ export default function InventarioNespresso() {
     }
     persistHistory([fresh, ...historyRef.current].slice(0, HISTORY_MAX));
     markSeen(fresh.id);
+    entryIdRef.current = fresh.id;
     syncNow();
     return fresh.id;
   };
@@ -1267,6 +1281,16 @@ export default function InventarioNespresso() {
     setCollapsed({});
     savedAtRef.current = Date.now();
     pulseRef.current = true;
+  };
+  /* «Cambios sin guardar · Guardar» en la cabecera: guarda sin pasar por el resumen ni tocar lo revisado */
+  const saveChanges = () => {
+    remember("Cambios guardados");
+    const created = recordHistory("guardar");
+    setUndo((u) => (u ? { ...u, createdId: created } : u));
+    persist(counts, extras);
+    setPulseSaved(true);
+    setTimeout(() => setPulseSaved(false), 1200);
+    buzz();
   };
   /* borrar del historial pide dos toques: el primero arma el botón («¿Eliminar?»), el segundo borra */
   const [confirmDel, setConfirmDel] = useState(null);
@@ -1295,6 +1319,7 @@ export default function InventarioNespresso() {
     // el id del conteo creado se pasa a "Deshacer" para borrarlo también de la hoja
     const created = grandTotal + extrasTotal > 0 ? recordHistory("reinicio") : null;
     setUndo((u) => (u ? { ...u, createdId: created } : u));
+    entryIdRef.current = "";
     // tras reiniciar no se ofrece volver a cargar lo que se acaba de cerrar
     if (!(grandTotal + extrasTotal > 0)) markSeen(lastEntry ? lastEntry.id : "");
     persist(buildCounts(), allExtras.map((e) => ({ ...e, qty: 0 })), {}, "fuera", null);
@@ -1344,8 +1369,10 @@ export default function InventarioNespresso() {
   const dayKey = (d) => { const x = new Date(d); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); };
   const todayKey = dayKey(Date.now());
   // lo que hay en el contador ya está guardado hoy, tal cual: el botón del resumen se queda en «Conteo guardado»
-  const isSaved = !!lastEntry && dayKey(lastEntry.at) === todayKey
-    && JSON.stringify(linesOf(lastEntry.counts, lastEntry.extras)) === JSON.stringify(linesOf(allCounts, allExtras));
+  const isSaved = !!lastEntry && dayKey(lastEntry.at) === todayKey && matches(lastEntry);
+  // ya se guardó hoy y después se cambió algo: hay que volver a guardar
+  const unsaved = !!lastEntry && dayKey(lastEntry.at) === todayKey && !isSaved
+    && (entryIdRef.current === undefined ? grandTotal + extrasTotal > 0 : entryIdRef.current === lastEntry.id);
   const prevEntry = visibleHistory.find((h) => h.counts && dayKey(h.at) < todayKey) || null;
   /* cada fila se compara con la misma zona del último conteo. Los conteos de antes de las zonas
      eran una sola lista (la zona por defecto, mostrador): se comparan solo con el mostrador. */
@@ -1362,6 +1389,7 @@ export default function InventarioNespresso() {
     if (dayKey(lastEntry.at) >= todayKey) return;
     const same = JSON.stringify(linesOf(lastEntry.counts, lastEntry.extras)) === JSON.stringify(linesOf(allCounts, allExtras));
     if (!same) return;
+    entryIdRef.current = "";
     markSeen(lastEntry.id); // no ofrecer «¿Seguir con el último conteo?» justo después
     persist(buildCounts(), allExtras.map((e) => ({ ...e, qty: 0 })), {}, "fuera", null);
     setCollapsed({});
@@ -1382,9 +1410,11 @@ export default function InventarioNespresso() {
 
   const today = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "long", year: "numeric" });
   const shortToday = new Date().toLocaleDateString("es-ES", { day: "numeric", month: "short" });
-  const savedTime = !savedAt ? null
-    : dayKey(savedAt) === todayKey ? new Date(savedAt).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })
-    : `el ${new Date(savedAt).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}`;
+  /* pastilla de la cabecera: «Guardado» solo si está en Resúmenes guardados tal cual (antes salía con cualquier cambio) */
+  const dateChip = isSaved ? `Guardado hoy, ${fmtTime(lastEntry.at)}`
+    : savedAt && dayKey(savedAt) !== todayKey && grandTotal + extrasTotal > 0
+      ? `Último cambio, ${new Date(savedAt).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}`
+      : shortToday;
 
   /* línea de marca para texto: "Krups: Blanca 2 · Negra 2" o "Krups 5" */
   const brandLine = (catId, model, bId) => {
@@ -2016,8 +2046,18 @@ export default function InventarioNespresso() {
           </div>
           {/* fecha y comparación: pastillas con borde fino (Yomer, 20 dic) */}
           <div className="flex flex-wrap gap-1.5 st-num" style={{ marginTop: 10 }}>
-            <span className="rounded-full flex items-center gap-1.5" style={HEAD_CHIP}><Calendar size={13} />{!savedTime ? shortToday : savedTime.startsWith("el ") ? `Guardado ${savedTime}` : `Guardado hoy, ${savedTime}`}</span>
-            {prevZone && <span className="rounded-full flex items-center gap-1.5" style={HEAD_CHIP}><Compare size={13} />vs. {prevDay}</span>}
+            {unsaved ? (
+              <button onClick={saveChanges} aria-label="Cambios sin guardar. Guardar" className="linkbtn relative rounded-full flex items-center gap-1.5"
+                style={{ ...HEAD_CHIP, color: INK, background: "rgba(255,255,255,.75)" }}>
+                {/* zona de toque más alta que la pastilla */}
+                <span aria-hidden="true" style={{ position: "absolute", inset: "-9px 0" }} />
+                <span aria-hidden="true" className="rounded-full" style={{ width: 7, height: 7, background: "var(--st-warn)" }} />
+                Cambios sin guardar <span style={{ fontWeight: 700, color: ACCENT }}>Guardar</span>
+              </button>
+            ) : (
+              <span className="rounded-full flex items-center gap-1.5" style={HEAD_CHIP}>{isSaved ? <Check size={12} style={{ color: "var(--st-ok)" }} /> : <Calendar size={13} />}{dateChip}</span>
+            )}
+            {prevZone && <span className={`rounded-full flex items-center gap-1.5${unsaved ? " bar-label" : ""}`} style={HEAD_CHIP}><Compare size={13} />vs. {prevDay}</span>}
           </div>
         </div>
 
@@ -2203,6 +2243,8 @@ export default function InventarioNespresso() {
           <button onClick={openSummary}
             className="linkbtn relative flex items-center justify-center" style={{ ...pillBtn, ...BAR_GLASS, flex: "1 1 0", minWidth: 0 }}>
             Resumen
+            {/* la cabecera se va al bajar por la lista; este punto se ve siempre */}
+            {unsaved && <span role="img" aria-label="Cambios sin guardar" className="rounded-full" style={{ position: "absolute", top: 9, right: 13, width: 8, height: 8, background: "var(--st-warn)" }} />}
           </button>
           {/* escáner para todos; «Registrar modelo» dentro solo para Carlos y Yomer */}
           <a href="./demo/" aria-label="Escáner de cajas" className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
@@ -2473,8 +2515,8 @@ export default function InventarioNespresso() {
         const base = vScope === "todo" ? prevEntry : zoneIn(prevEntry, vScope);
         const changes = changesVs(vC, base);
         // los revisados son de la zona activa: el aviso no sale al mirar solo la otra
-        // (al guardar empieza otra ronda de revisión: con el conteo ya guardado no hay nada que avisar)
-        const missing = isSaved ? 0 : vScope === "todo" || vScope === zone ? shownCount - reviewedCount : 0;
+        // (al guardar empieza otra ronda de revisión: con el conteo ya guardado, o corrigiéndolo, no hay nada que avisar)
+        const missing = isSaved || unsaved ? 0 : vScope === "todo" || vScope === zone ? shownCount - reviewedCount : 0;
         const baseDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }).toUpperCase() : "";
         return (
           <Sheet label="Resumen" full onClose={closeSummary}>
@@ -2567,7 +2609,7 @@ export default function InventarioNespresso() {
                   <span className="flex-1 min-w-0 flex flex-col" style={{ gap: 1 }}>
                     <span style={{ fontSize: 17, fontWeight: 650, lineHeight: 1.2 }}>Guardar conteo</span>
                     {/* se guarda siempre el conteo entero, aunque se esté mirando solo una zona */}
-                    <span className="st-num truncate" style={{ fontSize: 13, opacity: .85 }}>{grandTotal} {grandTotal === 1 ? "máquina" : "máquinas"} · {shortToday}</span>
+                    <span className="st-num truncate" style={{ fontSize: 13, opacity: .85 }}>{grandTotal} {grandTotal === 1 ? "máquina" : "máquinas"} · {unsaved ? "cambios sin guardar" : shortToday}</span>
                   </span>
                 </button>
               )}
