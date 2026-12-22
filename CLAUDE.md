@@ -47,12 +47,16 @@ Live at **https://stockito.online**.
 - **Resumen buttons** (22 Dec 2026, Yomer: saving outweighs sending): «Guardar conteo» is the big plum button (`SAVE_PLUM`, with machines + date); WhatsApp,
   Copiar and Imagen are white glass tiles below. Once today's saved entry equals the counter (`isSaved`) it stays as a white «Conteo guardado · Ver guardados»
   row that opens the entry, until the count changes (it used to revert after 2.5 s and Carlos tapped it 5 times); taps within 800 ms of saving are ignored.
-  Closing the summary after a save gives «Guardados» one pulse (`saved-pulse`). The «Faltan N» row is hidden while saved. Saving the same stock as on another day creates today's entry
+  Closing the summary after a save gives «Guardados» one pulse (`saved-pulse`). The «Faltan N» row is hidden while saved, and while correcting a saved count. Saving the same stock as on another day creates today's entry
   (`recordHistory` only skips duplicates within the day, or on «Reiniciar»).
 - **Máquinas en 3D** (Yomer, 22 Dec 2026): `MachineIcon` shows a 3D render per model **and colour** from `src/machines3d/<model>--<color>.webp`
   (240 px, own models built from the official product photos, no logos). Source and renderer: [tools/machines3d/](tools/machines3d/) (Blender as a
   Python module, not a project dependency). New colour = one line in `IMAGES` of `render.py`; new model = a function in `models.py`. `machines.test.tsx`
   fails if a catalogue colour has no image. Without a colour, `DEFAULT_COLOR` picks a sample. The silhouettes below stay as fallback (offline, or no render).
+- **Unsaved changes** (22 Dec 2026, Yomer): the header chip says «Guardado hoy, HH:MM» only when the counter matches today's saved entry (`matches`, zones included);
+  before, any edit made it say so. Once something changes after saving (`unsaved`) it becomes the button «Cambios sin guardar **Guardar**» (`saveChanges`, no summary needed) and
+  «Resumen» gets an amber dot, visible when the header scrolls away. `conteo-actual.entry` holds the id of the saved entry the counter came from: saving again the same day
+  updates that entry at any time, and after «Reiniciar» (`""`) a new count is a new entry. Data without `entry` keeps the old rule (update within 15 min).
 - **Siluetas** (Yomer, 20 Dec 2026): [src/machines.tsx](src/machines.tsx) has one simple line drawing per model (`MachineIcon`,
   viewBox 64, own drawings, no logos; unknown models fall back to a generic machine, `"?"` = unknown code). Shown in the
   «Modelo a modelo» sheet header (stone fill) and in the scanner: a read box draws the machine and fills it with the colour
