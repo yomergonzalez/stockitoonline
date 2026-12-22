@@ -1,7 +1,7 @@
 // La app entera en un navegador simulado: lo que hace quien cuenta un sábado.
 import { describe, expect, test, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import App from "../InventarioNespresso";
+import App, { CATEGORIES } from "../InventarioNespresso";
 import { store } from "./setup";
 
 // sábado 28 nov 2026, 10:00 (hora local); el conteo anterior es del sábado 21
@@ -19,9 +19,7 @@ const minus = (label: string) => fireEvent.click(btn(`Restar 1 a ${label}`));
 const shown = (label: string) => Number(btn(`Escribir cantidad de ${label}`).textContent);
 const saved = (key: string) => (store.has(key) ? JSON.parse(store.get(key)!) : null);
 const openSummary = async () => {
-  const r = screen.getByText("Resumen").closest("button")!;
-  fireEvent.click(r); // primer toque: baja al primer modelo sin revisar
-  fireEvent.click(r); // segundo toque: lo abre igual
+  fireEvent.click(screen.getByText("Resumen").closest("button")!);
   return screen.findByRole("dialog", { name: "Resumen" });
 };
 const whatsAppText = async () => {
@@ -131,6 +129,26 @@ describe("resumen de WhatsApp", () => {
     const text = await whatsAppText();
     expect(text.split("\n")[1]).toBe("Contado por: Carlos");
     expect(text.endsWith("*Total máquinas: 0*\n\n*OTROS PRODUCTOS*\n• Aeroccino: 2\n• Descalcificador: 0")).toBe(true);
+  });
+});
+
+describe("revisión", () => {
+  test("el resumen se abre a la primera y avisa de lo que falta por revisar", async () => {
+    await start();
+    const sheet = await openSummary();
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Faltan \d+ por revisar Ver cuáles/ }));
+    expect(screen.queryByRole("dialog", { name: "Resumen" })).toBeNull();
+    const review = await screen.findByRole("dialog", { name: "Revisión de modelos" });
+    expect(within(review).getByRole("button", { name: "Ir a contar Pop" })).toBeTruthy();
+  });
+
+  test("con todo revisado no hay aviso", async () => {
+    const reviewed = Object.fromEntries(CATEGORIES.flatMap((c: any) => c.models.map((m: any) => [`${c.id}/${m.name}`, true])));
+    store.set("conteo-actual", JSON.stringify({ counts: {}, extras: [], reviewed }));
+    render(<App />);
+    await screen.findByText(/revisados$/);
+    await waitFor(() => expect(document.body.textContent).toMatch(/(\d+)\/\1 revisados/));
+    expect(within(await openSummary()).queryByText(/Ver cuál/)).toBeNull();
   });
 });
 
