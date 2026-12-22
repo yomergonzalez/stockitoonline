@@ -7,6 +7,7 @@ import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 import {
   Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus, CaretLeft, CaretRight, PencilSimple,
+  SpeakerHigh, SpeakerSlash,
 } from "@phosphor-icons/react";
 import { CATEGORIES, BRANDS, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_KEY, shortHash } from "../InventarioNespresso";
 import { MachineIcon, MACHINE_CSS, preloadMachines } from "../machines";
@@ -28,6 +29,7 @@ const CODES_KEY = "scan-demo-codigos"; // aprendidos en este móvil
 const SHARED_KEY = "scan-demo-compartidos"; // copia de la lista de todos (Cloudflare; sirve sin red)
 const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
 const REMOVED_KEY = "scan-demo-borrados"; // códigos borrados en este móvil (también los de serie)
+const SOUND_KEY = "scan-demo-sonido"; // true = suena también con el iPhone en silencio (Yomer, 22 dic) · false = sin sonido
 const TORCH_KEY = "scan-demo-linterna"; // "auto" (sin luz y se enciende si no lee en 1 s o está oscuro) | "fija" | "no", por móvil
 const ORDER_KEY = "scan-demo-orden"; // { "cat/model/brand/color": ms } última vez que sumó: la lista va de la más reciente a la más antigua
 const PENDING_KEY = "scan-demo-pendientes"; // aprendidos aquí que aún no llegaron a la lista de todos
@@ -78,10 +80,16 @@ const CSS = `
 const buzz = (ms = 40) => { try { navigator.vibrate?.(ms); } catch {} };
 
 /* ── sonido: un «tin» de dos notas al leer; dos notas graves y suaves si el código es nuevo ── */
-let audioCtx;
+let audioCtx, soundOn = load(SOUND_KEY, true) !== false;
+/* iOS silencia el audio web con el interruptor de silencio (sesión «ambient» por defecto). Con «playback» (iOS 17+)
+   el pitido suena aunque el móvil esté en silencio; contra: pausa la música de otra app, como un vídeo.
+   Por eso se puede quitar el sonido con el botón del altavoz (y entonces vuelve a «ambient»). */
+const setAudioSession = () => { try { if (navigator.audioSession) navigator.audioSession.type = soundOn ? "playback" : "ambient"; } catch {} };
 /* Safari solo deja sonar audio que se activa con un toque: se llama al pulsar */
 const unlockAudio = () => {
+  if (!soundOn) return;
   try {
+    setAudioSession();
     audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === "suspended") audioCtx.resume();
   } catch {}
@@ -95,6 +103,7 @@ const note = (freq, at, dur, vol) => {
   o.connect(g).connect(audioCtx.destination); o.start(at); o.stop(at + dur + 0.02);
 };
 const chime = (ok = true) => {
+  if (!soundOn) return;
   try {
     audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
     const t = audioCtx.currentTime + 0.01;
@@ -346,6 +355,14 @@ export default function ScanDemo() {
       setCam("error");
       setCamErr(e?.name === "NotAllowedError" ? "No hay permiso para la cámara. En Safari: «aA» › Ajustes del sitio web › Cámara › Permitir. O sigue contando a mano." : "No se pudo abrir la cámara. Sigue contando a mano.");
     } finally { startingRef.current = false; }
+  };
+
+  const [sound, setSound] = useState(soundOn);
+  const toggleSound = () => {
+    soundOn = !soundOn; setSound(soundOn);
+    localStorage.setItem(SOUND_KEY, JSON.stringify(soundOn));
+    setAudioSession();
+    if (soundOn) { unlockAudio(); chime(true); } // se oye al activarlo: así se sabe que funciona
   };
 
   const cycleTorch = () => {
@@ -613,6 +630,10 @@ export default function ScanDemo() {
                     {{ auto: "Auto", fija: "Siempre", no: "Apagada" }[torchMode]}
                   </button>
                 )}
+                <button onClick={toggleSound} aria-label={sound ? "Sonido activado, suena también en silencio. Tocar para quitarlo" : "Sonido quitado. Tocar para activarlo"} aria-pressed={sound}
+                  className="flex items-center justify-center" style={{ width: 40, height: 40, borderRadius: 999, color: "#fff", ...DARK_GLASS }}>
+                  {sound ? <SpeakerHigh size={18} /> : <SpeakerSlash size={18} style={{ opacity: 0.6 }} />}
+                </button>
                 <button onClick={stopCam} aria-label="Cerrar cámara" className="flex items-center justify-center" style={{ width: 40, height: 40, borderRadius: 999, color: "#fff", ...DARK_GLASS }}><X size={18} weight="bold" /></button>
               </div>
               <p className="absolute left-0 right-0 text-center pointer-events-none" style={{ bottom: 14, color: "#fff", fontSize: 13, opacity: flash ? 0 : 0.92, transition: "opacity .15s", textShadow: "0 1px 6px rgba(0,0,0,.5)" }}>
