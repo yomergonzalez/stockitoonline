@@ -276,6 +276,20 @@ export default function ScanDemo() {
     window.addEventListener("pagehide", leave);
     return () => { document.removeEventListener("visibilitychange", leave); window.removeEventListener("pagehide", leave); };
   }, []);
+  // salir del escáner con cajas sin sumar al conteo: se apunta cuántas (una vez por cada total distinto)
+  const leftRef = useRef(0), leftSentRef = useRef(0);
+  useEffect(() => {
+    const leave = () => {
+      const n = leftRef.current;
+      if (document.visibilityState === "visible" || !n || n === leftSentRef.current) return;
+      const { device } = who();
+      leftSentRef.current = n;
+      if (device) sendTimingLeaving({ device, mode: "contar", outcome: "pendiente", ms: n, ses: SES });
+    };
+    document.addEventListener("visibilitychange", leave);
+    window.addEventListener("pagehide", leave);
+    return () => { document.removeEventListener("visibilitychange", leave); window.removeEventListener("pagehide", leave); };
+  }, []);
   const logHard = (outcome, ms, img, code = "", extra = {}) => {
     const { device, nick } = who();
     if (!device || !isHardRead(outcome, ms)) return;
@@ -606,6 +620,15 @@ export default function ScanDemo() {
   const sendToCount = (zone) => {
     const { next, resetFrom } = applyToCount(load("conteo-actual", null), load("conteo-historial", []), tally, zone, zonesOn);
     localStorage.setItem("conteo-actual", JSON.stringify(next));
+    // cuántas cajas del escáner llegan al conteo (Yomer, 22 dic: no se sabía si Carlos las sumó o las contó a mano).
+    // Va en tiempos (sumado: ms = cajas, code = zona) y en el uso del conteo, que viaja con el conteo guardado
+    const n = tallyTotal(tally), { device } = who();
+    leftRef.current = 0;
+    if (device) sendTimingLeaving({ device, mode: "contar", outcome: "sumado", ms: n, code: zone || "", ses: SES });
+    try {
+      const u = resetFrom ? {} : load("conteo-uso", {}) || {};
+      localStorage.setItem("conteo-uso", JSON.stringify({ ...u, scanned: (Number(u.scanned) || 0) + n, scannedTimes: (Number(u.scannedTimes) || 0) + 1 }));
+    } catch {}
     if (resetFrom) localStorage.setItem("conteo-oferta-vista", resetFrom); // la app no ofrece «¿Seguir con el último?»
     localStorage.setItem(TALLY_KEY, "{}");
     setTally({});
@@ -616,6 +639,7 @@ export default function ScanDemo() {
   // la última sumada arriba (Yomer, 21 dic: abajo se perdía); las de antes de este cambio, en orden GESIMO detrás
   const rows = tallyRows(tally).map((r, i) => ({ ...r, i, at: order[targetKey(r)] || 0 })).sort((a, b) => b.at - a.at || a.i - b.i);
   const total = tallyTotal(tally);
+  leftRef.current = total;
   // lo que ya hay en el conteo de la app (se lee de nuevo en cada render: es barato y así está al día al volver)
   const prev = countSoFar(load("conteo-actual", null), load("conteo-historial", []));
   const prevText = !prev ? "" : zonesOn && prev.fuera && prev.dentro ? `Se sumarán al conteo · Mostrador ${prev.fuera} · Depósito ${prev.dentro}`
