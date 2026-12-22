@@ -130,7 +130,7 @@ export const deleteCode = (code, who = {}) =>
   api({ method: "DELETE", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ code, device: who.device || "" }) });
 
 /* Linterna «Auto» (Yomer, 21 dic: el reflejo en las etiquetas blancas estropeaba lecturas): se empieza sin luz y se
-   enciende solo si no ha leído en TORCH_AFTER_MS o si el recuadro está oscuro (brillo medio < DARK_LEVEL, de 0 a 255). */
+   enciende solo si el recuadro está oscuro (brillo medio < DARK_LEVEL, de 0 a 255). TORCH_AFTER_MS ya no se usa (22 dic). */
 export const TORCH_AFTER_MS = 1000;
 export const DARK_LEVEL = 70;
 export const meanLuma = (data, step = 37) => {
@@ -138,7 +138,9 @@ export const meanLuma = (data, step = 37) => {
   for (let i = 0; i + 2 < data.length; i += step * 4) { sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]; n++; }
   return n ? sum / n : 255;
 };
-export const torchNeeded = (heldMs, luma) => heldMs >= TORCH_AFTER_MS || luma < DARK_LEVEL;
+/* 22 dic: ya no se enciende solo por llevar 1 s sin leer. En las pruebas de Yomer, 13 de 14 fallos acabaron con la linterna
+   encendida y su reflejo encima de las barras; Carlos lee el 80 % sin ella. Ahora solo se enciende si el recuadro está oscuro. */
+export const torchNeeded = (heldMs, luma) => luma < DARK_LEVEL;
 /* lo que se guarda en tiempos/lecturas: el modo y, en «auto», si la luz estaba encendida al leer o al soltar */
 export const torchTag = (has, mode, on) => (!has ? "sin" : mode === "auto" ? (on ? "auto-on" : "auto-off") : mode);
 export const torchText = (tag) =>
