@@ -2215,7 +2215,8 @@ export default function InventarioNespresso() {
               <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
             </button>
           )}
-          {canRegister && (
+          {/* escáner para todos (Yomer, 22 dic); «Registrar modelo» dentro solo para Carlos y Yomer */}
+          {(
             <a href="./demo/" aria-label="Escáner de cajas"
               className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
               style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
@@ -2791,4 +2792,4 @@ export default function InventarioNespresso() {
 }
 
 /* para los tests (src/__tests__): la lógica pura del recuento */
-export { CATEGORIES, BRANDS, keysFor, buildCounts, modelTotalIn, catTotalIn, linesOf, swatchFor, TallyMark };
+export { CATEGORIES, BRANDS, keysFor, buildCounts, modelTotalIn, catTotalIn, linesOf, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_KEY, shortHash };

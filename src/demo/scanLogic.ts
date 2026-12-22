@@ -105,19 +105,22 @@ export const mergeCodes = (seed, shared, local, removed = []) => {
   return out;
 };
 
-const api = async (init) => {
+const apiFull = async (init) => {
   if (!CODES_API) throw new Error("Sin lista compartida");
   const res = await fetch(`${CODES_API}/codes`, init);
   const data = await res.json();
   if (!data?.ok) throw new Error(data?.error || "Error de la lista de códigos");
-  return data.codes || {};
+  return data;
 };
+const api = async (init) => (await apiFull(init)).codes || {};
 export const fetchSharedCodes = () => api();
 export const shareCode = (code, target, who = {}) => {
   const { cat, model, brand, color } = target;
   // text/plain: sin petición previa de CORS
-  return api({ method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({ code, target: { cat, model, brand, color }, nick: who.nick || "", device: who.device || "" }) });
+  // → { codes, pending }: pending = el servidor lo dejó «por aprobar» (móvil que no es de Carlos ni de Yomer, 22 dic)
+  return apiFull({ method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ code, target: { cat, model, brand, color }, nick: who.nick || "", device: who.device || "" }) })
+    .then((d) => ({ codes: d.codes || {}, pending: !!d.pending }));
 };
 
 /* borra un código de la lista de todos (solo móviles con acceso al escáner; el servidor lo comprueba) */
@@ -168,6 +171,10 @@ const post = async (path, body) => {
 export const sendHardRead = (r) => post("/lecturas", r);
 export const listHardReads = (device, img = true) => post("/lecturas/lista", { device, img }).then((d) => ({ items: d.items || [], stats: d.stats || null }));
 export const sendTiming = (t) => post("/lecturas/tiempo", t);
+/* códigos por aprobar (solo Yomer) */
+export const listProposals = (device) => post("/propuestas/lista", { device }).then((d) => d.items || []);
+export const approveProposal = (id, device) => post("/propuestas/aprobar", { id, device }).then((d) => d.codes || {});
+export const rejectProposal = (id, device) => post("/propuestas/rechazar", { id, device });
 /* «1,2 s» */
 export const secs = (ms) => `${(ms / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: ms && ms < 10000 ? 1 : 0 })} s`;
 export const deleteHardRead = (id, device) => post("/lecturas/borrar", { id, device });

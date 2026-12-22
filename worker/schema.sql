@@ -41,3 +41,18 @@ CREATE TABLE IF NOT EXISTS tiempos (
   rot         INTEGER NOT NULL DEFAULT 0, -- giro con el que leyó: 0, 90, 45, -45
   device_hash TEXT NOT NULL DEFAULT ''
 );
+
+-- Códigos por aprobar (22 dic 2026): los enseña un móvil que no es de Carlos ni de Yomer. Ese móvil ya lo usa;
+-- para los demás entra en codigos solo cuando Yomer lo aprueba en el escáner. Uno por código y móvil.
+CREATE TABLE IF NOT EXISTS propuestas (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  code        TEXT NOT NULL,
+  cat         TEXT NOT NULL,
+  model       TEXT NOT NULL,
+  brand       TEXT NOT NULL,
+  color       TEXT NOT NULL DEFAULT '',
+  nick        TEXT NOT NULL DEFAULT '',
+  device_hash TEXT NOT NULL DEFAULT '',   -- hash corto del móvil, nunca el id
+  UNIQUE (code, device_hash)
+);
