@@ -124,6 +124,30 @@ const snap = (src) => {
     return c.toDataURL("image/jpeg", 0.7);
   } catch { return ""; }
 };
+/* fallos: el recuadro tal cual lo recibe el lector (sin reducir), para poder reprobarlo después con otro lector o ajustes
+   (22 dic, Yomer: «¿hiciste la prueba con las fotos que fallaron?»; a 480 px no se leía casi ninguna). Si pasa del
+   límite del servidor (250 000 caracteres) baja la calidad y, si hace falta, el tamaño */
+const MAX_IMG = 240000;
+const snapFull = (src) => {
+  try {
+    for (const [k, q] of [[1, 0.9], [1, 0.8], [1, 0.65], [0.8, 0.65], [0.6, 0.65]]) {
+      const c = document.createElement("canvas");
+      c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
+      c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+      const u = c.toDataURL("image/jpeg", q);
+      if (u.length <= MAX_IMG) return u;
+    }
+  } catch {}
+  return "";
+};
+const copyCanvas = (src, dst) => {
+  try {
+    dst ||= document.createElement("canvas");
+    dst.width = src.width; dst.height = src.height;
+    dst.getContext("2d").drawImage(src, 0, 0);
+    return dst;
+  } catch { return null; }
+};
 const fmtWhen = (s) => { try { return new Date(s.replace(" ", "T") + "Z").toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch { return s; } };
 
 function Dot({ name, size = 14 }) {
@@ -221,7 +245,7 @@ export default function ScanDemo() {
   const [armed, setArmed] = useState(false);
   const armedRef = useRef(false);
   // lecturas difíciles: cuándo empezó la pulsación y la última foto del recuadro
-  const holdRef = useRef(null); // { t0, img, snapAt, done }
+  const holdRef = useRef(null); // { t0, raw (copia del recuadro), snapAt, done }
   const confirmRef = useRef(makeConfirm(2)); // el mismo código en 2 fotogramas seguidos antes de aceptarlo
   const lastReadRef = useRef(null); // { code, img, ms } de la última lectura, para guardar la foto si es un código nuevo
   // métrica de cada pulsación (sin foto): leyó, o soltó tras ≥ 1 s sin leer
@@ -254,12 +278,12 @@ export default function ScanDemo() {
   };
   const arm = (on) => {
     const was = armedRef.current;
-    if (on && !was) { holdRef.current = { t0: performance.now(), img: null, snapAt: 0, done: false }; confirmRef.current.reset(); }
+    if (on && !was) { holdRef.current = { t0: performance.now(), raw: null, snapAt: 0, done: false }; confirmRef.current.reset(); }
     if (!on && was && holdRef.current && !holdRef.current.done) {
       const h = holdRef.current;
       const ms = performance.now() - h.t0;
       logTiming("fallo", ms);
-      logHard("fallo", ms, h.img);
+      logHard("fallo", ms, h.raw ? snapFull(h.raw) : "");
     }
     if (!on) holdRef.current = null;
     armedRef.current = on; setArmed(on);
@@ -424,7 +448,7 @@ export default function ScanDemo() {
             const luma = h.luma ?? (h.luma = meanLuma(ctx.getImageData(0, 0, canvas.width, canvas.height).data));
             if (torchNeeded(now - h.t0, luma)) setTorchHW(true);
           }
-          if (h && now - h.snapAt > 700) { h.img = snap(canvas); h.snapAt = now; } // por si suelta sin leer
+          if (h && now - h.snapAt > 700) { h.raw = copyCanvas(canvas, h.raw); h.snapAt = now; } // por si suelta sin leer: copia sin comprimir (se codifica al soltar)
           // solo cuentan los códigos que aceptamos: el número de serie («260 …») u otras barras de la etiqueta no deben
           // cortar la búsqueda ni fijar un giro (22 dic: lecturas de 2–6 s con la etiqueta de lado)
           // si en el mismo fotograma salen dos códigos distintos (22 dic: el lector a veces da un EAN falso con dígito de
