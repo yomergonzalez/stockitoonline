@@ -103,8 +103,8 @@ const PREFS_KEY = "conteo-ajustes";
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
    JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
-const APP_VERSION = "2026-12-22-escaner";
-const USAGE_V = 5; // v5: scanned / scannedTimes (cajas que llegaron desde el escáner con «Sumar al conteo»)
+const APP_VERSION = "2026-12-22-toques";
+const USAGE_V = 6; // v5: scanned / scannedTimes (cajas que llegaron desde el escáner con «Sumar al conteo»); v6: plus / gaps / runs (ritmo de los toques en «+»)
 const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
   path: [], secs: {}, jumps: 0, maxScroll: 0,
   // v4: dónde se atasca la gente
@@ -113,11 +113,38 @@ const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summa
   ups: 0, screens: 0, // subidas de scroll de más de media pantalla (buscar algo que ya pasó) y pantallas recorridas
   dead: 0, deadAt: {}, // toques en la lista que no hacen nada, y en qué modelo
   sheetOpens: 0, // «Modelo a modelo»: veces que se abre la hoja de un modelo
+  // v6: ¿se toca «+» muchas veces seguidas en la misma fila? (para decidir si hace falta un «+5»)
+  plus: 0, // toques en «+» en total (sin lo escrito ni lo del escáner)
+  gaps: [0, 0, 0, 0, 0, 0], // pausa entre dos toques seguidos en la misma fila, por tramos (ver GAP_MS)
+  runs: [], // rachas de 3 o más toques: [fila, toques, milisegundos del primero al último]
+  run: null, // la racha en curso (no se guarda con el conteo)
   lastAt: null, lastM: null });
 const PATH_MAX = 60;
 const STUCK_MAX = 12;
 const DEAD_KEYS_MAX = 20;
 const PAUSE_S = 120; // una parada más larga no es «contar»: va a `stuck`
+const GAP_MS = [300, 500, 800, 1200, 2000]; // tramos de `gaps`: hasta 300 ms, hasta 500… y el último, más de 2 s
+const RUN_GAP_MS = 2000; // con más pausa que esto, la racha se corta
+const RUN_MIN = 3;
+const RUNS_MAX = 80;
+/* apunta en `u` (copia propia) un toque en «+» de la fila `row` */
+const addTap = (u, row, now) => {
+  u.plus = (u.plus || 0) + 1;
+  const prev = u.run && u.run.row === row ? u.run : null;
+  const gap = prev ? now - prev.at : null;
+  if (gap != null && gap < PAUSE_S * 1000) {
+    const i = GAP_MS.findIndex((ms) => gap <= ms);
+    const gaps = [...(u.gaps || blankUsage().gaps)];
+    gaps[i < 0 ? GAP_MS.length : i] += 1;
+    u.gaps = gaps;
+  }
+  if (gap == null || gap > RUN_GAP_MS) { u.run = { row, n: 1, from: now, at: now, i: null }; return; }
+  const run = { ...prev, n: prev.n + 1, at: now };
+  const runs = [...(u.runs || [])];
+  if (run.i == null && run.n >= RUN_MIN && runs.length < RUNS_MAX) run.i = runs.length;
+  if (run.i != null) { runs[run.i] = [row, run.n, now - run.from]; u.runs = runs; }
+  u.run = run;
+};
 /* suma dos objetos { clave: número } */
 const sumMap = (a, b) => {
   const out = { ...(a || {}) };
@@ -858,6 +885,8 @@ export default function InventarioNespresso() {
       if (value.minus) cur.minus += 1;
       m[value.m] = cur;
       u.mod = m; u.lastAt = now; u.lastM = value.m;
+      // `row` solo viene en los toques en «+»; bajar o escribir un número corta la racha
+      if (value.row) addTap(u, value.row, now); else u.run = null;
     } else if (field === "scrollRun") {
       u.screens = Math.round(((u.screens || 0) + value.screens) * 10) / 10;
       if (value.up) u.ups = (u.ups || 0) + 1;
@@ -868,6 +897,7 @@ export default function InventarioNespresso() {
       u.deadAt = d;
     }
     else u[field] = (Number(u[field]) || 0) + 1;
+    if (field === "undos") u.run = null;
     if (!u.startedAt && (field === "edits" || field === "loadedFrom")) u.startedAt = new Date().toISOString();
     usageRef.current = u;
     (async () => {
@@ -1065,12 +1095,13 @@ export default function InventarioNespresso() {
   const brandLabel = (bId) => BRANDS.find((b) => b.id === bId).label;
   const counterLabel = (mName, bId, k) => `${mName} · ${brandLabel(bId)}${k ? ` ${k}` : ""}`;
 
-  const setCount = (catId, mName, bId, k, value) => {
+  const setCount = (catId, mName, bId, k, value, tapPlus) => {
     const v = Math.max(0, Math.floor(Number(value) || 0));
     if ((counts[catId][mName][bId][k] || 0) === v) return;
     remember(`${counterLabel(mName, bId, k)}: ${v}`);
     track("edits"); track("path", `${catId}/${mName}`);
-    track("touch", { m: `${catId}/${mName}`, minus: v < (counts[catId][mName][bId][k] || 0) });
+    track("touch", { m: `${catId}/${mName}`, minus: v < (counts[catId][mName][bId][k] || 0),
+      row: tapPlus ? `${catId}/${mName}/${bId}/${k}` : null });
     const next = JSON.parse(JSON.stringify(counts));
     next[catId][mName][bId][k] = v;
     persist(next, extras);
@@ -1079,7 +1110,7 @@ export default function InventarioNespresso() {
   const bump = (catId, mName, bId, k, delta) => {
     const cur = counts[catId][mName][bId][k] || 0;
     if (cur + delta < 0) return;
-    setCount(catId, mName, bId, k, cur + delta);
+    setCount(catId, mName, bId, k, cur + delta, delta > 0);
     buzz();
   };
 
@@ -1087,7 +1118,7 @@ export default function InventarioNespresso() {
     const cur = extras.find((e) => e.name === name);
     if (!cur || cur.qty + delta < 0) return;
     remember(`${name}: ${cur.qty + delta}`);
-    track("edits"); track("path", "otros"); track("touch", { m: "otros", minus: delta < 0 });
+    track("edits"); track("path", "otros"); track("touch", { m: "otros", minus: delta < 0, row: delta > 0 ? `otros/${name}` : null });
     const next = extras.map((e) => (e.name === name ? { ...e, qty: e.qty + delta } : e));
     persist(counts, next);
     buzz();
@@ -1198,6 +1229,7 @@ export default function InventarioNespresso() {
       mod: u.mod || {}, pauses: u.pauses || 0, stuck: u.stuck || [], ups: u.ups || 0, screens: u.screens || 0,
       dead: u.dead || 0, deadAt: u.deadAt || {}, sheetOpens: u.sheetOpens || 0,
       scanned: u.scanned || 0, scannedTimes: u.scannedTimes || 0,
+      plus: u.plus || 0, gaps: u.gaps || [], runs: u.runs || [],
       reviewed: reviewedCount, models,
       hideZeros: hideZeros === true,
       extrasNames: allExtras.filter((e) => e.qty > 0).length,
@@ -1228,6 +1260,8 @@ export default function InventarioNespresso() {
       ups: sum("ups"), screens: Math.round(sum("screens") * 10) / 10, dead: sum("dead"),
       deadAt: sumMap(old.deadAt, fresh.deadAt),
       sheetOpens: sum("sheetOpens"), scanned: sum("scanned"), scannedTimes: sum("scannedTimes"),
+      plus: sum("plus"), gaps: (fresh.gaps || []).map((n, i) => n + (Number((old.gaps || [])[i]) || 0)),
+      runs: [...(old.runs || []), ...(fresh.runs || [])].slice(0, RUNS_MAX),
       minutes: startedAt ? Math.round((Date.now() - new Date(startedAt)) / 6000) / 10 : null,
     };
   };

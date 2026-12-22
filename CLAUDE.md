@@ -165,7 +165,9 @@ To ship a change:
   quick-nav jumps, maxScroll %, os, installed, app version; since v4 also `mod` = per model
   `{ s, n, minus }` (seconds since the previous edit, edits, decrements), `stuck` (2–30 min gaps between edits,
   from → to), `ups` (scroll-ups over half a screen, not counting quick-nav), `screens`, `dead`/`deadAt` (taps on
-  non-buttons in the list, by model), `sheetOpens`; bump `USAGE_V` and `APP_VERSION` when it changes).
+  non-buttons in the list, by model), `sheetOpens`; since v6 also the rhythm of «+» taps, to decide on a «+5» button: `plus` (total «+» taps),
+  `gaps` (pauses between consecutive taps on the same row, buckets ≤300, ≤500, ≤800, ≤1200, ≤2000, >2000 ms) and `runs`
+  (`[row, taps, ms]` for 3+ taps with ≤2 s between them). Read these from **Datos**: Eventos cuts its detail at 2000 characters; bump `USAGE_V` and `APP_VERSION` when it changes).
   The app also sends one `event`/`open` per load, `leave` when the page is hidden with edits not yet saved
   (once per batch of edits, `keepalive`), and `error` (max 3 per load). Events go even without a name: every
   phone gets its device id on first open (counts still need a name to reach Sheets). `Code.gs` logs
