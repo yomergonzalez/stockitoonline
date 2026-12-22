@@ -603,6 +603,9 @@ describe("cajas del escáner sin sumar (22 dic)", () => {
     await start();
     expect(await screen.findByText("5 cajas escaneadas sin sumar")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sumar" }).getAttribute("href")).toBe("./demo/?sumar=1");
+    fireEvent.click(btn("Ver escaneados")); // la lista, sin abrir la cámara
+    expect(screen.getByText("3", { selector: ".st-num" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Seguir escaneando/ }).getAttribute("href")).toBe("./demo/");
     fireEvent.click(btn("Descartar escaneos"));
     expect(saved("scan-demo-conteo")).toEqual({ "vertuo/Pop/krups/Blanca": 3, "original/Pixie/krups/Titan": 2 }); // aún no
     fireEvent.click(btn(/Descartar 5/));

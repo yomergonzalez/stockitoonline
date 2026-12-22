@@ -578,13 +578,16 @@ export default function InventarioNespresso() {
   /* cajas que siguen en el escáner sin sumar al conteo (Yomer, 22 dic: que no se queden olvidadas). Se vuelve a leer al
      volver a la app. «Descartar escaneos» borra solo las del escáner, nunca el conteo, y se puede deshacer unos segundos */
   const [scanLeft, setScanLeft] = useState(0);
+  const [scanTally, setScanTally] = useState({}); // { "cat/modelo/marca/color": n }, para «Ver escaneados» sin abrir la cámara
+  const [scanOpen, setScanOpen] = useState(false);
   const [scanAsk, setScanAsk] = useState(null); // null | "confirm" | { undo: { tally, order }, n }
   const readScanLeft = async () => {
     try {
       const r = await window.storage.get("scan-demo-conteo");
       const t = r && r.value ? JSON.parse(r.value) : {};
       setScanLeft(Object.values(t || {}).reduce((a, n) => a + (Number(n) || 0), 0));
-    } catch (e) { setScanLeft(0); }
+      setScanTally(t || {});
+    } catch (e) { setScanLeft(0); setScanTally({}); }
   };
   useEffect(() => {
     readScanLeft();
@@ -2119,7 +2122,29 @@ export default function InventarioNespresso() {
                     <button onClick={discardScans} className="linkbtn rounded-full flex items-center justify-center gap-1.5" style={{ flex: 1.4, padding: "10px 12px", fontSize: 14, fontWeight: 650, color: "#fff", background: "#A23A2A" }}><Trash2 size={14} /> Descartar {scanLeft}</button>
                   </div>
                 ) : (
-                  <button onClick={() => setScanAsk("confirm")} className="linkbtn" style={{ marginTop: 6, marginLeft: 50, fontSize: 13, color: MUTED, textDecoration: "underline", textUnderlineOffset: 3 }}>Descartar escaneos</button>
+                  <>
+                    {/* ver lo escaneado sin abrir la cámara (Yomer, 22 dic: «nada te guía» a volver al escáner para verlo) */}
+                    {scanOpen && (
+                      <div style={{ marginTop: 10, borderTop: "1px solid rgba(30,26,29,.08)" }}>
+                        {Object.entries(scanTally).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([k, n]) => {
+                          const [, model, brand, color] = k.split("/");
+                          const brandName = (BRANDS.find((b) => b.id === brand) || {}).label || brand || "";
+                          return (
+                            <div key={k} className="flex items-center" style={{ gap: 9, padding: "7px 0", borderBottom: "1px solid rgba(30,26,29,.06)", fontSize: 14 }}>
+                              <span style={{ width: 11, height: 11, borderRadius: 99, flexShrink: 0, background: swatchFor(color) || "#D9D3CC", border: "1px solid rgba(30,26,29,.15)" }} />
+                              <span className="truncate" style={{ flex: 1, color: INK }}>{model} <span style={{ color: MUTED }}>· {brandName}{color ? ` · ${color}` : ""}</span></span>
+                              <span className="st-num" style={{ fontWeight: 650, color: INK }}>{n}</span>
+                            </div>
+                          );
+                        })}
+                        <a href="./demo/" className="linkbtn rounded-full flex items-center justify-center gap-1.5" style={{ marginTop: 10, padding: "10px 12px", fontSize: 14, fontWeight: 600, color: INK, background: "rgba(30,26,29,.06)" }}><Barcode size={15} /> Seguir escaneando</a>
+                      </div>
+                    )}
+                    <div className="flex items-center" style={{ gap: 16, marginTop: 8, marginLeft: 50 }}>
+                      <button onClick={() => setScanOpen((v) => !v)} aria-expanded={scanOpen} className="linkbtn flex items-center gap-1" style={{ fontSize: 13.5, fontWeight: 600, color: INK }}>{scanOpen ? "Ocultar" : "Ver escaneados"} <ChevronRight size={13} style={{ transform: scanOpen ? "rotate(-90deg)" : "rotate(90deg)" }} /></button>
+                      <button onClick={() => setScanAsk("confirm")} className="linkbtn" style={{ fontSize: 13, color: MUTED, textDecoration: "underline", textUnderlineOffset: 3 }}>Descartar escaneos</button>
+                    </div>
+                  </>
                 )}
               </>
             )}
