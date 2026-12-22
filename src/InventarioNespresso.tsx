@@ -1,10 +1,14 @@
 import { useState, useEffect, useRef } from "react";
-import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare } from "./icons";
+import { MachineIcon } from "./machines";
+import { setUpdateBusy, updateWhenFree } from "./autoUpdate";
+import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
 /* revisado = hecho: verde suave; «Revisado · siguiente» = por hacer: cristal blanco (Yomer, 20 dic) */
 const HEAD_CHIP = { height: 26, padding: "0 10px", fontSize: 12.5, color: "#5A5257", border: "1px solid rgba(30,26,29,.12)", background: "rgba(255,255,255,.35)" };
 const DONE_DOT = { background: "#2E8B57", boxShadow: "inset 0 1px 0 rgba(255,255,255,.3)" };
+/* botones blancos de la barra de abajo */
+const BAR_GLASS = { border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: "var(--st-ink)" };
 const TODO_GLASS = { background: "rgba(255,255,255,.75)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", color: "var(--st-ink)", boxShadow: "inset 0 0 0 1px rgba(30,26,29,.16), inset 0 1px 0 #fff, 0 2px 8px rgba(30,26,29,.08)" };
 
 /* ── Estructura real: modelo → marca → colores ─────────────── */
@@ -75,6 +79,16 @@ const newDeviceId = () => {
   } catch (e) {
     return "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
   }
+};
+/* «Registrar modelo» (escáner de cajas, prueba): solo en los teléfonos de Carlos y Yomer.
+   Se guarda el hash de su id, nunca el id (el id es la llave de sus conteos en Sheets).
+   Otro teléfono se activa una vez abriendo stockito.online/?registrar=<clave> (también solo su hash aquí). */
+const REGISTRAR_KEY = "conteo-registrar";
+const REGISTRAR_DEVICES = ["ddd24851b9450561", "baf4313df3bd2c5a", "38ba2e4b1ff42cb1", "fb543fb0f549a783"];
+const REGISTRAR_LINK = "55e31b99abc2b832";
+const shortHash = async (s) => {
+  const b = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode("stockito:" + s));
+  return Array.from(new Uint8Array(b).slice(0, 8), (x) => x.toString(16).padStart(2, "0")).join("");
 };
 const OFFER_KEY = "conteo-oferta-vista"; // último conteo que ya se ofreció cargar (o se reinició)
 const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver blankUsage)
@@ -536,12 +550,9 @@ export default function InventarioNespresso() {
   const [editing, setEditing] = useState(null);
   const [editValue, setEditValue] = useState("");
   const [undo, setUndo] = useState(null);
-  // aviso al pedir el resumen con modelos sin revisar: { missing }
-  const [reviewNag, setReviewNag] = useState(null);
   // conteo que se cerró solo al abrir la app otro día (para el aviso «Conteo nuevo»)
   const [freshFrom, setFreshFrom] = useState(null);
   const autoNewRef = useRef(false);
-  const nagTimer = useRef(null);
   const [activeSec, setActiveSec] = useState("original");
   const [scrolled, setScrolled] = useState(false);
   const [nick, setNick] = useState("");
@@ -550,6 +561,13 @@ export default function InventarioNespresso() {
   const [syncState, setSyncState] = useState(SHEETS_URL ? "idle" : "off");
   const [offerLoad, setOfferLoad] = useState(null);
   const [showMenu, setShowMenu] = useState(false);
+  // los móviles animados de «Forma de contar» se montan cuando la hoja ya subió: abrir Ajustes no espera por ellos
+  const [menuPreviews, setMenuPreviews] = useState(false);
+  useEffect(() => {
+    if (!showMenu) { setMenuPreviews(false); return; }
+    const t = setTimeout(() => setMenuPreviews(true), 280);
+    return () => clearTimeout(t);
+  }, [showMenu]);
   const [showReview, setShowReview] = useState(false);
   const [prefs, setPrefs] = useState({ zones: true, hidden: {}, view: "lista" });
   const [showHidden, setShowHidden] = useState(false);
@@ -557,6 +575,11 @@ export default function InventarioNespresso() {
   const [openModel, setOpenModel] = useState(null);
   // pantalla de inicio (≈1,5 s); no se muestra si el móvil pide reducir el movimiento
   const [splash, setSplash] = useState(() => {
+    // solo al arrancar en frío: al volver del escáner (u otra recarga en la misma sesión) no se repite
+    try {
+      if (window.sessionStorage && window.sessionStorage.getItem("st-splash")) return false;
+      if (window.sessionStorage) window.sessionStorage.setItem("st-splash", "1");
+    } catch (e) {}
     try { return !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
   });
   const dismissedRef = useRef("");
@@ -567,6 +590,7 @@ export default function InventarioNespresso() {
   const historyRef = useRef([]);
   const nickRef = useRef("");
   const deviceRef = useRef("");
+  const [canRegister, setCanRegister] = useState(false);
   const claimRef = useRef(false);
   /* llamada a Sheets con la llave de este teléfono (y, una vez, «recoge mis conteos antiguos») */
   const sheets = (payload) => sheetsCall({ ...payload, device: deviceRef.current || undefined, ...(claimRef.current ? { claim: true } : {}) });
@@ -645,6 +669,29 @@ export default function InventarioNespresso() {
           ensureDevice();
         }
       } catch (e) {} finally { setLoading(false); }
+      // acceso al escáner «Registrar modelo»
+      try {
+        const r = await window.storage.get(REGISTRAR_KEY);
+        let ok = !!(r && r.value === "1");
+        const q = new URLSearchParams(window.location.search).get("registrar");
+        if (!ok && q && (await shortHash("registrar:" + q)) === REGISTRAR_LINK) {
+          ok = true;
+          await window.storage.set(REGISTRAR_KEY, "1");
+        }
+        if (q) window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+        if (!ok && deviceRef.current) ok = REGISTRAR_DEVICES.includes(await shortHash(deviceRef.current));
+        if (ok) {
+          setCanRegister(true);
+          // precarga el escáner (html, js, css) para que abra al instante
+          setTimeout(async () => {
+            try {
+              const html = await (await fetch("./demo/")).text();
+              const urls = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((m) => new URL(m[1], new URL("./demo/", window.location.href)).href);
+              urls.forEach((u) => { const l = document.createElement("link"); l.rel = "prefetch"; l.href = u; document.head.appendChild(l); });
+            } catch (e) {}
+          }, 2500);
+        }
+      } catch (e) {}
     })();
   }, []);
 
@@ -902,9 +949,22 @@ export default function InventarioNespresso() {
     setNickDraft("");
     setShowNick(true);
   };
-  const applyNick = () => {
+  const applyNick = async () => {
     const n = nickDraft.trim().slice(0, 30);
     if (n.length < 2) return;
+    // la clave del escáner escrita como nombre lo activa en este móvil (sirve en la app instalada, donde
+    // iOS no abre el enlace ?registrar=) y el nombre no cambia
+    if (/^[0-9a-f]{10}$/i.test(n)) {
+      try {
+        if ((await shortHash("registrar:" + n.toLowerCase())) === REGISTRAR_LINK) {
+          await window.storage.set(REGISTRAR_KEY, "1");
+          setCanRegister(true);
+          setNickDraft(nickRef.current || "");
+          setShowNick(false);
+          return;
+        }
+      } catch (e) {}
+    }
     const first = !nickRef.current;
     ensureDevice();
     nickRef.current = n;
@@ -1043,7 +1103,7 @@ export default function InventarioNespresso() {
     const rv = tgt.reviewed || {};
     persist(buildCounts(tgt.counts), tExtras, rv, z, { counts, extras: cExtras, reviewed });
     setCollapsed(rv);
-    setUndo(null); setReviewNag(null); setEditing(null);
+    setUndo(null); setEditing(null);
     track("zoneSwitches");
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     buzz();
@@ -1561,6 +1621,7 @@ export default function InventarioNespresso() {
   }, [loading]);
 
   const SHELL_CSS = `
+    @media (max-width: 349px) { .bar-label { display: none; } }
     .lg { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
     .lg-body { background: rgba(255,255,255,.12); -webkit-backdrop-filter: blur(3px) saturate(175%) brightness(1.05); backdrop-filter: blur(3px) saturate(175%) brightness(1.05); }
     .lg-edge { padding: 9px; -webkit-backdrop-filter: blur(6px) saturate(210%) brightness(1.04); backdrop-filter: blur(6px) saturate(210%) brightness(1.04);
@@ -1580,6 +1641,8 @@ export default function InventarioNespresso() {
     .st-sheet { animation: sheetin .22s cubic-bezier(.22,1,.36,1); }
     .chips::-webkit-scrollbar { display: none; }
     .app-shell { height: 100vh; height: 100dvh; }
+    /* con una hoja grande abierta, el cristal de detrás no se ve (queda bajo el velo): sin desenfoque, Safari pinta mucho menos */
+    .st-covered .st-under, .st-covered .st-under * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
     .st-num { font-family: ${NUM}; font-variant-numeric: tabular-nums; }
     .st-up { color: var(--st-up); background: var(--st-up-bg); }
     .st-down { color: var(--st-down); background: var(--st-down-bg); }
@@ -1608,6 +1671,15 @@ export default function InventarioNespresso() {
     @media (prefers-reduced-motion: reduce) { .tapbtn:active, .rowbtn:active { animation: none; } .toast, .st-sheet { animation: none; } }
   `;
 
+  // versión nueva publicada: la app recarga sola al volver a ella, pero nunca con una hoja abierta
+  // ni con un número a medio escribir (ver autoUpdate.ts). El conteo ya está guardado en storage.
+  const updBusy = !!(showSummary || showReset || showHistory || openEntry || removeExtraName || addingExtra
+    || editing !== null || undo || showNick || offerLoad || showMenu || showReview || showHidden || openModel || loading);
+  const updBusyRef = useRef(updBusy);
+  updBusyRef.current = updBusy;
+  useEffect(() => { setUpdateBusy(() => updBusyRef.current); }, []);
+  useEffect(() => { if (!updBusy) updateWhenFree(); }, [updBusy]);
+
   if (loading) {
     return (
       <>
@@ -1634,10 +1706,10 @@ export default function InventarioNespresso() {
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   /* desde la revisión: abre el modelo y baja hasta él */
-  const goToModel = (catId, mName, openSheet = true) => {
+  const goToModel = (catId, mName) => {
     const key = reviewKey(catId, mName);
     setShowReview(false);
-    if (byModel && openSheet) setOpenModel({ catId, name: mName });
+    if (byModel) setOpenModel({ catId, name: mName });
     setCollapsed((c) => ({ ...c, [key]: false }));
     setTimeout(() => {
       jumpAtRef.current = Date.now();
@@ -1646,22 +1718,9 @@ export default function InventarioNespresso() {
     }, 60);
   };
 
-  /* el resumen se abre cuando todo está revisado; si falta algo, baja al primero sin revisar.
-     Un segundo toque (o «Ver resumen igual») lo abre de todos modos. */
-  const openSummary = (force = false) => {
+  /* el resumen se abre siempre a la primera; si faltan modelos por revisar, lo avisa dentro */
+  const openSummary = () => {
     setUndo(null);
-    const missing = shownModels.filter((x) => !reviewed[x.key]).map((x) => [x.cat.id, x.m.name]);
-    if (missing.length && !force && !reviewNag) {
-      const [catId, mName] = missing[0];
-      goToModel(catId, mName, false);
-      setReviewNag({ missing: missing.length });
-      clearTimeout(nagTimer.current);
-      nagTimer.current = setTimeout(() => setReviewNag(null), 6000);
-      buzz();
-      return;
-    }
-    clearTimeout(nagTimer.current);
-    setReviewNag(null);
     setScope("todo");
     setShowSummary(true);
     track("summaryOpens");
@@ -1908,15 +1967,15 @@ export default function InventarioNespresso() {
     <>
     <style>{SHELL_CSS}</style>
     {splash && <Splash />}
-    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}`}>
+    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}${showMenu || showHistory || showSummary || showHidden || showReview ? " st-covered" : ""}`}>
       {/* fondo para el cristal: dos manchas suaves de ciruela y arena */}
       <div aria-hidden="true" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
-        <div style={{ position: "absolute", width: 360, height: 360, left: -140, top: 480, borderRadius: "50%", background: "#C9A3BC", filter: "blur(80px)", opacity: 0.55 }} />
-        <div style={{ position: "absolute", width: 320, height: 320, right: -150, top: "48%", borderRadius: "50%", background: "#E3C6A6", filter: "blur(80px)", opacity: 0.6 }} />
-        <div style={{ position: "absolute", width: 300, height: 300, left: -80, bottom: -60, borderRadius: "50%", background: "#B58AA8", filter: "blur(90px)", opacity: 0.45 }} />
+        <div style={{ position: "absolute", width: 520, height: 520, left: -220, top: 400, background: "radial-gradient(closest-side, rgba(201,163,188,0.55) 0%, rgba(201,163,188,0.55) 32%, rgba(201,163,188,0.275) 66%, rgba(201,163,188,0) 100%)" }} />
+        <div style={{ position: "absolute", width: 480, height: 480, right: -230, top: `calc(48% - 80px)`, background: "radial-gradient(closest-side, rgba(227,198,166,0.6) 0%, rgba(227,198,166,0.6) 32%, rgba(227,198,166,0.300) 66%, rgba(227,198,166,0) 100%)" }} />
+        <div style={{ position: "absolute", width: 480, height: 480, left: -170, bottom: -150, background: "radial-gradient(closest-side, rgba(181,138,168,0.45) 0%, rgba(181,138,168,0.45) 32%, rgba(181,138,168,0.225) 66%, rgba(181,138,168,0) 100%)" }} />
       </div>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(92px + ${SAFE_BOTTOM})` }}>
+      <div ref={scrollRef} className="st-under flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(112px + ${SAFE_BOTTOM})` }}>
       <div className="max-w-md mx-auto" style={{ paddingBottom: 96 }}>
         {/* Cabecera */}
         {/* compacta (Yomer, 20 dic): marca y revisados en una fila, total más pequeño, pastillas más bajas */}
@@ -2102,7 +2161,7 @@ export default function InventarioNespresso() {
         <div className="fixed left-0 right-0 px-4 pointer-events-none"
           style={showSummary || showHistory
             ? { zIndex: 60, top: "calc(12px + env(safe-area-inset-top, 0px))" }
-            : { zIndex: 60, bottom: `calc(88px + ${SAFE_BOTTOM})` }}>
+            : { zIndex: 60, bottom: `calc(108px + ${SAFE_BOTTOM})` }}>
           <div role="status" className="toast pointer-events-auto max-w-md mx-auto rounded-full flex items-center gap-2.5"
             style={{ height: 46, padding: "0 6px 0 18px", background: "var(--st-toast)", color: "var(--st-on-toast)", boxShadow: "0 6px 20px rgba(0,0,0,.25)" }}>
             <span className="text-sm flex-1 truncate">{undo.label}</span>
@@ -2114,44 +2173,38 @@ export default function InventarioNespresso() {
         </div>
       )}
 
-      {/* Aviso: faltan modelos por revisar */}
-      {reviewNag && !undo && !showSummary && (
-        <div className="fixed left-0 right-0 px-4 pointer-events-none" style={{ zIndex: 60, bottom: `calc(88px + ${SAFE_BOTTOM})` }}>
-          <div role="status" className="toast pointer-events-auto max-w-md mx-auto rounded-full flex items-center gap-2.5"
-            style={{ height: 46, padding: "0 6px 0 18px", background: "var(--st-toast)", color: "var(--st-on-toast)", boxShadow: "0 6px 20px rgba(0,0,0,.25)" }}>
-            <span className="text-sm flex-1 truncate">{reviewNag.missing === 1 ? "Falta 1 por revisar" : `Faltan ${reviewNag.missing} por revisar`}</span>
-            <button onClick={() => openSummary(true)} className="linkbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
-              style={{ height: 36, padding: "0 14px", fontSize: 14, fontWeight: 700, background: "var(--st-toast-btn)", color: "var(--st-ink)" }}>
-              Ver resumen igual
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Barra inferior */}
-      <div className="absolute left-0 right-0 bottom-0 z-20 pointer-events-none" style={{ padding: "0 12px", paddingBottom: `calc(10px + ${SAFE_BOTTOM})` }}>
-        <div className="lg-bar max-w-md mx-auto flex gap-2 pointer-events-auto rounded-full relative" style={{ padding: 7 }}>
+      <div className="st-under absolute left-0 right-0 bottom-0 z-20 pointer-events-none" style={{ padding: "0 12px", paddingBottom: `calc(10px + ${SAFE_BOTTOM})` }}>
+        {/* Escanear, grande y centrado, es el único ciruela (Yomer, 22 dic); los dos lados miden lo mismo para que quede en el centro */}
+        <div className="lg-bar max-w-md mx-auto flex items-center pointer-events-auto rounded-full relative" style={{ padding: 7, gap: 6 }}>
           {/* cristal tipo iOS 26: centro casi limpio, borde que deforma más, brillo en el canto */}
           <span aria-hidden="true" className="lg lg-body" />
           <span aria-hidden="true" className="lg lg-edge" />
           <span aria-hidden="true" className="lg lg-shine" />
-          <button onClick={() => openSummary()}
-            className="linkbtn relative flex-1 flex items-center justify-center gap-2.5" style={primaryBtn}>
-            Resumen <ArrowRight size={18} />
+          <button onClick={openSummary}
+            className="linkbtn relative flex items-center justify-center" style={{ ...pillBtn, ...BAR_GLASS, flex: "1 1 0", minWidth: 0 }}>
+            Resumen
           </button>
-          {visibleHistory.length > 0 && (
-            <button onClick={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} aria-label="Resúmenes guardados"
-              className="linkbtn relative rounded-full flex flex-col items-center justify-center flex-shrink-0"
-              style={{ width: 80, height: 52, gap: 2, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
-              <History size={19} />
-              <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
+          {/* escáner para todos; «Registrar modelo» dentro solo para Carlos y Yomer */}
+          <a href="./demo/" aria-label="Escáner de cajas" className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
+            style={{ width: 76, height: 76, marginTop: -24, background: ACCENT, color: "var(--st-on-accent)", boxShadow: "0 0 0 5px rgba(255,255,255,.85), 0 8px 20px rgba(94,39,80,.35)" }}>
+            <Barcode size={34} />
+          </a>
+          <div className="relative flex" style={{ flex: "1 1 0", minWidth: 0, gap: 6 }}>
+            {visibleHistory.length > 0 && (
+              <button onClick={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} aria-label="Resúmenes guardados"
+                className="linkbtn rounded-full flex flex-col items-center justify-center"
+                style={{ flex: "1 1 0", minWidth: 0, height: 52, gap: 2, ...BAR_GLASS }}>
+                <History size={19} />
+                <span aria-hidden="true" className="bar-label" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
+              </button>
+            )}
+            <button onClick={() => setShowMenu(true)} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
+              className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
+              style={{ ...(visibleHistory.length > 0 ? { width: "clamp(44px, 13.4vw, 52px)" } : { flex: "1 1 0", minWidth: 0 }), height: 52, gap: 8, fontSize: 16, fontWeight: 600, ...BAR_GLASS }}>
+              <Settings size={23} />{visibleHistory.length === 0 && <span aria-hidden="true" className="bar-label">Ajustes</span>}
             </button>
-          )}
-          <button onClick={() => setShowMenu(true)} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
-            className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
-            style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
-            <Settings size={23} />
-          </button>
+          </div>
         </div>
       </div>
 
@@ -2171,7 +2224,7 @@ export default function InventarioNespresso() {
                     <button key={id} role="radio" aria-checked={on} onClick={() => { if (!on) { savePrefs({ ...prefs, view: id }); setOpenModel(null); buzz(); } }}
                       className={`linkbtn flex flex-col items-center gap-2.5${on ? " mp-on" : ""}`} style={{ background: "transparent", color: INK, padding: 4 }}>
                       <span className="mp-phone" style={{ transform: on ? "none" : "scale(.94)", opacity: on ? 1 : 0.6, boxShadow: on ? "0 10px 24px rgba(30,26,29,.22)" : "none" }}>
-                        <ModePreview mode={id} />
+                        {menuPreviews ? <ModePreview mode={id} /> : <span className="mp-screen" style={{ display: "block" }} />}
                       </span>
                       <span style={{ fontSize: 14.5, fontWeight: 600 }}>{label}</span>
                       <span className="rounded-full flex items-center justify-center" style={{ width: 24, height: 24, background: on ? INK : "transparent", boxShadow: on ? "none" : "inset 0 0 0 1.5px var(--st-btn-line)", color: SURFACE, transition: "background .2s ease" }}>
@@ -2252,8 +2305,12 @@ export default function InventarioNespresso() {
         return (
           <Sheet label={model.name} onClose={() => setOpenModel(null)}>
             {/* cabecera en una línea (Yomer, 20 dic: el título ocupaba mucho) */}
-            <div className="flex-shrink-0 flex items-baseline justify-between gap-3" style={{ padding: "8px 20px 10px" }}>
-              <div className="min-w-0 flex items-baseline gap-2">
+            <div className="flex-shrink-0 flex items-center justify-between gap-3" style={{ padding: "6px 20px 10px 16px" }}>
+              {/* silueta del modelo (Yomer, 20 dic) */}
+              <span className="flex-shrink-0 flex items-center justify-center" style={{ width: 46, height: 46, borderRadius: 12, background: SURFACE, boxShadow: "var(--st-shadow)" }}>
+                <MachineIcon model={model.name} size={38} />
+              </span>
+              <div className="min-w-0 flex-1 flex items-baseline gap-2">
                 <h2 className="truncate" style={{ flexShrink: 0, maxWidth: "100%", margin: 0, ...serif(22, 500), lineHeight: 1.1, letterSpacing: "-0.01em" }}>{model.name}</h2>
                 <span className="truncate min-w-0" style={{ fontSize: 13, color: MUTED }}>{cat.name}{zonesOn ? ` · ${zoneName(zone)}` : ""}</span>
               </div>
@@ -2396,6 +2453,8 @@ export default function InventarioNespresso() {
         // se compara con el último conteo de otro día (no con el que se acaba de guardar hoy)
         const base = vScope === "todo" ? prevEntry : zoneIn(prevEntry, vScope);
         const changes = changesVs(vC, base);
+        // los revisados son de la zona activa: el aviso no sale al mirar solo la otra
+        const missing = vScope === "todo" || vScope === zone ? shownCount - reviewedCount : 0;
         const baseDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : "";
         return (
           <Sheet label="Resumen" full onClose={() => setShowSummary(false)}>
@@ -2406,6 +2465,16 @@ export default function InventarioNespresso() {
                 <button onClick={() => setShowSummary(false)} aria-label="Cerrar" className="linkbtn rounded-full flex items-center justify-center"
                   style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><X size={20} /></button>
               </div>
+              {/* aviso suave, no bloquea: lleva a la revisión, que lista los que faltan */}
+              {missing > 0 && (
+                <button onClick={() => { setShowSummary(false); setShowReview(true); }}
+                  className="linkbtn rounded-full flex items-center gap-2 text-left"
+                  style={{ minHeight: 44, padding: "0 14px 0 16px", fontSize: 14, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}>
+                  <span aria-hidden="true" className="rounded-full flex-shrink-0" style={{ width: 7, height: 7, background: "var(--st-warn)" }} />
+                  <span className="flex-1 min-w-0 truncate">{missing === 1 ? "Falta 1" : `Faltan ${missing}`} {bothZones ? `en ${zoneName(zone)}` : "por revisar"}</span>
+                  <span className="flex items-center gap-1 flex-shrink-0" style={{ fontWeight: 700 }}>{missing === 1 ? "Ver cuál" : "Ver cuáles"} <ChevronRight size={15} style={{ color: MUTED }} /></span>
+                </button>
+              )}
               <div className="flex items-baseline gap-2.5">
                 <span style={{ ...serif(80, 500), lineHeight: 0.9, letterSpacing: "-0.03em" }}>{vTotal}</span>
                 <span style={{ ...serif(19, 500, true) }}>máquinas</span>
@@ -2712,4 +2781,4 @@ export default function InventarioNespresso() {
 }
 
 /* para los tests (src/__tests__): la lógica pura del recuento */
-export { CATEGORIES, BRANDS, keysFor, buildCounts, modelTotalIn, catTotalIn, linesOf, swatchFor };
+export { CATEGORIES, BRANDS, keysFor, buildCounts, modelTotalIn, catTotalIn, linesOf, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_KEY, shortHash };

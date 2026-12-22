@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // @ts-nocheck
 import { describe, it, expect } from "vitest";
 import { mergeCodes, acceptCode, isValidTarget, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard, allTargets } from "../demo/scanLogic";
@@ -9,6 +10,16 @@ describe("escáner de prueba (/demo)", () => {
     expect(acceptCode("code_128", "55n123abc")).toBe("55N123ABC");
     expect(acceptCode("code_128", "SN99887766")).toBeNull();
     expect(acceptCode("data_matrix", "https://x.y")).toBeNull();
+  });
+
+  it("de un GS1-128 con (01) saca el EAN de dentro", () => {
+    expect(acceptCode("code_128", "(01)07630751764932(10)6047T10801")).toBe("7630751764932");
+    expect(acceptCode("code_128", "01076307517649321 06047T10801".replace(" ", "\x1d"))).toBe("7630751764932");
+    expect(acceptCode("code_128", "]C10107630751764932106047T10801")).toBe("7630751764932");
+    expect(acceptCode("data_matrix", "0107630751764932")).toBe("7630751764932");
+    expect(acceptCode("code_128", "(01)07630751764933")).toBeNull(); // dígito de control mal
+    expect(acceptCode("code_128", "(02)07630751764932")).toBeNull();
+    expect(acceptCode("code_39", "0107630751764932")).toBeNull();
   });
 
   it("los destinos salen del catálogo de la app", () => {
@@ -48,6 +59,14 @@ describe("escáner de prueba (/demo)", () => {
     expect(m.B).toEqual({ ...plus, src: "todos" });
     expect(m.C).toEqual({ ...pop, src: "aqui" });
     expect(m.X).toBeUndefined(); // fila del Sheet que no existe en el catálogo
+  });
+
+  it("un código borrado desaparece, salvo que se haya vuelto a registrar aquí", () => {
+    const pop = { cat: "vertuo", model: "Pop", brand: "krups", color: "Blanca" };
+    const m = mergeCodes({ A: pop }, { B: pop }, { C: pop }, ["A", "B", "C"]);
+    expect(m.A).toBeUndefined();
+    expect(m.B).toBeUndefined();
+    expect(m.C).toEqual({ ...pop, src: "aqui" });
   });
 });
 
@@ -98,5 +117,106 @@ describe("Pasar al conteo", () => {
     const { next, resetFrom } = applyToCount({ counts: live, extras: [], zone: "fuera" }, history, pop, "fuera", true, day(26));
     expect(resetFrom).toBeNull();
     expect(next.counts.vertuo.Next.delonghi.Blanca).toBe(5);
+  });
+});
+
+import { coverage, allTargets as allT } from "../demo/scanLogic";
+describe("Registrar modelo", () => {
+  it("cuenta combinaciones distintas con código (dos códigos de la misma cuentan una vez)", () => {
+    const pop = { cat: "vertuo", model: "Pop", brand: "krups", color: "Blanca" };
+    const c = coverage({ A: pop, B: pop, C: { cat: "vertuo", model: "Plus", brand: "krups", color: "Negra" }, X: { cat: "x", model: "y", brand: "z", color: "" } });
+    expect(c.done).toBe(2);
+    expect(c.total).toBe(allT().length);
+    expect(c.missing.length).toBe(c.total - 2);
+  });
+});
+
+describe("códigos de serie", () => {
+  it("son EAN-13 válidos y apuntan a modelos y colores que existen", () => {
+    const sql = readFileSync("worker/seed-codes.sql", "utf8");
+    const codes = [...sql.matchAll(/\('(\d+)', '(\w+)', '([^']+)', '(\w+)', '([^']*)'/g)].map(([, code, cat, model, brand, color]) => [code, { cat, model, brand, color }]);
+    expect(codes.length).toBeGreaterThan(10);
+    for (const [code, target] of codes) {
+      expect(acceptCode("ean_13", code)).toBe(code);
+      const d = code.split("").map(Number);
+      const sum = d.slice(0, 12).reduce((a, x, i) => a + x * (i % 2 ? 3 : 1), 0);
+      expect((10 - (sum % 10)) % 10).toBe(d[12]);
+      expect(isValidTarget(target)).toBe(true);
+    }
+  });
+});
+
+import { isHardRead, phoneLabel } from "../demo/scanLogic";
+describe("lecturas para revisar", () => {
+  it("guarda las que tardan, los fallos de verdad y todos los códigos nuevos", () => {
+    expect(isHardRead("ok", 2500)).toBe(false);
+    expect(isHardRead("ok", 3500)).toBe(true);
+    expect(isHardRead("fallo", 400)).toBe(false); // toque sin querer
+    expect(isHardRead("fallo", 1500)).toBe(true);
+    expect(isHardRead("nuevo", 0)).toBe(true);
+  });
+  it("resume el móvil a partir del userAgent", () => {
+    expect(phoneLabel("Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Version/18.2 Mobile/15E148 Safari/604.1")).toBe("iPhone · iOS 18.2 · Safari");
+    expect(phoneLabel("Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148")).toBe("iPhone · iOS 18.2 · app");
+  });
+});
+
+import { summarize } from "../../worker/src/index.js";
+import { secs } from "../demo/scanLogic";
+describe("métricas de lectura", () => {
+  it("resume por modo: lecturas, fallos, media y mediana de las que leyeron", () => {
+    const s = summarize([
+      { mode: "contar", outcome: "ok", ms: 800 }, { mode: "contar", outcome: "ok", ms: 1200 },
+      { mode: "contar", outcome: "ok", ms: 4000 }, { mode: "contar", outcome: "fallo", ms: 2000 },
+      { mode: "registrar", outcome: "ok", ms: 1000 }, { mode: "registrar", outcome: "ok", ms: 3000 },
+    ]);
+    expect(s.contar).toEqual({ n: 4, fallos: 1, media: 2000, mediana: 1200, lentas: 1 });
+    expect(s.registrar).toEqual({ n: 2, fallos: 0, media: 2000, mediana: 2000, lentas: 0 });
+    expect(summarize([]).contar.n).toBe(0);
+  });
+  it("escribe los segundos en español", () => {
+    expect(secs(1234)).toBe("1,2 s");
+    expect(secs(800)).toBe("0,8 s");
+  });
+});
+
+import { makeConfirm } from "../demo/scanLogic";
+describe("confirmar lecturas", () => {
+  it("solo acepta un código leído igual dos veces seguidas", () => {
+    const c = makeConfirm(2);
+    expect(c("8004399024649")).toBeNull();
+    expect(c("6013320022649")).toBeNull(); // lectura falsa: reinicia
+    expect(c("8004399024649")).toBeNull();
+    expect(c(null)).toBeNull(); // fotograma sin código: no rompe la racha
+    expect(c("8004399024649")).toBe("8004399024649");
+    c.reset();
+    expect(c("8004399024649")).toBeNull();
+  });
+});
+
+describe("linterna auto", () => {
+  it("empieza apagada y se enciende si tarda o está oscuro", async () => {
+    const { meanLuma, torchNeeded, torchTag, torchText } = await import("../demo/scanLogic");
+    const px = (v) => new Uint8ClampedArray(Array.from({ length: 4000 }, (_, i) => (i % 4 === 3 ? 255 : v)));
+    expect(Math.round(meanLuma(px(200)))).toBe(200);
+    expect(torchNeeded(200, meanLuma(px(200)))).toBe(false); // claro y recién pulsado: sin luz
+    expect(torchNeeded(1000, 200)).toBe(true); // no ha leído en 1 s
+    expect(torchNeeded(100, meanLuma(px(30)))).toBe(true); // oscuro
+    expect(torchTag(true, "auto", true)).toBe("auto-on");
+    expect(torchTag(false, "fija", true)).toBe("sin");
+    expect(torchText("auto-off")).toBe("linterna auto, apagada");
+  });
+});
+
+describe("lo que ya tiene el conteo", () => {
+  it("cuenta por zona y no cuenta un conteo ya guardado de otro día", async () => {
+    const { countSoFar } = await import("../demo/scanLogic");
+    const { buildCounts } = await import("../InventarioNespresso");
+    const a = buildCounts(); a.vertuo.Pop.krups.Blanca = 2;
+    const b = buildCounts(); b.original.Pixie.krups[""] = 3;
+    expect(countSoFar({ counts: a, zone: "dentro", other: { counts: b } }, [])).toEqual({ fuera: 3, dentro: 2, total: 5 });
+    expect(countSoFar({ counts: buildCounts() }, [])).toBeNull();
+    const old = [{ id: "h1", at: new Date("2026-12-20T12:00:00").toISOString(), counts: a, extras: [] }];
+    expect(countSoFar({ counts: a, zone: "fuera" }, old, new Date("2026-12-21T12:00:00").getTime())).toBeNull();
   });
 });

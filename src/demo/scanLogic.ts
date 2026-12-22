@@ -2,17 +2,30 @@
 /* Lógica pura del escáner de prueba (/demo). Sin React ni cámara, para poder testearla. */
 import { CATEGORIES, BRANDS, keysFor, buildCounts, linesOf } from "../InventarioNespresso";
 
-/* Qué lee: EAN-13 siempre; Code 128 / Code 39 / DataMatrix solo si empieza por 55N. Nada más. */
+/* Qué lee: EAN-13 siempre; Code 128 / Code 39 / DataMatrix si empieza por 55N, o si es un GS1 con (01) GTIN
+   (p. ej. la Pixie De'Longhi EN 127.BL: «(01)07630751764932(10)6047T10801» → EAN 7630751764932). Nada más. */
 export const FORMATS = ["ean_13", "code_128", "code_39", "data_matrix"];
+const eanOk = (v) => {
+  const d = v.split("").map(Number);
+  const sum = d.slice(0, -1).reverse().reduce((a, x, i) => a + x * (i % 2 ? 1 : 3), 0);
+  return (10 - (sum % 10)) % 10 === d[d.length - 1];
+};
+/* GTIN dentro de un GS1-128 / GS1 DataMatrix: AI 01 + 14 dígitos. Si empieza por 0 es un EAN-13. */
+export const gs1Gtin = (raw) => {
+  const v = String(raw || "").replace(/^\][A-Za-z]\d/, "").replace(/^[\x1d\s]+/, "").replace(/\s/g, "");
+  const m = /^\(01\)(\d{14})/.exec(v) || /^01(\d{14})/.exec(v);
+  if (!m || !eanOk(m[1])) return null;
+  return m[1][0] === "0" ? m[1].slice(1) : m[1];
+};
 export const acceptCode = (format, raw) => {
   const v = String(raw || "").trim();
   if (format === "ean_13") return /^\d{13}$/.test(v) ? v : null;
-  return /^55N/i.test(v) ? v.toUpperCase() : null;
+  if (/^55N/i.test(v)) return v.toUpperCase();
+  return format === "code_39" ? null : gs1Gtin(v);
 };
 
-/* Códigos que ya conocemos. Pendiente: los 8 de las cajas reales (Yomer).
-   Forma: "código": { cat, model, brand, color } — color "" si el modelo no tiene colores. */
-export const SEED_CODES = {};
+/* Los códigos de serie (fichas de El Corte Inglés) viven en D1, no aquí: worker/seed-codes.sql.
+   Así borrar uno desde el escáner lo borra para todos. */
 
 /* destino legible: "Pop · Krups · Blanca" */
 export const targetLabel = (t) => {
@@ -83,26 +96,96 @@ export const CODES_API = "https://stockito-api.yomerg.workers.dev";
 
 /* Orden de prioridad Orden de prioridad en este móvil:
    lo que se aprendió aquí > la lista de todos > los de serie. */
-export const mergeCodes = (seed, shared, local) => {
+export const mergeCodes = (seed, shared, local, removed = []) => {
   const out = {};
   for (const [src, list] of [["serie", seed], ["todos", shared], ["aqui", local]])
     for (const [code, t] of Object.entries(list || {})) if (isValidTarget(t)) out[code] = { ...t, src };
+  // borrados en este móvil (p. ej. uno de serie equivocado), salvo que se haya vuelto a registrar aquí
+  for (const code of removed || []) if (!(local || {})[code]) delete out[code];
   return out;
 };
 
-const api = async (init) => {
+const apiFull = async (init) => {
   if (!CODES_API) throw new Error("Sin lista compartida");
   const res = await fetch(`${CODES_API}/codes`, init);
   const data = await res.json();
   if (!data?.ok) throw new Error(data?.error || "Error de la lista de códigos");
-  return data.codes || {};
+  return data;
 };
+const api = async (init) => (await apiFull(init)).codes || {};
 export const fetchSharedCodes = () => api();
 export const shareCode = (code, target, who = {}) => {
   const { cat, model, brand, color } = target;
   // text/plain: sin petición previa de CORS
-  return api({ method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({ code, target: { cat, model, brand, color }, nick: who.nick || "", device: who.device || "" }) });
+  // → { codes, pending }: pending = el servidor lo dejó «por aprobar» (móvil que no es de Carlos ni de Yomer, 22 dic)
+  return apiFull({ method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ code, target: { cat, model, brand, color }, nick: who.nick || "", device: who.device || "" }) })
+    .then((d) => ({ codes: d.codes || {}, pending: !!d.pending }));
+};
+
+/* borra un código de la lista de todos (solo móviles con acceso al escáner; el servidor lo comprueba) */
+export const deleteCode = (code, who = {}) =>
+  api({ method: "DELETE", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ code, device: who.device || "" }) });
+
+/* Linterna «Auto» (Yomer, 21 dic: el reflejo en las etiquetas blancas estropeaba lecturas): se empieza sin luz y se
+   enciende solo si no ha leído en TORCH_AFTER_MS o si el recuadro está oscuro (brillo medio < DARK_LEVEL, de 0 a 255). */
+export const TORCH_AFTER_MS = 1000;
+export const DARK_LEVEL = 70;
+export const meanLuma = (data, step = 37) => {
+  let sum = 0, n = 0;
+  for (let i = 0; i + 2 < data.length; i += step * 4) { sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]; n++; }
+  return n ? sum / n : 255;
+};
+export const torchNeeded = (heldMs, luma) => heldMs >= TORCH_AFTER_MS || luma < DARK_LEVEL;
+/* lo que se guarda en tiempos/lecturas: el modo y, en «auto», si la luz estaba encendida al leer o al soltar */
+export const torchTag = (has, mode, on) => (!has ? "sin" : mode === "auto" ? (on ? "auto-on" : "auto-off") : mode);
+export const torchText = (tag) =>
+  !tag || tag === "sin" ? "sin linterna"
+  : ({ "auto-on": "linterna auto, encendida", "auto-off": "linterna auto, apagada", auto: "linterna al pulsar", fija: "linterna siempre", no: "linterna apagada" })[tag] || `linterna ${tag}`;
+
+/* Confirmación: un código solo cuenta cuando sale idéntico en N fotogramas seguidos (21 dic: con cajas reales, ZXing
+   dio lecturas falsas con dígito de control válido, p. ej. 8004399024649 leído como 6013320022649). Un fotograma sin
+   código no rompe la racha; uno con otro código, sí. */
+export const makeConfirm = (need = 2) => {
+  let last = null, n = 0;
+  const feed = (code) => {
+    if (!code) return null;
+    if (code === last) n += 1; else { last = code; n = 1; }
+    return n >= need ? code : null;
+  };
+  feed.reset = () => { last = null; n = 0; };
+  return feed;
+};
+
+/* ── Lecturas difíciles (Yomer, 21 dic): foto pequeña del recuadro cuando cuesta leer, para revisarlas ──
+   Solo cuentan los móviles con acceso al escáner (el servidor lo comprueba). */
+export const HARD_MS = 3000; // leyó, pero tardó más que esto
+export const GAVE_UP_MS = 1000; // soltó sin leer tras al menos esto (menos = toque sin querer)
+export const isHardRead = (outcome, ms) => outcome === "nuevo" || (outcome === "ok" ? ms > HARD_MS : ms >= GAVE_UP_MS);
+const post = async (path, body) => {
+  const res = await fetch(`${CODES_API}${path}`, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!data?.ok) throw new Error(data?.error || "Error");
+  return data;
+};
+export const sendHardRead = (r) => post("/lecturas", r);
+export const listHardReads = (device, img = true) => post("/lecturas/lista", { device, img }).then((d) => ({ items: d.items || [], stats: d.stats || null }));
+export const sendTiming = (t) => post("/lecturas/tiempo", t);
+/* códigos por aprobar (solo Yomer) */
+export const listProposals = (device) => post("/propuestas/lista", { device }).then((d) => d.items || []);
+export const approveProposal = (id, device) => post("/propuestas/aprobar", { id, device }).then((d) => d.codes || {});
+export const rejectProposal = (id, device) => post("/propuestas/rechazar", { id, device });
+/* «1,2 s» */
+export const secs = (ms) => `${(ms / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: ms && ms < 10000 ? 1 : 0 })} s`;
+export const deleteHardRead = (id, device) => post("/lecturas/borrar", { id, device });
+/* «iPhone · iOS 18.2 · Safari» a partir del userAgent, para leerlo rápido */
+export const phoneLabel = (ua = "") => {
+  const ios = /iPhone OS (\d+)_(\d+)/.exec(ua) || /CPU OS (\d+)_(\d+)/.exec(ua);
+  const and = /Android (\d+(?:\.\d+)?)/.exec(ua);
+  const dev = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : and ? "Android" : "Ordenador";
+  const os = ios ? `iOS ${ios[1]}.${ios[2]}` : and ? `Android ${and[1]}` : "";
+  const app = /CriOS|Chrome/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "app";
+  return [dev, os, app].filter(Boolean).join(" · ");
 };
 
 /* ── «Pasar al conteo»: suma lo escaneado al conteo de la app (clave conteo-actual) ──────────
@@ -151,4 +234,24 @@ export const applyToCount = (stored, history, tally, zone, zonesOn, now = Date.n
     next.other = { ...o, counts: sumCounts(o.counts, add) };
   }
   return { next, resetFrom };
+};
+
+/* Lo que ya tiene el conteo de la app, para decir en Contar «Se sumarán a las N del conteo» (Yomer, 21 dic: al volver
+   al escáner el total sale a 0 y no se entendía que se suma a lo anterior). null si no hay nada o si el conteo es uno
+   ya guardado de otro día (applyToCount empezaría uno nuevo). Solo máquinas, por zona. */
+export const countSoFar = (stored, history, now = Date.now()) => {
+  const s = stored && typeof stored === "object" ? stored : {};
+  const { resetFrom } = applyToCount(s, history, {}, "fuera", true, now);
+  if (resetFrom) return null;
+  const sum = (c) => linesOf(c || {}, []).reduce((a, l) => a + (Number(l.qty) || 0), 0);
+  const here = sum(s.counts), there = sum(s.other?.counts);
+  const fuera = s.zone === "dentro" ? there : here, dentro = s.zone === "dentro" ? here : there;
+  return fuera + dentro ? { fuera, dentro, total: fuera + dentro } : null;
+};
+
+/* «Registrar modelo»: cuántas combinaciones modelo·marca·color del catálogo tienen ya código */
+export const coverage = (codes) => {
+  const have = new Set(Object.values(codes || {}).filter(isValidTarget).map(targetKey));
+  const all = allTargets();
+  return { done: all.filter((t) => have.has(targetKey(t))).length, total: all.length, missing: all.filter((t) => !have.has(targetKey(t))) };
 };

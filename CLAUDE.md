@@ -34,14 +34,21 @@ Live at **https://stockito.online**.
   mode back, add a `prefers-color-scheme: dark` block to `THEME_CSS`.
 - On launch a ~1.5 s plum splash (`Splash` + `sp-*` keyframes in `SHELL_CSS`) counts the tally
   1-4, the slash makes 5, then Contar slides up. Skipped with prefers-reduced-motion.
-- **Cristal** (20 Dec 2026, Yomer): bottom bar is a floating glass capsule (list scrolls under it), zone switch is a
+- **Cristal** (20 Dec 2026, Yomer): bottom bar is a floating glass capsule (list scrolls under it) with a big raised plum scan button in the centre,
+  the bar's only plum (Yomer, 22 Dec 2026; «Resumen» is white glass there, `BAR_GLASS`; both sides are equal width so it stays centred), zone switch is a
   glass pill with a white thumb, sticky bars are translucent, model cards use `GLASS_CARD` over soft plum/sand blobs
-  painted behind the scroll area. Numbers and colour dots stay solid for legibility. Former solid-ink buttons (filled +,
+  painted behind the scroll area (radial gradients, **never `filter: blur()`** on big elements: in Safari/Chrome tabs on iPhone it made opening a sheet take ~2.3 s to paint vs 0.12 s; measured 20 Dec 2026). Numbers and colour dots stay solid for legibility. Former solid-ink buttons (filled +,
   Cancelar) use `INK_GLASS` (ink 88% + blur). Done vs to-do must differ: reviewed models show a small green check (`DONE_DOT`, not a «Revisado» label: 12 labels were noise)
   (soft green), «Revisado · siguiente» uses `TODO_GLASS` (white glass). Yomer 20 Dec.
 - Header (Yomer, 20 Dec, from his reference image; compacted the same day: wordmark and «N/M revisados» share the top row, total 46 px, 26 px chips, shorter sticky bar when zones are off): «N/M revisados» is a pill (green with ✓ when all done), date/saved time and
   «vs. <día>» are thin-bordered chips (`HEAD_CHIP`, Phosphor calendar/arrows icons), and the review strip fills in plum (`ACCENT`).
 - Reviewed models collapse into one line with their total; tap to reopen.
+- «Resumen» never blocks (Yomer, 22 Dec 2026; before, the first tap jumped to the first unreviewed model): it opens at once and,
+  if models are missing, shows a soft «Faltan N por revisar · Ver cuáles» row that opens «Revisión». Scanned units don't mark a model as reviewed.
+- **Siluetas** (Yomer, 20 Dec 2026): [src/machines.tsx](src/machines.tsx) has one simple line drawing per model (`MachineIcon`,
+  viewBox 64, own drawings, no logos; unknown models fall back to a generic machine, `"?"` = unknown code). Shown in the
+  «Modelo a modelo» sheet header (stone fill) and in the scanner: a read box draws the machine and fills it with the colour
+  swatch (+1), a new code wobbles the «?» and the «¿Qué modelo es?» sheet shows it. Add a shape to `SHAPES` when a model is added.
 - **Zones Mostrador / Depósito** (29 Nov 2026, from Carlos: he counts outside the POS, then inside; internal ids `fuera` / `dentro`). `counts`/`extras`/`reviewed`
   are the active zone; the other zone waits in `parked` (stored as `zone` + `other` in `conteo-actual`). History entries keep
   `counts`/`extras` as the sum of both (Sheet stays compatible) plus `zones` and `zoneTotals`. The summary can send
@@ -93,6 +100,13 @@ Source: GitHub Actions). `vite.config.ts` uses `base: "./"` so the same build wo
 `yomergonzalez.github.io/stockitoonline/` and at a custom root domain. The app is a PWA
 (`public/manifest.webmanifest`, `public/sw.js` network-first offline cache, icons in `public/`)
 so it can be installed on iPhone via Safari → Share → Add to Home Screen.
+**Always the latest version** ([src/autoUpdate.ts](src/autoUpdate.ts), 21 Dec 2026, Yomer: the iPhone PWA stays in the
+background for days): on open and every time the page comes back to the foreground, it fetches the page's HTML with
+`no-store` and compares the Vite entry script hash; if it changed, it reloads, but never while the screen is busy
+(`setUpdateBusy`: any sheet open, a number being typed, undo toast; in the scanner also while reading or with the camera
+live, since a reload can re-ask camera permission on iOS). Pending updates apply when the sheet closes. `sw.js` fetches
+navigations with `cache: "no-cache"` because GitHub Pages sends `max-age=600`. A sessionStorage guard stops reload loops.
+When adding a new sheet/modal state, add it to `updBusy`.
 
 **Legacy VPS deploy:**
 
@@ -144,5 +158,11 @@ To ship a change:
   open/save/delete/leave/error to an append-only **Eventos** tab; `sheets/Uso.gs` turns Datos + Eventos into an
   owner-only **Uso semanal** tab (incl. half-done counts, phones that open but never saved, errors). Never expose that data through a public web-app action: device ids
   are access keys.
+- **Scanner access (`/demo/`).** Since 22 Dec 2026 (Yomer) the bottom bar's barcode button (`./demo/`) is shown to everyone. The
+  «Registrar modelo» tab only shows when SHA-256 of `"stockito:" + device id` (first 16 hex) is in `REGISTRAR_DEVICES` (Carlos, Yomer),
+  or after opening `/?registrar=<clave>` once, or typing the clave as «Tu nombre» (sets `conteo-registrar` = "1"). Anyone can still teach an
+  unknown code while counting: it works at once on their phone, and the worker stores it in `propuestas` (not `codigos`) unless the device
+  is in the worker's `ADMINS`; only `OWNERS` (Yomer's phones) see «Códigos por aprobar» in the scanner and approve or reject. Only hashes
+  live in the code: device ids are access keys.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps
   its own counts.
