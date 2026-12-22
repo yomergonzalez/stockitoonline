@@ -191,7 +191,7 @@ export default function ScanDemo() {
   const [stats, setStats] = useState(null); // métricas de lectura de 30 días, por modo
   const [bigImg, setBigImg] = useState(null);
   const [copied, setCopied] = useState(false);
-  const [armClear, setArmClear] = useState(false);
+  const [discarding, setDiscarding] = useState(null); // «Descartar escaneos»: null | "stay" | "leave" (confirmar con el número de cajas)
   const [sending, setSending] = useState(false); // hoja «Sumar al conteo»
   const [leaving, setLeaving] = useState(false); // «Volver» con cajas sin sumar: preguntar antes de salir (Yomer, 22 dic)
   // «Registrar modelo»: escanear una caja (p. ej. al venderla) solo para enseñar su código, sin sumarla
@@ -642,7 +642,23 @@ export default function ScanDemo() {
   const total = tallyTotal(tally);
   const leaveOkRef = useRef(false);
   const goBack = () => { leaveOkRef.current = true; document.querySelector('a[href="../"]')?.click(); };
-  const barOn = total > 0 && !sending && !leaving && !unknown && !typing;
+  const barOn = total > 0 && !sending && !leaving && !discarding && !unknown && !typing;
+  /* «Descartar escaneos» (Yomer, 22 dic): borra solo las cajas del escáner, nunca el conteo de la app. Desde la lista se
+     puede deshacer; al salir no (ya se confirmó con el número de cajas) */
+  const discard = (then) => {
+    const keep = { tally, order, last }, n = total;
+    setTally({}); setOrder({}); setLast(null); setDiscarding(null);
+    if (then === "leave") { goBack(); return; }
+    setToast({ text: `${n} ${cajas(n)} descartada${n === 1 ? "" : "s"}`, undo: () => { setTally(keep.tally); setOrder(keep.order); setLast(keep.last); } });
+  };
+  // desde el aviso de la app («Sumar»): abrir directamente la hoja de sumar
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has("sumar")) return;
+    q.delete("sumar");
+    window.history.replaceState(null, "", window.location.pathname + (q.toString() ? `?${q}` : "") + window.location.hash);
+    if (total > 0) setSending(true);
+  }, []);
   leftRef.current = total;
   // lo que ya hay en el conteo de la app (se lee de nuevo en cada render: es barato y así está al día al volver)
   const prev = countSoFar(load("conteo-actual", null), load("conteo-historial", []));
@@ -659,7 +675,7 @@ export default function ScanDemo() {
   // versión nueva publicada: recarga sola al volver a la página, pero nunca leyendo una caja, con una hoja
   // abierta o con la cámara funcionando (recargar puede volver a pedir permiso de cámara en iOS)
   const camLive = () => { const tr = streamRef.current?.getVideoTracks()[0]; return !!tr && tr.readyState === "live"; };
-  const updBusy = !!(armed || unknown || sending || leaving || typing || showCodes || showHard || bigImg || toast || known || flash);
+  const updBusy = !!(armed || unknown || sending || leaving || discarding || typing || showCodes || showHard || bigImg || toast || known || flash);
   const updBusyRef = useRef(updBusy);
   updBusyRef.current = updBusy;
   useEffect(() => { setUpdateBusy(() => updBusyRef.current || camLive()); }, []);
@@ -897,7 +913,7 @@ export default function ScanDemo() {
             <>
               <div className="flex justify-center" style={{ gap: 18, marginTop: 14 }}>
                 <button onClick={copy} className="flex items-center" style={{ gap: 6, fontSize: 13.5, color: C.muted, padding: 4 }}>{copied ? <Check size={15} weight="bold" /> : <Copy size={15} />} {copied ? "Copiado" : "Copiar"}</button>
-                <button onClick={() => { if (armClear) { setTally({}); setLast(null); setArmClear(false); } else { setArmClear(true); setTimeout(() => setArmClear(false), 4000); } }} className="flex items-center" style={{ gap: 6, fontSize: 13.5, color: armClear ? C.danger : C.muted, padding: 4 }}><Trash size={15} /> {armClear ? "¿Borrar todo?" : "Empezar de cero"}</button>
+                <button onClick={() => { arm(false); setDiscarding("stay"); }} className="flex items-center" style={{ gap: 6, fontSize: 13.5, color: C.muted, padding: 4 }}><Trash size={15} /> Descartar escaneos</button>
               </div>
             </>
           )}
@@ -1143,6 +1159,15 @@ export default function ScanDemo() {
           <button onClick={() => { setLeaving(false); setSending(true); }} className="w-full flex items-center justify-center" style={{ marginTop: 18, gap: 8, borderRadius: 999, padding: "15px 16px", background: C.accent, color: "#fff", fontWeight: 650, fontSize: 16, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.28)" }}>Sumar {total} al conteo <ArrowRight size={18} weight="bold" /></button>
           <button onClick={() => setLeaving(false)} className="w-full" style={{ marginTop: 10, borderRadius: 999, padding: "14px 16px", fontWeight: 600, fontSize: 16, color: C.ink, ...WHITE_GLASS }}>Seguir escaneando</button>
           <button onClick={() => { setLeaving(false); goBack(); }} className="w-full" style={{ marginTop: 6, padding: "12px 16px", fontSize: 14.5, color: C.muted }}>Salir sin sumar · las guardo para luego</button>
+          <button onClick={() => { setLeaving(false); setDiscarding("leave"); }} className="w-full flex items-center justify-center" style={{ gap: 6, padding: "6px 16px", fontSize: 14, color: C.danger }}><Trash size={15} /> Descartar escaneos</button>
+        </BottomSheet>
+      )}
+      {discarding && (
+        <BottomSheet onClose={() => setDiscarding(null)} label="Descartar escaneos">
+          <h2 style={{ fontFamily: SERIF, fontSize: 26, fontWeight: 600, lineHeight: 1.15, marginTop: 6 }}>¿Descartar {total} {cajas(total)} escaneada{total === 1 ? "" : "s"}?</h2>
+          <p style={{ fontSize: 15, color: C.muted, marginTop: 8, lineHeight: 1.45 }}>Se borran del escáner y no se suman. Tu conteo no cambia.</p>
+          <button onClick={() => discard(discarding)} className="w-full flex items-center justify-center" style={{ marginTop: 18, gap: 8, ...{ borderRadius: 999, padding: "15px 16px", background: C.danger, color: "#fff", fontWeight: 650, fontSize: 16 } }}><Trash size={18} weight="bold" /> Descartar {total} {cajas(total)}</button>
+          <button onClick={() => setDiscarding(null)} className="w-full" style={{ marginTop: 10, borderRadius: 999, padding: "14px 16px", fontWeight: 600, fontSize: 16, color: C.ink, ...WHITE_GLASS }}>Cancelar</button>
         </BottomSheet>
       )}
       {unknown && <AssignSheet code={unknown} onPick={assign} onSkip={() => setUnknown(null)} />}

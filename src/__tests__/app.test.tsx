@@ -594,3 +594,23 @@ describe("datos de uso: dónde cuesta", () => {
     expect(opts.keepalive).toBe(true);
   });
 });
+
+describe("cajas del escáner sin sumar (22 dic)", () => {
+  test("avisa en la app, y «Descartar escaneos» borra solo el escáner, con confirmación y deshacer", async () => {
+    store.set("scan-demo-conteo", JSON.stringify({ "vertuo/Pop/krups/Blanca": 3, "original/Pixie/krups/Titan": 2 }));
+    store.set("scan-demo-orden", JSON.stringify({ "vertuo/Pop/krups/Blanca": 1 }));
+    seed({ current: { "vertuo/Pop": { krups: { Blanca: 4 } } } });
+    await start();
+    expect(await screen.findByText("5 cajas escaneadas sin sumar")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Sumar" }).getAttribute("href")).toBe("./demo/?sumar=1");
+    fireEvent.click(btn("Descartar escaneos"));
+    expect(saved("scan-demo-conteo")).toEqual({ "vertuo/Pop/krups/Blanca": 3, "original/Pixie/krups/Titan": 2 }); // aún no
+    fireEvent.click(btn(/Descartar 5/));
+    await screen.findByText("5 cajas descartadas del escáner");
+    expect(saved("scan-demo-conteo")).toEqual({});
+    expect(saved("conteo-actual").counts["vertuo/Pop"].krups.Blanca).toBe(4); // el conteo no cambia
+    fireEvent.click(btn(/Deshacer/));
+    await screen.findByText("5 cajas escaneadas sin sumar");
+    expect(saved("scan-demo-conteo")).toEqual({ "vertuo/Pop/krups/Blanca": 3, "original/Pixie/krups/Titan": 2 });
+  });
+});
