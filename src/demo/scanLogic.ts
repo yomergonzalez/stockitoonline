@@ -173,6 +173,8 @@ const post = async (path, body) => {
 export const sendHardRead = (r) => post("/lecturas", r);
 export const listHardReads = (device, img = true) => post("/lecturas/lista", { device, img }).then((d) => ({ items: d.items || [], stats: d.stats || null }));
 export const sendTiming = (t) => post("/lecturas/tiempo", t);
+/* al salir del escáner: fetch con keepalive para que llegue aunque la página se cierre */
+export const sendTimingLeaving = (t) => { try { fetch(`${CODES_API}/lecturas/tiempo`, { method: "POST", keepalive: true, headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(t) }).catch(() => {}); } catch {} };
 /* códigos por aprobar (solo Yomer) */
 export const listProposals = (device) => post("/propuestas/lista", { device }).then((d) => d.items || []);
 export const approveProposal = (id, device) => post("/propuestas/aprobar", { id, device }).then((d) => d.codes || {});

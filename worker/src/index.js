@@ -55,8 +55,9 @@ const KEEP = 200;
 const KEEP_TIMES = 5000;
 
 /* resumen de 30 días por modo: lecturas, fallos, media y mediana de lo que tarda en leer (solo las que leyeron) */
-export const summarize = (rows) => {
+export const summarize = (all) => {
   const out = {};
+  const rows = all.filter((r) => !r.outcome || r.outcome === "ok" || r.outcome === "fallo"); // «tecleado»/«salida» no son pulsaciones
   for (const mode of ["contar", "registrar"]) {
     const rs = rows.filter((r) => r.mode === mode);
     const ok = rs.filter((r) => r.outcome === "ok").map((r) => r.ms).sort((a, b) => a - b);
@@ -69,7 +70,34 @@ export const summarize = (rows) => {
       lentas: ok.filter((ms) => ms > 3000).length,
     };
   }
+  out.tras = afterFails(all);
   return out;
+};
+
+/* Qué pasó después de cada fallo (Yomer, 22 dic: «saber si al final la logró»). Se mira lo siguiente que pasó en la misma
+   visita al escáner (ses) en los 5 minutos siguientes, saltando otros fallos: una lectura buena (probablemente la misma caja:
+   no se puede saber seguro), un código escrito a mano, o que salió del escáner. Las filas sin ses (app antigua) van a «sinDato». */
+export const afterFails = (rows) => {
+  const t = { fallos: 0, leida: 0, escrita: 0, salio: 0, sinDato: 0, cajas: [] };
+  const by = new Map(), cost = new Map();
+  for (const r of [...rows].sort((a, b) => a.id - b.id)) { if (!r.ses) continue; if (!by.has(r.ses)) by.set(r.ses, []); by.get(r.ses).push(r); }
+  const when = (r) => Date.parse(String(r.created_at).replace(" ", "T") + "Z") || 0;
+  for (const r of rows) {
+    if (r.outcome !== "fallo") continue;
+    t.fallos++;
+    const list = r.ses ? by.get(r.ses) : null;
+    const i = list ? list.indexOf(r) : -1;
+    let next = null;
+    for (let j = i + 1; list && i >= 0 && j < list.length; j++) {
+      if (when(list[j]) - when(r) > 5 * 60000) break;
+      if (list[j].outcome !== "fallo") { next = list[j]; break; }
+    }
+    const kind = { ok: "leida", tecleado: "escrita", salida: "salio" }[next?.outcome] || "sinDato";
+    t[kind]++;
+    if ((kind === "leida" || kind === "escrita") && next.code) cost.set(next.code, (cost.get(next.code) || 0) + 1);
+  }
+  t.cajas = [...cost].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([code, fallos]) => ({ code, fallos }));
+  return t;
 };
 
 // giro con el que salió la lectura buena: 0 (tal cual), 90, 45 o -45 (escáner, 21 dic)
@@ -96,8 +124,10 @@ const lecturas = async (req, env, path) => {
   }
   if (path === "/lecturas/tiempo") {
     const ms = Math.max(0, Math.min(600000, Math.round(Number(body.ms) || 0)));
-    await env.DB.prepare("INSERT INTO tiempos (mode, outcome, ms, torch, rot, device_hash) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(body.mode === "registrar" ? "registrar" : "contar", body.outcome === "ok" ? "ok" : "fallo", ms, str(body.torch, 12), rotOf(body.rot), await shortHash(device)).run();
+    // code y ses desde el 22 dic (qué caja se leyó, y en qué visita al escáner); las apps antiguas no los mandan
+    const outcome = ["ok", "fallo", "tecleado", "salida"].includes(body.outcome) ? body.outcome : "fallo";
+    await env.DB.prepare("INSERT INTO tiempos (mode, outcome, ms, torch, rot, code, ses, device_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(body.mode === "registrar" ? "registrar" : "contar", outcome, ms, str(body.torch, 12), rotOf(body.rot), str(body.code, 60), str(body.ses, 24), await shortHash(device)).run();
     await env.DB.prepare(`DELETE FROM tiempos WHERE id <= (SELECT id FROM tiempos ORDER BY id DESC LIMIT 1 OFFSET ${KEEP_TIMES})`).run();
     return json(req, { ok: true });
   }
@@ -107,7 +137,7 @@ const lecturas = async (req, env, path) => {
     const { results } = await env.DB.prepare(`SELECT ${cols} FROM lecturas ORDER BY id DESC LIMIT 60`).all();
     let stats = null;
     try {
-      const t = await env.DB.prepare("SELECT mode, outcome, ms FROM tiempos WHERE created_at >= datetime('now', '-30 days')").all();
+      const t = await env.DB.prepare("SELECT id, created_at, mode, outcome, ms, code, ses FROM tiempos WHERE created_at >= datetime('now', '-30 days')").all();
       stats = summarize(t.results);
     } catch {} // sin la tabla tiempos todavía
     return json(req, { ok: true, items: results, stats });

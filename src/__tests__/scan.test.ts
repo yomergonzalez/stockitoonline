@@ -176,6 +176,20 @@ describe("métricas de lectura", () => {
     expect(s.registrar).toEqual({ n: 2, fallos: 0, media: 2000, mediana: 2000, lentas: 0 });
     expect(summarize([]).contar.n).toBe(0);
   });
+  it("tras un fallo mira lo siguiente en la misma visita: leída, escrita, salió o sin dato", () => {
+    const at = (m) => `2026-12-22 11:${String(m).padStart(2, "0")}:00`;
+    const r = (id, outcome, m, ses, code = "") => ({ id, mode: "contar", outcome, ms: 1500, created_at: at(m), ses, code });
+    const s = summarize([
+      r(1, "fallo", 0, "a"), r(2, "fallo", 0, "a"), r(3, "ok", 1, "a", "111"), // dos fallos y luego la lee
+      r(4, "fallo", 2, "b"), r(5, "tecleado", 3, "b", "222"),                // la escribe a mano
+      r(6, "fallo", 4, "c"), r(7, "salida", 4, "c"),                          // se va
+      r(8, "fallo", 5, "d"), r(9, "ok", 20, "d", "333"),                      // lo siguiente llega 15 min después
+      r(10, "fallo", 6, ""),                                                  // app antigua
+    ]);
+    expect(s.contar.n).toBe(8); // «tecleado» y «salida» no cuentan como pulsaciones
+    expect(s.tras).toMatchObject({ fallos: 6, leida: 2, escrita: 1, salio: 1, sinDato: 2 });
+    expect(s.tras.cajas).toEqual([{ code: "111", fallos: 2 }, { code: "222", fallos: 1 }]);
+  });
   it("escribe los segundos en español", () => {
     expect(secs(1234)).toBe("1,2 s");
     expect(secs(800)).toBe("0,8 s");
