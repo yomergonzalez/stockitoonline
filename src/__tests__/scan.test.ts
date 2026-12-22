@@ -236,3 +236,13 @@ describe("lo que ya tiene el conteo", () => {
     expect(countSoFar({ counts: a, zone: "fuera" }, old, new Date("2026-12-21T12:00:00").getTime())).toBeNull();
   });
 });
+
+import { pickMainBack } from "../demo/scanLogic";
+describe("lente principal", () => {
+  const v = (deviceId, label) => ({ kind: "videoinput", deviceId, label });
+  it("elige la cámara trasera simple (inglés y español)", () => {
+    expect(pickMainBack([v("f", "Front Camera"), v("t", "Back Triple Camera"), v("u", "Back Ultra Wide Camera"), v("w", "Back Camera"), v("d", "Back Dual Wide Camera")]).deviceId).toBe("w");
+    expect(pickMainBack([v("f", "Cámara frontal"), v("t", "Cámara trasera triple"), v("w", "Cámara trasera"), v("u", "Cámara trasera ultra gran angular")]).deviceId).toBe("w");
+    expect(pickMainBack([v("f", "Front Camera")])).toBeNull();
+  });
+});

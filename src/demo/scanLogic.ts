@@ -172,6 +172,14 @@ const post = async (path, body) => {
 };
 export const sendHardRead = (r) => post("/lecturas", r);
 export const listHardReads = (device, img = true) => post("/lecturas/lista", { device, img }).then((d) => ({ items: d.items || [], stats: d.stats || null }));
+/* cámaras traseras (nombres en inglés o español, según el idioma del iPhone); la principal es la que no es triple, dual,
+   gran angular ni teleobjetivo */
+export const isBack = (l) => /back|rear|trasera|posterior/i.test(l);
+export const pickMainBack = (devs) => {
+  const back = devs.filter((d) => d.kind === "videoinput" && isBack(d.label || ""));
+  const plain = back.filter((d) => !/triple|dual|doble|ultra|gran angular|wide|tele/i.test(d.label));
+  return (plain.length ? plain : back).sort((a, b) => a.label.length - b.label.length)[0] || null;
+};
 export const sendTiming = (t) => post("/lecturas/tiempo", t);
 /* al salir del escáner: fetch con keepalive para que llegue aunque la página se cierre */
 export const sendTimingLeaving = (t) => { try { fetch(`${CODES_API}/lecturas/tiempo`, { method: "POST", keepalive: true, headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(t) }).catch(() => {}); } catch {} };
