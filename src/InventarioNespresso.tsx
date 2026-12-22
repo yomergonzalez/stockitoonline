@@ -103,8 +103,8 @@ const PREFS_KEY = "conteo-ajustes";
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
    JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
-const APP_VERSION = "2026-12-22-escaner";
-const USAGE_V = 5; // v5: scanned / scannedTimes (cajas que llegaron desde el escáner con «Sumar al conteo»)
+const APP_VERSION = "2026-12-22-mas5";
+const USAGE_V = 6; // v6: fives (toques en «+5»); v5: scanned / scannedTimes (cajas que llegaron desde el escáner con «Sumar al conteo»)
 const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
   path: [], secs: {}, jumps: 0, maxScroll: 0,
   // v4: dónde se atasca la gente
@@ -113,10 +113,16 @@ const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summa
   ups: 0, screens: 0, // subidas de scroll de más de media pantalla (buscar algo que ya pasó) y pantallas recorridas
   dead: 0, deadAt: {}, // toques en la lista que no hacen nada, y en qué modelo
   sheetOpens: 0, // «Modelo a modelo»: veces que se abre la hoja de un modelo
+  fives: 0, // v6: toques en «+5»
   lastAt: null, lastM: null });
 const PATH_MAX = 60;
 const STUCK_MAX = 12;
 const DEAD_KEYS_MAX = 20;
+/* «+5»: sale solo en la fila en la que se suma seguido, y se va al parar o al tocar otra fila */
+const FAST_TAPS = 3; // toques seguidos para que salga
+const FAST_GAP = 800; // ms como mucho entre un toque y el siguiente
+const FAST_HIDE = 6000; // ms sin tocar la fila
+const FIVE_W = 46; // lo que ocupa: el número y el «−» se apartan esto; el «+» no se mueve
 const PAUSE_S = 120; // una parada más larga no es «contar»: va a `stuck`
 /* suma dos objetos { clave: número } */
 const sumMap = (a, b) => {
@@ -630,6 +636,9 @@ export default function InventarioNespresso() {
   const dismissedRef = useRef("");
   const forceOfferRef = useRef(false);
   const undoTimer = useRef(null);
+  const [fastRow, setFastRow] = useState(null); // fila con el «+5» a la vista
+  const fastTimer = useRef(null);
+  const tapsRef = useRef({ id: null, n: 0, at: 0 });
   // al abrir o cerrar la hoja de un modelo no queda un «Deshacer» pendiente de lo de dentro
   useEffect(() => { setUndo(null); }, [openModel]);
   const historyRef = useRef([]);
@@ -1141,6 +1150,7 @@ export default function InventarioNespresso() {
   /* cambiar de zona: lo de la zona actual se aparca y se trae la otra (con sus revisados).
      Los productos de «Otros» se comparten de nombre entre las dos zonas. */
   const switchZone = (z) => {
+    setFastRow(null);
     if (z === zone) return;
     const tgt = parked || emptyZone();
     const has = (list) => new Set(list.map((e) => e.name.toLowerCase()));
@@ -1197,7 +1207,7 @@ export default function InventarioNespresso() {
       path: u.path || [], secs: u.secs || {}, jumps: u.jumps || 0, maxScroll: u.maxScroll || 0,
       mod: u.mod || {}, pauses: u.pauses || 0, stuck: u.stuck || [], ups: u.ups || 0, screens: u.screens || 0,
       dead: u.dead || 0, deadAt: u.deadAt || {}, sheetOpens: u.sheetOpens || 0,
-      scanned: u.scanned || 0, scannedTimes: u.scannedTimes || 0,
+      scanned: u.scanned || 0, scannedTimes: u.scannedTimes || 0, fives: u.fives || 0,
       reviewed: reviewedCount, models,
       hideZeros: hideZeros === true,
       extrasNames: allExtras.filter((e) => e.qty > 0).length,
@@ -1227,7 +1237,7 @@ export default function InventarioNespresso() {
       mod: mergeMod(old.mod, fresh.mod), pauses: sum("pauses"), stuck: [...(old.stuck || []), ...(fresh.stuck || [])].slice(0, STUCK_MAX),
       ups: sum("ups"), screens: Math.round(sum("screens") * 10) / 10, dead: sum("dead"),
       deadAt: sumMap(old.deadAt, fresh.deadAt),
-      sheetOpens: sum("sheetOpens"), scanned: sum("scanned"), scannedTimes: sum("scannedTimes"),
+      sheetOpens: sum("sheetOpens"), scanned: sum("scanned"), scannedTimes: sum("scannedTimes"), fives: sum("fives"),
       minutes: startedAt ? Math.round((Date.now() - new Date(startedAt)) / 6000) / 10 : null,
     };
   };
@@ -1729,6 +1739,8 @@ export default function InventarioNespresso() {
     .saved-pulse { outline: 2px solid transparent; animation: savedpulse .85s ease-out .15s 1; }
     .tapbtn:active:not(:disabled) { animation: pop .18s ease; }
     .rowbtn:active { animation: rowflash .35s ease; }
+    @keyframes plus5in { from{opacity:0;transform:scale(.6)} to{opacity:1;transform:none} }
+    .plus5 { animation: plus5in .16s ease-out; }
     .tapbtn:focus-visible, .linkbtn:focus-visible, .rowbtn:focus-visible, .inp:focus-visible { outline: 2px solid var(--st-ink); outline-offset: 2px; }
     .inp { outline: none; }
     .toast { animation: toastin .2s ease; }
@@ -1762,7 +1774,7 @@ export default function InventarioNespresso() {
     .st-app-in { animation: sp-sheet .5s 1.05s cubic-bezier(.76,0,.24,1) both; border-radius: 28px 28px 0 0; }
 
     ${MP_CSS}
-    @media (prefers-reduced-motion: reduce) { .tapbtn:active, .rowbtn:active { animation: none; } .toast, .st-sheet, .saved-pulse, .saved-in { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .tapbtn:active, .rowbtn:active { animation: none; } .toast, .st-sheet, .saved-pulse, .saved-in, .plus5 { animation: none; } }
   `;
 
   // versión nueva publicada: la app recarga sola al volver a ella, pero nunca con una hoja abierta
@@ -1846,6 +1858,20 @@ export default function InventarioNespresso() {
       </button>
     );
 
+  /* cada toque en una fila: cuenta los seguidos en «+» y decide si el «+5» sale, sigue o se va */
+  const noteTap = (id, { plus = false, safe = true } = {}) => {
+    const t = tapsRef.current;
+    const now = Date.now();
+    const n = !plus ? 0 : t.id === id && now - t.at <= FAST_GAP ? t.n + 1 : 1;
+    tapsRef.current = { id, n, at: now };
+    const on = fastRow === id || (n >= FAST_TAPS && safe);
+    clearTimeout(fastTimer.current);
+    setFastRow(on ? id : null);
+    if (on) fastTimer.current = setTimeout(() => setFastRow(null), FAST_HIDE);
+  };
+  /* sumando con toques en la fila, el «−» se aparta hacia la izquierda: si fuera a caer bajo el dedo, el «+5» no sale */
+  const clearOfMinus = (e) => e.clientX < e.currentTarget.getBoundingClientRect().right - FIVE_W - 8;
+
   /* fila de contador: tocar la fila suma 1; + siempre visible; − discreto */
   const renderRow = ({ id, value, label, text, swatch, onMinus, onPlus, apply, onRemove, last }) => (
     <div key={id} className="flex items-center" style={{ height: 52, paddingRight: 6 }}>
@@ -1854,7 +1880,7 @@ export default function InventarioNespresso() {
           <Trash2 size={16} />
         </button>
       )}
-      <button aria-label={`Sumar 1 a ${label}`} onClick={onPlus}
+      <button aria-label={`Sumar 1 a ${label}`} onClick={(e) => { noteTap(id, { plus: true, safe: clearOfMinus(e) }); onPlus(1); }}
         className="rowbtn flex-1 min-w-0 self-stretch flex items-center gap-3 text-left"
         style={{ padding: onRemove ? "0 8px 0 0" : "0 8px 0 16px", color: INK, background: "transparent" }}>
         {swatch !== false && <Swatch name={swatch || ""} />}
@@ -1867,13 +1893,22 @@ export default function InventarioNespresso() {
           </span>
         )}
       </button>
-      <button aria-label={`Restar 1 a ${label}`} onClick={onMinus} disabled={!value}
+      <button aria-label={`Restar 1 a ${label}`} onClick={() => { noteTap(id); onMinus(); }} disabled={!value}
         className="tapbtn flex items-center justify-center flex-shrink-0"
         style={{ width: 36, height: 44, background: "transparent", color: value ? "var(--st-minus)" : "var(--st-minus-off)" }}>
         <Minus size={16} strokeWidth={2.2} />
       </button>
       {renderValue(id, value, apply, label)}
-      <button aria-label={`Sumar ${label}`} onClick={onPlus}
+      {fastRow === id && editing !== id && (
+        <span className="plus5 flex-shrink-0" style={{ width: FIVE_W }}>
+          <button aria-label={`Sumar 5 a ${label}`} onClick={() => { noteTap(id); track("fives"); onPlus(5); }}
+            className="tapbtn w-full flex items-center justify-center" style={{ height: 44, background: "transparent" }}>
+            <span className="st-num rounded-full flex items-center justify-center"
+              style={{ width: 42, height: 32, fontSize: 15, fontWeight: 650, color: INK, background: SURFACE, border: "1px solid rgba(30,26,29,.22)" }}>+5</span>
+          </button>
+        </span>
+      )}
+      <button aria-label={`Sumar ${label}`} onClick={() => { noteTap(id, { plus: true }); onPlus(1); }}
         className="tapbtn rounded-full flex items-center justify-center flex-shrink-0"
         style={{ width: 44, height: 44, marginLeft: 4, border: `1px solid ${value ? "transparent" : LINE}`, ...(value ? INK_GLASS : { background: SURFACE }), color: value ? SURFACE : INK }}>
         <Plus size={18} strokeWidth={2.4} />
@@ -1891,7 +1926,7 @@ export default function InventarioNespresso() {
       text: k || brandLabel(bId),
       swatch: k,
       onMinus: () => bump(catId, mName, bId, k, -1),
-      onPlus: () => bump(catId, mName, bId, k, 1),
+      onPlus: (n) => bump(catId, mName, bId, k, n),
       apply: (v) => setCount(catId, mName, bId, k, v),
       last: prevZone ? valIn(prevZone.counts, catId, mName, bId, k) : null,
     });
@@ -2292,7 +2327,7 @@ export default function InventarioNespresso() {
                   text: e.name,
                   swatch: false,
                   onMinus: () => bumpExtra(e.name, -1),
-                  onPlus: () => bumpExtra(e.name, 1),
+                  onPlus: (n) => bumpExtra(e.name, n),
                   apply: (v) => setExtraQty(e.name, v),
                   onRemove: () => setRemoveExtraName(e.name),
                 })}
