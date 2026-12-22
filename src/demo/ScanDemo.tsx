@@ -78,12 +78,14 @@ const CSS = `
 @keyframes sd-tint { 0% { opacity: 1 } 100% { opacity: 0 } }
 @keyframes sd-stamp { 0%, 30% { transform: scale(0) rotate(-30deg); opacity: 0 } 42% { transform: scale(1.45) rotate(-14deg); opacity: 1 } 54% { transform: scale(1) rotate(-8deg) } 100% { transform: scale(1) rotate(-8deg) } }
 .sd-card { animation: sd-card 2.2s cubic-bezier(.2,.9,.3,1) forwards }
+@keyframes sd-card2 { 0% { transform: scale(.92); opacity: 0 } 9% { transform: scale(1.02); opacity: 1 } 15% { transform: scale(1) } 88% { opacity: 1 } 100% { opacity: 0 } }
+.sd-card2 { animation: sd-card2 2.2s cubic-bezier(.2,.9,.3,1) forwards }
 .sd-burst { animation: sd-burst .6s ease-out forwards }
 .sd-tint { animation: sd-tint .5s ease-out forwards }
 .sd-stamp { animation: sd-stamp 1.25s ease-out both }
 .sd-ring { animation: sd-ring 1s ease-out infinite }
 .sd-in { animation: sd-in .22s ease-out }
-@media (prefers-reduced-motion: reduce) { .sd-sweep, .sd-pop, .sd-ring, .sd-in, .sd-burst, .sd-tint, .sd-stamp { animation: none } .sd-card { animation: none; transform: translate(-50%,-50%) } }
+@media (prefers-reduced-motion: reduce) { .sd-sweep, .sd-pop, .sd-ring, .sd-in, .sd-burst, .sd-tint, .sd-stamp { animation: none } .sd-card { animation: none; transform: translate(-50%,-50%) } .sd-card2 { animation: none } }
 `;
 
 const buzz = (ms = 40) => { try { navigator.vibrate?.(ms); } catch {} };
@@ -358,7 +360,9 @@ export default function ScanDemo() {
     setOrder((o) => ({ ...o, [key]: at }));
     setHl({ key, isNew, at });
     setLast(t);
-    setToast({ text, undo: () => undoOne(t) });
+    // sin aviso «+1 … · Deshacer» (Yomer, 22 dic: tapaba la fila nueva y hacía ruido): ya están la tarjeta, la fila
+    // resaltada con +1 y el botón ↺ para deshacer la última
+    setToast(null);
   };
 
   /* un código aceptado entra aquí (cámara o teclado) */
@@ -805,35 +809,37 @@ export default function ScanDemo() {
           const light = !sw || /^#(f|e)/i.test(sw); // colores casi blancos: franja piedra para que se vea
           const band = flash.ok ? (light ? "#DDD6CE" : sw) : "#F2C46B";
           const label = { fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: C.faint, textAlign: "left" };
-          const row = { display: "grid", gridTemplateColumns: "64px 1fr", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid rgba(30,26,29,.08)" };
           return (
-            <div key={flash.key} className="sd-card absolute pointer-events-none" style={{ left: "50%", top: 115, zIndex: 30, width: 280, borderRadius: 28, background: "rgba(255,255,255,.98)", boxShadow: "0 18px 48px rgba(0,0,0,.42)", textAlign: "center" }}>
-              <div style={{ height: 50, borderRadius: "28px 28px 0 0", background: band }} />
-              <div className={`${flash.ok ? "" : "mc-wobble"} flex items-center justify-center`} style={{ width: 96, height: 96, margin: "-48px auto 0", borderRadius: 26, background: "#fff", boxShadow: "0 4px 14px rgba(0,0,0,.16)" }}>
-                <MachineIcon model={flash.ok ? flash.t?.model : "?"} color={flash.t?.color} tint={sw || "#E8E3DD"} size={84} draw={flash.ok} ink={flash.ok ? "#1E1A1D" : "#8A5F00"} />
-              </div>
-              <div style={{ padding: "8px 18px 10px" }}>
-                <div className="flex items-center justify-center" style={{ gap: 4, fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", whiteSpace: "nowrap", color: flash.ok ? "#2E6B3C" : "#8A5F00" }}>
-                  {flash.ok ? <><Check size={12} weight="bold" /> {flash.text || "Contada"}</> : "Código nuevo"}
+            /* mismo tamaño y sitio que el visor (Yomer, 22 dic: sin doble fondo; arriba se sigue leyendo «N cajas»):
+               foto y modelo arriba, marca y color en una fila, separados */
+            <div key={flash.key} className="sd-card2 absolute pointer-events-none flex flex-col" style={{ left: 0, right: 0, top: 0, height: 230, zIndex: 30, borderRadius: 22, background: "rgba(255,255,255,.98)", boxShadow: "0 10px 30px rgba(30,26,29,.18)", padding: "16px 18px 12px", overflow: "hidden" }}>
+              <div className="flex items-center" style={{ gap: 14, flex: 1, minHeight: 0 }}>
+                <div className={`${flash.ok ? "" : "mc-wobble"} flex items-center justify-center flex-shrink-0`} style={{ width: 104, height: 104, borderRadius: 24, background: "#fff", border: `3px solid ${band}`, boxShadow: "0 3px 10px rgba(0,0,0,.10)" }}>
+                  <MachineIcon model={flash.ok ? flash.t?.model : "?"} color={flash.t?.color} tint={sw || "#E8E3DD"} size={88} draw={flash.ok} ink={flash.ok ? "#1E1A1D" : "#8A5F00"} />
                 </div>
-                <div style={{ fontFamily: SERIF, fontSize: 32, fontWeight: 600, lineHeight: 1.1, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", margin: "2px 0 8px" }}>{flash.ok ? flash.t?.model : "¿Qué modelo es?"}</div>
-                {flash.ok && (
-                  <>
-                    <div style={row}>
-                      <span style={label}>Marca</span>
-                      <span style={{ fontSize: 19, fontWeight: 650, color: C.ink, textAlign: "left", whiteSpace: "nowrap" }}>{brandLabel(flash.t?.brand)}</span>
-                    </div>
-                    <div style={row}>
-                      <span style={label}>Color</span>
-                      <span className="flex items-center" style={{ gap: 9, fontSize: 19, fontWeight: 650, color: C.ink, whiteSpace: "nowrap" }}>
-                        <Dot name={flash.t?.color} size={22} /> {flash.t?.color || "Único"}
-                      </span>
-                    </div>
-                  </>
-                )}
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div className="flex items-center" style={{ gap: 4, fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", whiteSpace: "nowrap", color: flash.ok ? "#2E6B3C" : "#8A5F00" }}>
+                    {flash.ok ? <><Check size={12} weight="bold" /> {flash.text || "Contada"}</> : "Código nuevo"}
+                  </div>
+                  <div style={{ fontFamily: SERIF, fontSize: flash.ok ? 36 : 26, fontWeight: 600, lineHeight: 1.08, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", marginTop: 2 }}>{flash.ok ? flash.t?.model : "¿Qué modelo es?"}</div>
+                </div>
               </div>
-              {flash.isNew && <span className="sd-stamp absolute" style={{ top: -12, right: -14, borderRadius: 999, padding: "6px 13px", background: C.accent, color: "#fff", fontWeight: 800, fontSize: 16, boxShadow: "0 4px 12px rgba(0,0,0,.3)" }}>Nuevo</span>}
-              {flash.ok && !flash.text && <span className="sd-stamp absolute" style={{ top: -12, right: -14, borderRadius: 999, padding: "6px 14px", background: "#2E8B57", color: "#fff", fontWeight: 800, fontSize: 22, boxShadow: "0 4px 12px rgba(0,0,0,.3)" }}>+1</span>}
+              {flash.ok && (
+                <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 12, paddingTop: 10, marginTop: 8, borderTop: "1px solid rgba(30,26,29,.08)" }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={label}>Marca</div>
+                    <div style={{ fontSize: 19, fontWeight: 650, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: 2 }}>{brandLabel(flash.t?.brand)}</div>
+                  </div>
+                  <div style={{ minWidth: 0, paddingLeft: 12, borderLeft: "1px solid rgba(30,26,29,.08)" }}>
+                    <div style={label}>Color</div>
+                    <div className="flex items-center" style={{ gap: 8, fontSize: 19, fontWeight: 650, color: C.ink, whiteSpace: "nowrap", marginTop: 2 }}>
+                      <Dot name={flash.t?.color} size={20} /> <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{flash.t?.color || "Único"}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {flash.isNew && <span className="sd-stamp absolute" style={{ top: 12, right: 12, borderRadius: 999, padding: "5px 12px", background: C.accent, color: "#fff", fontWeight: 800, fontSize: 15, boxShadow: "0 3px 10px rgba(0,0,0,.2)" }}>Nuevo</span>}
+              {flash.ok && !flash.text && <span className="sd-stamp absolute" style={{ top: 12, right: 12, borderRadius: 999, padding: "5px 13px", background: "#2E8B57", color: "#fff", fontWeight: 800, fontSize: 20, boxShadow: "0 3px 10px rgba(0,0,0,.2)" }}>+1</span>}
             </div>
           );
         })()}
@@ -872,11 +878,7 @@ export default function ScanDemo() {
               className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: last && !registering ? C.ink : "#B8B0B5", visibility: registering ? "hidden" : "visible", ...WHITE_GLASS }}><ArrowCounterClockwise size={22} /></button>
           </div>
         )}
-        {cam === "on" && last && !registering && (
-          <div key={targetKey(last) + total} className="sd-in flex items-center justify-center" style={{ marginTop: 10, gap: 8, fontSize: 13.5, color: C.muted }}>
-            <span>Última:</span> <Dot name={last.color} size={12} /> <span style={{ color: C.ink, fontWeight: 550 }}>{targetLabel(last)}</span>
-          </div>
-        )}
+        {/* sin «Última: …» (Yomer, 22 dic): la última ya va la primera de la lista, resaltada */}
         {cam !== "on" && (
           <div className="flex justify-end" style={{ marginTop: 10 }}>
             <button onClick={() => setTyping(true)} className="flex items-center" style={{ gap: 6, fontSize: 13, color: C.muted, padding: "6px 4px" }}><Keyboard size={16} /> Escribir código</button>
