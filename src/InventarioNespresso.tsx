@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { MachineIcon } from "./machines";
 import { setUpdateBusy, updateWhenFree } from "./autoUpdate";
-import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode } from "./icons";
+import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode, Bookmark, WhatsApp, Copy, Picture } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
 /* revisado = hecho: verde suave; «Revisado · siguiente» = por hacer: cristal blanco (Yomer, 20 dic) */
@@ -9,6 +9,9 @@ const HEAD_CHIP = { height: 26, padding: "0 10px", fontSize: 12.5, color: "#5A52
 const DONE_DOT = { background: "#2E8B57", boxShadow: "inset 0 1px 0 rgba(255,255,255,.3)" };
 /* botones blancos de la barra de abajo */
 const BAR_GLASS = { border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: "var(--st-ink)" };
+/* resumen: «Guardar conteo» manda, los envíos van debajo en cristal blanco (Yomer, 22 dic) */
+const SAVE_PLUM = { background: "linear-gradient(180deg, #6E3260 0%, var(--st-accent) 45%, #532146 100%)", color: "var(--st-on-accent)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 8px 20px rgba(94,39,80,.30)" };
+const SEND_GLASS = { ...BAR_GLASS, boxShadow: "inset 0 1px 0 #fff, 0 4px 14px rgba(30,26,29,.10)" };
 const TODO_GLASS = { background: "rgba(255,255,255,.75)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", color: "var(--st-ink)", boxShadow: "inset 0 0 0 1px rgba(30,26,29,.16), inset 0 1px 0 #fff, 0 2px 8px rgba(30,26,29,.08)" };
 
 /* ── Estructura real: modelo → marca → colores ─────────────── */
@@ -544,7 +547,8 @@ export default function InventarioNespresso() {
   const [newName, setNewName] = useState("");
   const [copied, setCopied] = useState(false);
   const [imgDone, setImgDone] = useState(false);
-  const [histDone, setHistDone] = useState(false);
+  const savedAtRef = useRef(0); // cuándo se tocó guardar por última vez (evita que un doble toque abra el historial)
+  const [pulseSaved, setPulseSaved] = useState(false); // un pulso en «Guardados» al cerrar el resumen tras guardar
   const [hideZeros, setHideZeros] = useState(false);
   const [collapsed, setCollapsed] = useState({});
   const [editing, setEditing] = useState(null);
@@ -1223,7 +1227,9 @@ export default function InventarioNespresso() {
     const key = nickKey(nickRef.current);
     const mine = historyRef.current.filter((h) => !h.deleted && nickKey(h.nick) === key);
     const last = mine.reduce((m, h) => (!m || String(h.at) > String(m.at) ? h : m), null);
-    const same = last && JSON.stringify(linesOf(last.counts, last.extras)) === JSON.stringify(linesOf(allCounts, allExtras));
+    // el mismo stock que otro día sigue siendo el conteo de hoy: se guarda (salvo al reiniciar, que solo archiva lo no guardado)
+    const same = last && (via === "reinicio" || dayKey(last.at) === dayKey(Date.now()))
+      && JSON.stringify(linesOf(last.counts, last.extras)) === JSON.stringify(linesOf(allCounts, allExtras));
     if (same) {
       // mismo conteo (p. ej. Guardar y luego WhatsApp): solo se apunta cómo se envió
       if (last.usage) {
@@ -1248,6 +1254,14 @@ export default function InventarioNespresso() {
     return fresh.id;
   };
 
+  const pulseRef = useRef(false);
+  const closeSummary = () => {
+    setShowSummary(false);
+    if (!pulseRef.current) return;
+    pulseRef.current = false;
+    setPulseSaved(true);
+    setTimeout(() => setPulseSaved(false), 1200);
+  };
   const saveToHistory = (via = "guardar") => {
     remember("Guardado en Resúmenes guardados");
     const created = recordHistory(via);
@@ -1255,7 +1269,8 @@ export default function InventarioNespresso() {
     // al guardar se empieza una nueva ronda de revisión
     persist(counts, extras, {});
     setCollapsed({});
-    setHistDone(true); setTimeout(() => setHistDone(false), 2500);
+    savedAtRef.current = Date.now();
+    pulseRef.current = true;
   };
   /* borrar del historial pide dos toques: el primero arma el botón («¿Eliminar?»), el segundo borra */
   const [confirmDel, setConfirmDel] = useState(null);
@@ -1332,6 +1347,9 @@ export default function InventarioNespresso() {
   /* el último conteo de un día anterior: es con el que se compara (+N / −N en cada fila) */
   const dayKey = (d) => { const x = new Date(d); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); };
   const todayKey = dayKey(Date.now());
+  // lo que hay en el contador ya está guardado hoy, tal cual: el botón del resumen se queda en «Conteo guardado»
+  const isSaved = !!lastEntry && dayKey(lastEntry.at) === todayKey
+    && JSON.stringify(linesOf(lastEntry.counts, lastEntry.extras)) === JSON.stringify(linesOf(allCounts, allExtras));
   const prevEntry = visibleHistory.find((h) => h.counts && dayKey(h.at) < todayKey) || null;
   /* cada fila se compara con la misma zona del último conteo. Los conteos de antes de las zonas
      eran una sola lista (la zona por defecto, mostrador): se comparan solo con el mostrador. */
@@ -1633,6 +1651,10 @@ export default function InventarioNespresso() {
     @keyframes rowflash { 0%{background:var(--st-accent-soft)} 100%{background:transparent} }
     @keyframes toastin { from{transform:translateY(12px);opacity:0} to{transform:none;opacity:1} }
     @keyframes sheetin { from{transform:translateY(40px);opacity:.4} to{transform:none;opacity:1} }
+    @keyframes savedpulse { 0%{transform:scale(1);outline-color:rgba(46,139,87,.75);outline-offset:0} 35%{transform:scale(1.08)} 100%{transform:scale(1);outline-color:rgba(46,139,87,0);outline-offset:9px} }
+    @keyframes savedin { 0%{transform:scale(.4);opacity:0} 60%{transform:scale(1.15);opacity:1} 100%{transform:scale(1)} }
+    .saved-in { animation: savedin .35s ease-out; }
+    .saved-pulse { outline: 2px solid transparent; animation: savedpulse .85s ease-out .15s 1; }
     .tapbtn:active:not(:disabled) { animation: pop .18s ease; }
     .rowbtn:active { animation: rowflash .35s ease; }
     .tapbtn:focus-visible, .linkbtn:focus-visible, .rowbtn:focus-visible, .inp:focus-visible { outline: 2px solid var(--st-ink); outline-offset: 2px; }
@@ -1668,7 +1690,7 @@ export default function InventarioNespresso() {
     .st-app-in { animation: sp-sheet .5s 1.05s cubic-bezier(.76,0,.24,1) both; border-radius: 28px 28px 0 0; }
 
     ${MP_CSS}
-    @media (prefers-reduced-motion: reduce) { .tapbtn:active, .rowbtn:active { animation: none; } .toast, .st-sheet { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .tapbtn:active, .rowbtn:active { animation: none; } .toast, .st-sheet, .saved-pulse, .saved-in { animation: none; } }
   `;
 
   // versión nueva publicada: la app recarga sola al volver a ella, pero nunca con una hoja abierta
@@ -1949,6 +1971,7 @@ export default function InventarioNespresso() {
   }[syncState];
   const pillBtn = { height: 52, borderRadius: 999, fontSize: 16, fontWeight: 600 };
   const ghostBtn = { ...pillBtn, background: SURFACE, border: "1px solid var(--st-btn-line)", color: INK };
+  const sendTile = { height: 68, borderRadius: 20, gap: 6, fontSize: 13, fontWeight: 600, lineHeight: 1, ...SEND_GLASS };
   const dangerBtn = { ...pillBtn, background: "transparent", border: "1.5px solid var(--st-danger)", color: "var(--st-danger)" };
   const primaryBtn = { ...pillBtn, background: ACCENT, color: "var(--st-on-accent)" };
   const allModels = CATEGORIES.flatMap((c) => c.models.map((m) => ({ cat: c, m, key: reviewKey(c.id, m.name) })));
@@ -2193,7 +2216,7 @@ export default function InventarioNespresso() {
           <div className="relative flex" style={{ flex: "1 1 0", minWidth: 0, gap: 6 }}>
             {visibleHistory.length > 0 && (
               <button onClick={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} aria-label="Resúmenes guardados"
-                className="linkbtn rounded-full flex flex-col items-center justify-center"
+                className={`linkbtn rounded-full flex flex-col items-center justify-center${pulseSaved ? " saved-pulse" : ""}`}
                 style={{ flex: "1 1 0", minWidth: 0, height: 52, gap: 2, ...BAR_GLASS }}>
                 <History size={19} />
                 <span aria-hidden="true" className="bar-label" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
@@ -2454,15 +2477,16 @@ export default function InventarioNespresso() {
         const base = vScope === "todo" ? prevEntry : zoneIn(prevEntry, vScope);
         const changes = changesVs(vC, base);
         // los revisados son de la zona activa: el aviso no sale al mirar solo la otra
-        const missing = vScope === "todo" || vScope === zone ? shownCount - reviewedCount : 0;
+        // (al guardar empieza otra ronda de revisión: con el conteo ya guardado no hay nada que avisar)
+        const missing = isSaved ? 0 : vScope === "todo" || vScope === zone ? shownCount - reviewedCount : 0;
         const baseDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : "";
         return (
-          <Sheet label="Resumen" full onClose={() => setShowSummary(false)}>
+          <Sheet label="Resumen" full onClose={closeSummary}>
             <div className="flex-shrink-0 flex flex-col gap-3" style={{ padding: "8px 16px 14px 20px" }}>
               <div className="flex items-center gap-2.5">
                 <TallyMark size={26} />
                 <span className="flex-1" style={sectionTitle()}>Resumen · {shortToday}</span>
-                <button onClick={() => setShowSummary(false)} aria-label="Cerrar" className="linkbtn rounded-full flex items-center justify-center"
+                <button onClick={closeSummary} aria-label="Cerrar" className="linkbtn rounded-full flex items-center justify-center"
                   style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><X size={20} /></button>
               </div>
               {/* aviso suave, no bloquea: lleva a la revisión, que lista los que faltan */}
@@ -2501,7 +2525,7 @@ export default function InventarioNespresso() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto flex flex-col gap-3" style={{ padding: "0 16px 16px" }}>
+            <div className="flex-1 overflow-y-auto flex flex-col gap-3" style={{ padding: "0 16px 40px" }}>
               {base && (
                 <div className="flex flex-col gap-2" style={{ background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 16, padding: "12px 16px" }}>
                   <span style={sectionTitle()}>Qué ha cambiado desde el {baseDay}</span>
@@ -2527,32 +2551,46 @@ export default function InventarioNespresso() {
               {renderSummaryBody(vC, vX)}
             </div>
 
-            <div className="flex-shrink-0 flex flex-col gap-2.5" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}`, background: PAPER }}>
-              <button onClick={withName(() => saveToHistory("guardar"))} className="linkbtn w-full flex items-center justify-center gap-2" style={primaryBtn}>
-                {histDone ? <><Check size={18} /> Guardado</> : "Guardar conteo"}
-              </button>
+            <div className="flex-shrink-0 relative flex flex-col gap-2.5" style={{ marginTop: -26, padding: "26px 12px 0", paddingBottom: `calc(14px + ${SAFE_BOTTOM})`, background: `linear-gradient(180deg, transparent, ${PAPER} 26px)` }}>
+              {isSaved ? (
+                <button onClick={() => { if (Date.now() - savedAtRef.current < 800) return; pulseRef.current = false; setShowSummary(false); setUndo(null); setShowHistory(true); setOpenEntry(lastEntry.id); syncNow(); track("historyOpens"); }}
+                  className="linkbtn w-full flex items-center text-left" style={{ height: 64, borderRadius: 22, padding: "0 16px 0 11px", gap: 12, ...SEND_GLASS }}>
+                  <span aria-hidden="true" className="flex justify-center flex-shrink-0" style={{ width: 42 }}>
+                    <span className="saved-in rounded-full flex items-center justify-center" style={{ width: 32, height: 32, ...DONE_DOT, color: SURFACE }}><Check size={18} /></span>
+                  </span>
+                  <span className="flex-1 min-w-0 flex flex-col" style={{ gap: 1 }}>
+                    <span style={{ fontSize: 17, fontWeight: 650, lineHeight: 1.2 }}>Conteo guardado</span>
+                    <span className="st-num truncate" style={{ fontSize: 13, color: MUTED }}>Hoy, {fmtTime(lastEntry.at)} · Ver guardados</span>
+                  </span>
+                  <ChevronRight size={17} style={{ color: MUTED, flexShrink: 0 }} />
+                </button>
+              ) : (
+                <button onClick={withName(() => saveToHistory("guardar"))} aria-label="Guardar conteo"
+                  className="linkbtn w-full flex items-center text-left" style={{ height: 64, borderRadius: 22, padding: "0 16px 0 11px", gap: 12, ...SAVE_PLUM }}>
+                  <span aria-hidden="true" className="rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 42, height: 42, background: "rgba(255,255,255,.16)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.25)" }}><Bookmark size={22} /></span>
+                  <span className="flex-1 min-w-0 flex flex-col" style={{ gap: 1 }}>
+                    <span style={{ fontSize: 17, fontWeight: 650, lineHeight: 1.2 }}>Guardar conteo</span>
+                    {/* se guarda siempre el conteo entero, aunque se esté mirando solo una zona */}
+                    <span className="st-num truncate" style={{ fontSize: 13, opacity: .85 }}>{grandTotal} {grandTotal === 1 ? "máquina" : "máquinas"} · {shortToday}</span>
+                  </span>
+                </button>
+              )}
               <div className="grid grid-cols-3 gap-2">
                 <a href={waUrl} target="_blank" rel="noopener noreferrer"
                   onClick={(e) => { if (nickRef.current) { saveToHistory("whatsapp"); return; } withName(() => { saveToHistory("whatsapp"); window.open(`https://wa.me/?text=${encodeURIComponent(buildWhatsAppText())}`, "_blank", "noopener"); })(e); }}
-                  className="linkbtn flex items-center justify-center" style={{ ...ghostBtn, height: 46, fontSize: 15, textDecoration: "none" }}>WhatsApp</a>
+                  className="linkbtn flex flex-col items-center justify-center" style={{ ...sendTile, textDecoration: "none" }}><WhatsApp size={25} />WhatsApp</a>
                 {[
-                  { onClick: withName(() => copySummary()), done: copied, label: "Copiar", doneLabel: "Copiado" },
-                  { onClick: withName(() => shareImage()), done: imgDone, label: "Imagen", doneLabel: "Lista" },
+                  { onClick: withName(() => copySummary()), done: copied, label: "Copiar", doneLabel: "Copiado", Icon: Copy },
+                  { onClick: withName(() => shareImage()), done: imgDone, label: "Imagen", doneLabel: "Lista", Icon: Picture },
                 ].map((a) => (
-                  <button key={a.label} onClick={a.onClick} className="linkbtn flex items-center justify-center gap-1.5" style={{ ...ghostBtn, height: 46, fontSize: 15 }}>
-                    {a.done && <Check size={16} />}{a.done ? a.doneLabel : a.label}
+                  <button key={a.label} onClick={a.onClick} className="linkbtn flex flex-col items-center justify-center" style={sendTile}>
+                    {a.done ? <Check size={25} style={{ color: "var(--st-ok)" }} /> : <a.Icon size={25} />}{a.done ? a.doneLabel : a.label}
                   </button>
                 ))}
               </div>
-              {lastEntry && dayKey(lastEntry.at) === todayKey && (
-                <button onClick={() => { setShowSummary(false); setUndo(null); setShowHistory(true); setOpenEntry(lastEntry.id); syncNow(); track("historyOpens"); }}
-                  className="linkbtn w-full flex items-center justify-center gap-1.5" style={{ height: 40, fontSize: 13.5, fontWeight: 600, color: MUTED, background: "transparent", whiteSpace: "nowrap" }}>
-                  <History size={16} /> Guardado {new Date(lastEntry.at).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })} · Ver en Resúmenes guardados <ChevronRight size={15} />
-                </button>
-              )}
               {lastEntry && !nick && dayKey(lastEntry.at) === todayKey && (
                 <button onClick={() => { setNickDraft(""); setShowNick(true); }}
-                  className="linkbtn w-full flex items-center justify-center gap-1.5" style={{ height: 36, marginTop: -6, fontSize: 13.5, fontWeight: 600, color: "var(--st-warn)", background: "transparent", whiteSpace: "nowrap" }}>
+                  className="linkbtn w-full flex items-center justify-center gap-1.5" style={{ height: 36, marginTop: -2, marginBottom: -6, fontSize: 13.5, fontWeight: 600, color: "var(--st-warn)", background: "transparent", whiteSpace: "nowrap" }}>
                   <User size={15} /> Guardado sin nombre, solo aquí · Poner nombre
                 </button>
               )}
