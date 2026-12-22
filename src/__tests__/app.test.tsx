@@ -1,5 +1,5 @@
 // La app entera en un navegador simulado: lo que hace quien cuenta un sábado.
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import App, { CATEGORIES } from "../InventarioNespresso";
 import { store } from "./setup";
@@ -8,6 +8,9 @@ import { store } from "./setup";
 const NOW = new Date(2026, 10, 28, 10, 0);
 const LAST_WEEK = new Date(2026, 10, 21, 10, 0).toISOString();
 const freezeClock = () => vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+
+// casi todos los tests cuentan en «Lista completa»; los de la forma de contar por defecto borran este ajuste
+beforeEach(() => { store.set("conteo-ajustes", JSON.stringify({ view: "lista" })); });
 
 const start = async () => {
   render(<App />);
@@ -470,6 +473,32 @@ describe("menú: forma de contar y tu tienda", () => {
     expect(screen.queryByRole("dialog", { name: "Pop" })).toBeNull();
     expect(btn(/^Pop: 2 máquinas, revisado/)).toBeTruthy();
     expect(await whatsAppText()).toContain("Krups: Blanca 2");
+  });
+
+  test("un teléfono nuevo empieza en «Modelo a modelo» y sigue así al volver a abrir con su primer conteo", async () => {
+    store.delete("conteo-ajustes");
+    const first = render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Pop: 0 máquinas\. Contar/ }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Pop" })).getByRole("button", { name: "Sumar Pop · Krups Blanca" }));
+    await waitFor(() => expect(saved("conteo-actual").counts.vertuo.Pop.krups.Blanca).toBe(1));
+    expect(saved("conteo-ajustes").view).toBe("modelo");
+    first.unmount();
+    render(<App />);
+    expect(await screen.findByRole("button", { name: /^Pop: 1 máquina.*Contar/ })).toBeTruthy();
+    openMenu();
+    expect(screen.getByRole("radio", { name: /Modelo a modelo/ }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  test.each([
+    ["un conteo a medias", () => seed({ current: { vertuo: { Pop: { krups: { Blanca: 2 } } } } })],
+    ["conteos guardados", () => seed({ history: [entry("1", LAST_WEEK, {})] })],
+    ["un nombre", () => seed({ nick: "Leti" })],
+    ["ajustes de antes de que hubiera forma de contar", () => store.set("conteo-ajustes", JSON.stringify({ zones: false, hidden: {} }))],
+  ])("un teléfono que ya usaba la app sigue en «Lista completa» (%s)", async (_what, prepare) => {
+    store.delete("conteo-ajustes");
+    prepare();
+    await start();
+    await waitFor(() => expect(saved("conteo-ajustes").view).toBe("lista"));
   });
 
   test("la lista de modelos pone arriba los que siempre salieron a 0", async () => {

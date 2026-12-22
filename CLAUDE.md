@@ -72,9 +72,11 @@ Live at **https://stockito.online**.
   Review progress counts only shown models. **Hidden by default for everyone** (`DEFAULT_HIDDEN`, Yomer 22 Dec 2026: nobody stocked them since Oct, Carlos confirmed):
   Lattissima Touch, Vertuo Plus, Vertuo Lattissima, Bundle Pop + Travel Mug. `hidden[key]` is `true` (hidden by hand), `false` (shown by hand)
   or absent (= default); read it only through `isHiddenIn`.
-  These live in the single «Más» menu sheet (titled «Ajustes», opened by the gear in the bottom bar; no separate Ajustes screen since 20 Dec) : grouped iOS-style (Yomer, 20 Dec): «CÓMO CUENTAS» (Forma de contar card, then a card with Separar mostrador y depósito + Ocultar modelos), «TUS CONTEOS» (Resúmenes guardados, Revisión, Tu nombre), and Reiniciar alone in its own card at the end. It has «Forma de contar» (`view`): «Lista completa» (default,
-  the classic scroll) or «Modelo a modelo» (design B: one row per model; tapping opens a sheet with its counters and
-  «Listo, revisado»). Each option has an animated mini phone (`ModePreview` + `MP_CSS`, plain CSS keyframes, off with
+  These live in the single «Más» menu sheet (titled «Ajustes», opened by the gear in the bottom bar; no separate Ajustes screen since 20 Dec) : grouped iOS-style (Yomer, 20 Dec): «CÓMO CUENTAS» (Forma de contar card, then a card with Separar mostrador y depósito + Ocultar modelos), «TUS CONTEOS» (Resúmenes guardados, Revisión, Tu nombre), and Reiniciar alone in its own card at the end. It has «Forma de contar» (`view`): «Lista completa» (the classic
+  scroll) or «Modelo a modelo» (design B: one row per model; tapping opens a sheet with its counters and
+  «Listo, revisado»). **Default for new phones: «Modelo a modelo»** (Yomer, 22 Dec 2026: you go straight to the machine in front of you,
+  no scrolling). Phones already in use without a stored choice (a count, history, name or settings) stay on «Lista completa»;
+  the result is saved on first load. Each option has an animated mini phone (`ModePreview` + `MP_CSS`, plain CSS keyframes, off with
   prefers-reduced-motion).
 
 ## Layout

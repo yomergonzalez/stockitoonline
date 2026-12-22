@@ -97,13 +97,14 @@ const OFFER_KEY = "conteo-oferta-vista"; // último conteo que ya se ofreció ca
 const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver blankUsage)
 /* ajustes de este teléfono: { zones: false → cuenta todo junto (sin Mostrador/Depósito),
    hidden: { "cat/modelo": true } → modelos que esta tienda no tiene (no salen para contar; el resumen los sigue poniendo a 0);
-   "cat/modelo": false → uno de DEFAULT_HIDDEN que se volvió a mostrar a mano } */
+   "cat/modelo": false → uno de DEFAULT_HIDDEN que se volvió a mostrar a mano;
+   view: "modelo" (Modelo a modelo, por defecto en teléfonos nuevos) | "lista" (Lista completa) } */
 const PREFS_KEY = "conteo-ajustes";
 /* ── Datos de uso (para mejorar la app) ──────────────────────────────
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
    JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
-const APP_VERSION = "2026-12-22-toques";
+const APP_VERSION = "2026-12-22-modelo";
 const USAGE_V = 6; // v5: scanned / scannedTimes (cajas que llegaron desde el escáner con «Sumar al conteo»); v6: plus / gaps / runs (ritmo de los toques en «+»)
 const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
   path: [], secs: {}, jumps: 0, maxScroll: 0,
@@ -605,7 +606,7 @@ export default function InventarioNespresso() {
     return () => clearTimeout(t);
   }, [showMenu]);
   const [showReview, setShowReview] = useState(false);
-  const [prefs, setPrefs] = useState({ zones: true, hidden: {}, view: "lista" });
+  const [prefs, setPrefs] = useState({ zones: true, hidden: {}, view: "modelo" });
   const [showHidden, setShowHidden] = useState(false);
   // «Modelo a modelo»: el modelo abierto en la hoja ({ catId, name })
   const [openModel, setOpenModel] = useState(null);
@@ -716,10 +717,14 @@ export default function InventarioNespresso() {
             }
           }
           const pr = await window.storage.get(PREFS_KEY);
-          if (pr && pr.value) {
-            const v = JSON.parse(pr.value);
-            setPrefs({ zones: v.zones !== false, hidden: v.hidden && typeof v.hidden === "object" ? v.hidden : {}, view: v.view === "modelo" ? "modelo" : "lista" });
-          }
+          const v = pr && pr.value ? JSON.parse(pr.value) : {};
+          /* sin forma de contar elegida: un teléfono nuevo empieza en «Modelo a modelo»; el que ya contaba
+             (conteo, historial, nombre o ajustes guardados) sigue con «Lista completa», que es lo que veía */
+          const chosen = v.view === "modelo" || v.view === "lista";
+          const used = !!((pr && pr.value) || (res && res.value) || historyRef.current.length || (await window.storage.get(NICK_KEY))?.value);
+          const loaded = { zones: v.zones !== false, hidden: v.hidden && typeof v.hidden === "object" ? v.hidden : {}, view: chosen ? v.view : used ? "lista" : "modelo" };
+          // se guarda ya: al volver a abrir, un teléfono nuevo con su primer conteo no debe pasar por antiguo
+          if (chosen) setPrefs(loaded); else savePrefs(loaded);
           const u = await window.storage.get(USAGE_KEY);
           if (u && u.value) usageRef.current = { ...blankUsage(), ...JSON.parse(u.value) };
           const seen = await window.storage.get(OFFER_KEY);
