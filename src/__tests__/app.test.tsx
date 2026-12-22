@@ -636,14 +636,39 @@ describe("datos de uso: dónde cuesta", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Ahora no" }));
     await waitFor(() => expect(saved("conteo-historial")).toHaveLength(1));
     const u = saved("conteo-historial")[0].usage;
-    expect(u.v).toBe(6);
-    expect(u.fives).toBe(0); // v6: toques en «+5»
+    expect(u.v).toBe(7);
+    expect(u.fives).toBe(0); // v7: toques en «+5»
     expect(u.scanned).toBe(0); // v5: cajas llegadas desde el escáner
     expect(u.mod["vertuo/Pop"]).toMatchObject({ n: 3, minus: 1 });
     expect(u.mod["original/Pixie"]).toMatchObject({ n: 1, minus: 0 });
     expect(u.dead).toBe(1);
     expect(u.deadAt).toEqual({ "vertuo/Pop": 1 });
     expect(u).not.toHaveProperty("lastAt");
+  });
+
+  test("cada conteo guarda las rachas de toques seguidos en «+» y su ritmo", async () => {
+    await start();
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const tap = (label: string, gaps: number[]) => gaps.forEach((ms) => { now += ms; plus(label); });
+    tap("Pop · Krups Blanca", [5000, 200, 400, 400]); // racha de 4 en 1 s
+    tap("Pixie · Krups", [1000, 300]); // solo 2: no es racha
+    tap("Pop · Krups Blanca", [1000, 250]); // volver a la misma fila empieza de cero…
+    minus("Pop · Krups Blanca"); // …y bajar corta
+    tap("Pop · Krups Blanca", [250, 250, 3000, 700, 700]); // 3 s de pausa parte la racha en 2 y 3
+    clock.mockRestore();
+    const save = async () => {
+      const sheet = await openSummary();
+      fireEvent.click(within(sheet).getByRole("button", { name: "Guardar conteo" }));
+    };
+    await save();
+    fireEvent.click(await screen.findByRole("button", { name: "Ahora no" }));
+    await waitFor(() => expect(saved("conteo-historial")).toHaveLength(1));
+    const u = saved("conteo-historial")[0].usage;
+    expect(u.plus).toBe(13);
+    expect(u.runs).toEqual([["vertuo/Pop/krups/Blanca", 4, 1000], ["vertuo/Pop/krups/Blanca", 3, 1400]]);
+    expect(u.gaps).toEqual([4, 2, 2, 0, 0, 1]);
+    expect(u).not.toHaveProperty("run");
   });
 
   test("sin nombre, la apertura y el «se fue sin guardar» llegan a Sheets con el id del teléfono", async () => {
