@@ -33,7 +33,8 @@ Live at **https://stockito.online**.
   mode back, add a `prefers-color-scheme: dark` block to `THEME_CSS`.
 - On launch a ~1.5 s plum splash (`Splash` + `sp-*` keyframes in `SHELL_CSS`) counts the tally
   1-4, the slash makes 5, then Contar slides up. Skipped with prefers-reduced-motion.
-- **Cristal** (20 Dec 2026, Yomer): bottom bar is a floating glass capsule (list scrolls under it), zone switch is a
+- **Cristal** (20 Dec 2026, Yomer): bottom bar is a floating glass capsule (list scrolls under it) with a big raised plum scan button in the centre,
+  the bar's only plum (Yomer, 22 Dec 2026; «Resumen» is white glass there, `BAR_GLASS`; both sides are equal width so it stays centred), zone switch is a
   glass pill with a white thumb, sticky bars are translucent, model cards use `GLASS_CARD` over soft plum/sand blobs
   painted behind the scroll area (radial gradients, **never `filter: blur()`** on big elements: in Safari/Chrome tabs on iPhone it made opening a sheet take ~2.3 s to paint vs 0.12 s; measured 20 Dec 2026). Numbers and colour dots stay solid for legibility. Former solid-ink buttons (filled +,
   Cancelar) use `INK_GLASS` (ink 88% + blur). Done vs to-do must differ: reviewed models show a small green check (`DONE_DOT`, not a «Revisado» label: 12 labels were noise)

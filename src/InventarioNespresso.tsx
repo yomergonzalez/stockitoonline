@@ -7,6 +7,8 @@ const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blu
 /* revisado = hecho: verde suave; «Revisado · siguiente» = por hacer: cristal blanco (Yomer, 20 dic) */
 const HEAD_CHIP = { height: 26, padding: "0 10px", fontSize: 12.5, color: "#5A5257", border: "1px solid rgba(30,26,29,.12)", background: "rgba(255,255,255,.35)" };
 const DONE_DOT = { background: "#2E8B57", boxShadow: "inset 0 1px 0 rgba(255,255,255,.3)" };
+/* botones blancos de la barra de abajo */
+const BAR_GLASS = { border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: "var(--st-ink)" };
 const TODO_GLASS = { background: "rgba(255,255,255,.75)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", color: "var(--st-ink)", boxShadow: "inset 0 0 0 1px rgba(30,26,29,.16), inset 0 1px 0 #fff, 0 2px 8px rgba(30,26,29,.08)" };
 
 /* ── Estructura real: modelo → marca → colores ─────────────── */
@@ -1618,6 +1620,7 @@ export default function InventarioNespresso() {
   }, [loading]);
 
   const SHELL_CSS = `
+    @media (max-width: 349px) { .bar-label { display: none; } }
     .lg { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
     .lg-body { background: rgba(255,255,255,.12); -webkit-backdrop-filter: blur(3px) saturate(175%) brightness(1.05); backdrop-filter: blur(3px) saturate(175%) brightness(1.05); }
     .lg-edge { padding: 9px; -webkit-backdrop-filter: blur(6px) saturate(210%) brightness(1.04); backdrop-filter: blur(6px) saturate(210%) brightness(1.04);
@@ -1984,7 +1987,7 @@ export default function InventarioNespresso() {
         <div style={{ position: "absolute", width: 480, height: 480, left: -170, bottom: -150, background: "radial-gradient(closest-side, rgba(181,138,168,0.45) 0%, rgba(181,138,168,0.45) 32%, rgba(181,138,168,0.225) 66%, rgba(181,138,168,0) 100%)" }} />
       </div>
 
-      <div ref={scrollRef} className="st-under flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(92px + ${SAFE_BOTTOM})` }}>
+      <div ref={scrollRef} className="st-under flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(112px + ${SAFE_BOTTOM})` }}>
       <div className="max-w-md mx-auto" style={{ paddingBottom: 96 }}>
         {/* Cabecera */}
         {/* compacta (Yomer, 20 dic): marca y revisados en una fila, total más pequeño, pastillas más bajas */}
@@ -2170,7 +2173,7 @@ export default function InventarioNespresso() {
         <div className="fixed left-0 right-0 px-4 pointer-events-none"
           style={showSummary || showHistory
             ? { zIndex: 60, top: "calc(12px + env(safe-area-inset-top, 0px))" }
-            : { zIndex: 60, bottom: `calc(88px + ${SAFE_BOTTOM})` }}>
+            : { zIndex: 60, bottom: `calc(108px + ${SAFE_BOTTOM})` }}>
           <div role="status" className="toast pointer-events-auto max-w-md mx-auto rounded-full flex items-center gap-2.5"
             style={{ height: 46, padding: "0 6px 0 18px", background: "var(--st-toast)", color: "var(--st-on-toast)", boxShadow: "0 6px 20px rgba(0,0,0,.25)" }}>
             <span className="text-sm flex-1 truncate">{undo.label}</span>
@@ -2184,7 +2187,7 @@ export default function InventarioNespresso() {
 
       {/* Aviso: faltan modelos por revisar */}
       {reviewNag && !undo && !showSummary && (
-        <div className="fixed left-0 right-0 px-4 pointer-events-none" style={{ zIndex: 60, bottom: `calc(88px + ${SAFE_BOTTOM})` }}>
+        <div className="fixed left-0 right-0 px-4 pointer-events-none" style={{ zIndex: 60, bottom: `calc(108px + ${SAFE_BOTTOM})` }}>
           <div role="status" className="toast pointer-events-auto max-w-md mx-auto rounded-full flex items-center gap-2.5"
             style={{ height: 46, padding: "0 6px 0 18px", background: "var(--st-toast)", color: "var(--st-on-toast)", boxShadow: "0 6px 20px rgba(0,0,0,.25)" }}>
             <span className="text-sm flex-1 truncate">{reviewNag.missing === 1 ? "Falta 1 por revisar" : `Faltan ${reviewNag.missing} por revisar`}</span>
@@ -2198,36 +2201,36 @@ export default function InventarioNespresso() {
 
       {/* Barra inferior */}
       <div className="st-under absolute left-0 right-0 bottom-0 z-20 pointer-events-none" style={{ padding: "0 12px", paddingBottom: `calc(10px + ${SAFE_BOTTOM})` }}>
-        <div className="lg-bar max-w-md mx-auto flex gap-2 pointer-events-auto rounded-full relative" style={{ padding: 7 }}>
+        {/* Escanear, grande y centrado, es el único ciruela (Yomer, 22 dic); los dos lados miden lo mismo para que quede en el centro */}
+        <div className="lg-bar max-w-md mx-auto flex items-center pointer-events-auto rounded-full relative" style={{ padding: 7, gap: 6 }}>
           {/* cristal tipo iOS 26: centro casi limpio, borde que deforma más, brillo en el canto */}
           <span aria-hidden="true" className="lg lg-body" />
           <span aria-hidden="true" className="lg lg-edge" />
           <span aria-hidden="true" className="lg lg-shine" />
           <button onClick={() => openSummary()}
-            className="linkbtn relative flex-1 flex items-center justify-center gap-2.5" style={primaryBtn}>
-            Resumen <ArrowRight size={18} />
+            className="linkbtn relative flex items-center justify-center" style={{ ...pillBtn, ...BAR_GLASS, flex: "1 1 0", minWidth: 0 }}>
+            Resumen
           </button>
-          {visibleHistory.length > 0 && (
-            <button onClick={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} aria-label="Resúmenes guardados"
-              className="linkbtn relative rounded-full flex flex-col items-center justify-center flex-shrink-0"
-              style={{ width: 80, height: 52, gap: 2, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
-              <History size={19} />
-              <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
+          {/* escáner para todos; «Registrar modelo» dentro solo para Carlos y Yomer */}
+          <a href="./demo/" aria-label="Escáner de cajas" className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
+            style={{ width: 76, height: 76, marginTop: -24, background: ACCENT, color: "var(--st-on-accent)", boxShadow: "0 0 0 5px rgba(255,255,255,.85), 0 8px 20px rgba(94,39,80,.35)" }}>
+            <Barcode size={34} />
+          </a>
+          <div className="relative flex" style={{ flex: "1 1 0", minWidth: 0, gap: 6 }}>
+            {visibleHistory.length > 0 && (
+              <button onClick={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} aria-label="Resúmenes guardados"
+                className="linkbtn rounded-full flex flex-col items-center justify-center"
+                style={{ flex: "1 1 0", minWidth: 0, height: 52, gap: 2, ...BAR_GLASS }}>
+                <History size={19} />
+                <span aria-hidden="true" className="bar-label" style={{ fontSize: 10.5, fontWeight: 600, lineHeight: 1 }}>Guardados</span>
+              </button>
+            )}
+            <button onClick={() => setShowMenu(true)} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
+              className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
+              style={{ ...(visibleHistory.length > 0 ? { width: "clamp(44px, 13.4vw, 52px)" } : { flex: "1 1 0", minWidth: 0 }), height: 52, gap: 8, fontSize: 16, fontWeight: 600, ...BAR_GLASS }}>
+              <Settings size={23} />{visibleHistory.length === 0 && <span aria-hidden="true" className="bar-label">Ajustes</span>}
             </button>
-          )}
-          {/* escáner para todos (Yomer, 22 dic); «Registrar modelo» dentro solo para Carlos y Yomer */}
-          {(
-            <a href="./demo/" aria-label="Escáner de cajas"
-              className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
-              style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
-              <Barcode size={23} />
-            </a>
-          )}
-          <button onClick={() => setShowMenu(true)} aria-label="Ajustes: resúmenes guardados, revisión, nombre, forma de contar, tu tienda, reiniciar"
-            className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
-            style={{ width: 52, height: 52, border: "1px solid rgba(255,255,255,.9)", background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: INK }}>
-            <Settings size={23} />
-          </button>
+          </div>
         </div>
       </div>
 
