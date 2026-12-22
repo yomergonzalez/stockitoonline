@@ -106,7 +106,7 @@ export const byDay = (rows, now = Date.now()) => {
 export const afterFails = (rows) => {
   const t = { fallos: 0, leida: 0, escrita: 0, salio: 0, sinDato: 0, cajas: [] };
   const by = new Map(), cost = new Map();
-  for (const r of [...rows].sort((a, b) => a.id - b.id)) { if (!r.ses) continue; if (!by.has(r.ses)) by.set(r.ses, []); by.get(r.ses).push(r); }
+  for (const r of [...rows].sort((a, b) => a.id - b.id)) { if (!r.ses || r.outcome === "sumado" || r.outcome === "pendiente") continue; if (!by.has(r.ses)) by.set(r.ses, []); by.get(r.ses).push(r); }
   const when = (r) => Date.parse(String(r.created_at).replace(" ", "T") + "Z") || 0;
   for (const r of rows) {
     if (r.outcome !== "fallo") continue;
@@ -149,9 +149,12 @@ const lecturas = async (req, env, path) => {
     return json(req, { ok: true });
   }
   if (path === "/lecturas/tiempo") {
-    const ms = Math.max(0, Math.min(600000, Math.round(Number(body.ms) || 0)));
     // code y ses desde el 22 dic (qué caja se leyó, y en qué visita al escáner); las apps antiguas no los mandan
-    const outcome = ["ok", "fallo", "tecleado", "salida"].includes(body.outcome) ? body.outcome : "fallo";
+    // sumado / pendiente (22 dic): cajas pasadas al conteo con «Sumar al conteo» (code = zona) o que quedaban en el escáner
+    // al salir de él; en esas filas ms es el número de cajas, no milisegundos
+    const outcome = ["ok", "fallo", "tecleado", "salida", "sumado", "pendiente"].includes(body.outcome) ? body.outcome : "fallo";
+    const maxMs = outcome === "sumado" || outcome === "pendiente" ? 5000 : 600000;
+    const ms = Math.max(0, Math.min(maxMs, Math.round(Number(body.ms) || 0)));
     await env.DB.prepare("INSERT INTO tiempos (mode, outcome, ms, torch, rot, code, ses, device_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(body.mode === "registrar" ? "registrar" : "contar", outcome, ms, str(body.torch, 12), rotOf(body.rot), str(body.code, 60), str(body.ses, 24), await shortHash(device)).run();
     await env.DB.prepare(`DELETE FROM tiempos WHERE id <= (SELECT id FROM tiempos ORDER BY id DESC LIMIT 1 OFFSET ${KEEP_TIMES})`).run();

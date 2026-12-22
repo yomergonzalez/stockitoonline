@@ -102,8 +102,8 @@ const PREFS_KEY = "conteo-ajustes";
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
    JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
-const APP_VERSION = "2026-12-20-uso";
-const USAGE_V = 4;
+const APP_VERSION = "2026-12-22-escaner";
+const USAGE_V = 5; // v5: scanned / scannedTimes (cajas que llegaron desde el escáner con «Sumar al conteo»)
 const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
   path: [], secs: {}, jumps: 0, maxScroll: 0,
   // v4: dónde se atasca la gente
@@ -1152,6 +1152,7 @@ export default function InventarioNespresso() {
       path: u.path || [], secs: u.secs || {}, jumps: u.jumps || 0, maxScroll: u.maxScroll || 0,
       mod: u.mod || {}, pauses: u.pauses || 0, stuck: u.stuck || [], ups: u.ups || 0, screens: u.screens || 0,
       dead: u.dead || 0, deadAt: u.deadAt || {}, sheetOpens: u.sheetOpens || 0,
+      scanned: u.scanned || 0, scannedTimes: u.scannedTimes || 0,
       reviewed: reviewedCount, models,
       hideZeros: hideZeros === true,
       extrasNames: allExtras.filter((e) => e.qty > 0).length,
@@ -1181,7 +1182,7 @@ export default function InventarioNespresso() {
       mod: mergeMod(old.mod, fresh.mod), pauses: sum("pauses"), stuck: [...(old.stuck || []), ...(fresh.stuck || [])].slice(0, STUCK_MAX),
       ups: sum("ups"), screens: Math.round(sum("screens") * 10) / 10, dead: sum("dead"),
       deadAt: sumMap(old.deadAt, fresh.deadAt),
-      sheetOpens: sum("sheetOpens"),
+      sheetOpens: sum("sheetOpens"), scanned: sum("scanned"), scannedTimes: sum("scannedTimes"),
       minutes: startedAt ? Math.round((Date.now() - new Date(startedAt)) / 6000) / 10 : null,
     };
   };

@@ -193,6 +193,7 @@ export default function ScanDemo() {
   const [copied, setCopied] = useState(false);
   const [armClear, setArmClear] = useState(false);
   const [sending, setSending] = useState(false); // hoja «Sumar al conteo»
+  const [leaving, setLeaving] = useState(false); // «Volver» con cajas sin sumar: preguntar antes de salir (Yomer, 22 dic)
   // «Registrar modelo»: escanear una caja (p. ej. al venderla) solo para enseñar su código, sin sumarla
   const [mode, setMode] = useState(() => {
     const q = new URLSearchParams(window.location.search).get("modo");
@@ -271,6 +272,20 @@ export default function ScanDemo() {
       const { device } = who();
       failOpenRef.current = false;
       if (device) sendTimingLeaving({ device, mode: modeRef.current, outcome: "salida", ms: 0, ses: SES });
+    };
+    document.addEventListener("visibilitychange", leave);
+    window.addEventListener("pagehide", leave);
+    return () => { document.removeEventListener("visibilitychange", leave); window.removeEventListener("pagehide", leave); };
+  }, []);
+  // salir del escáner con cajas sin sumar al conteo: se apunta cuántas (una vez por cada total distinto)
+  const leftRef = useRef(0), leftSentRef = useRef(0);
+  useEffect(() => {
+    const leave = () => {
+      const n = leftRef.current;
+      if (document.visibilityState === "visible" || !n || n === leftSentRef.current) return;
+      const { device } = who();
+      leftSentRef.current = n;
+      if (device) sendTimingLeaving({ device, mode: "contar", outcome: "pendiente", ms: n, ses: SES });
     };
     document.addEventListener("visibilitychange", leave);
     window.addEventListener("pagehide", leave);
@@ -606,6 +621,15 @@ export default function ScanDemo() {
   const sendToCount = (zone) => {
     const { next, resetFrom } = applyToCount(load("conteo-actual", null), load("conteo-historial", []), tally, zone, zonesOn);
     localStorage.setItem("conteo-actual", JSON.stringify(next));
+    // cuántas cajas del escáner llegan al conteo (Yomer, 22 dic: no se sabía si Carlos las sumó o las contó a mano).
+    // Va en tiempos (sumado: ms = cajas, code = zona) y en el uso del conteo, que viaja con el conteo guardado
+    const n = tallyTotal(tally), { device } = who();
+    leftRef.current = 0;
+    if (device) sendTimingLeaving({ device, mode: "contar", outcome: "sumado", ms: n, code: zone || "", ses: SES });
+    try {
+      const u = resetFrom ? {} : load("conteo-uso", {}) || {};
+      localStorage.setItem("conteo-uso", JSON.stringify({ ...u, scanned: (Number(u.scanned) || 0) + n, scannedTimes: (Number(u.scannedTimes) || 0) + 1 }));
+    } catch {}
     if (resetFrom) localStorage.setItem("conteo-oferta-vista", resetFrom); // la app no ofrece «¿Seguir con el último?»
     localStorage.setItem(TALLY_KEY, "{}");
     setTally({});
@@ -616,6 +640,10 @@ export default function ScanDemo() {
   // la última sumada arriba (Yomer, 21 dic: abajo se perdía); las de antes de este cambio, en orden GESIMO detrás
   const rows = tallyRows(tally).map((r, i) => ({ ...r, i, at: order[targetKey(r)] || 0 })).sort((a, b) => b.at - a.at || a.i - b.i);
   const total = tallyTotal(tally);
+  const leaveOkRef = useRef(false);
+  const goBack = () => { leaveOkRef.current = true; document.querySelector('a[href="../"]')?.click(); };
+  const barOn = total > 0 && !sending && !leaving && !unknown && !typing;
+  leftRef.current = total;
   // lo que ya hay en el conteo de la app (se lee de nuevo en cada render: es barato y así está al día al volver)
   const prev = countSoFar(load("conteo-actual", null), load("conteo-historial", []));
   const prevText = !prev ? "" : zonesOn && prev.fuera && prev.dentro ? `Se sumarán al conteo · Mostrador ${prev.fuera} · Depósito ${prev.dentro}`
@@ -631,7 +659,7 @@ export default function ScanDemo() {
   // versión nueva publicada: recarga sola al volver a la página, pero nunca leyendo una caja, con una hoja
   // abierta o con la cámara funcionando (recargar puede volver a pedir permiso de cámara en iOS)
   const camLive = () => { const tr = streamRef.current?.getVideoTracks()[0]; return !!tr && tr.readyState === "live"; };
-  const updBusy = !!(armed || unknown || sending || typing || showCodes || showHard || bigImg || toast || known || flash);
+  const updBusy = !!(armed || unknown || sending || leaving || typing || showCodes || showHard || bigImg || toast || known || flash);
   const updBusyRef = useRef(updBusy);
   updBusyRef.current = updBusy;
   useEffect(() => { setUpdateBusy(() => updBusyRef.current || camLive()); }, []);
@@ -643,7 +671,7 @@ export default function ScanDemo() {
 
   return (
     <div className="relative" onContextMenu={(e) => { if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); }}
-      style={{ minHeight: "100%", background: C.bg, color: C.ink, paddingBottom: 48, overflow: "hidden", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
+      style={{ minHeight: "100%", background: C.bg, color: C.ink, paddingBottom: total > 0 ? 110 : 48, overflow: "hidden", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
       <style>{CSS + MACHINE_CSS + "input, textarea { -webkit-user-select: text; user-select: text }"}</style>
       {/* manchas suaves detrás, como en la app */}
       <div aria-hidden="true" className="pointer-events-none" style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
@@ -660,6 +688,8 @@ export default function ScanDemo() {
               <span style={{ fontFamily: SANS, fontSize: 15, fontWeight: 700, letterSpacing: "0.14em", lineHeight: 1 }}>STOCKITO</span>
             </div>
             <a href="../" onClick={(e) => {
+              // con cajas sin sumar, primero preguntar (22 dic: Carlos no sabía si su conteo se había perdido)
+              if (total > 0 && !leaveOkRef.current) { e.preventDefault(); arm(false); setLeaving(true); return; }
               // venimos de la app: atrás del navegador la recupera al instante (sin recargar)
               try { if (window.history.length > 1 && document.referrer && new URL(document.referrer).origin === window.location.origin && !new URL(document.referrer).pathname.includes("/demo/")) { e.preventDefault(); window.history.back(); } } catch {}
             }} className="flex items-center" style={{ height: 30, gap: 4, padding: "0 12px 0 8px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: C.ink, background: "rgba(255,255,255,.6)", border: "1px solid rgba(30,26,29,.1)" }}>
@@ -865,10 +895,7 @@ export default function ScanDemo() {
           })}
           {!!rows.length && (
             <>
-              <button onClick={() => { arm(false); setSending(true); }} className="w-full flex items-center justify-center" style={{ marginTop: 14, gap: 8, borderRadius: 999, padding: "14px 16px", background: C.accent, color: "#fff", fontWeight: 650, fontSize: 16, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.28)" }}>
-                Sumar al conteo <ArrowRight size={18} weight="bold" />
-              </button>
-              <div className="flex justify-center" style={{ gap: 18, marginTop: 10 }}>
+              <div className="flex justify-center" style={{ gap: 18, marginTop: 14 }}>
                 <button onClick={copy} className="flex items-center" style={{ gap: 6, fontSize: 13.5, color: C.muted, padding: 4 }}>{copied ? <Check size={15} weight="bold" /> : <Copy size={15} />} {copied ? "Copiado" : "Copiar"}</button>
                 <button onClick={() => { if (armClear) { setTally({}); setLast(null); setArmClear(false); } else { setArmClear(true); setTimeout(() => setArmClear(false), 4000); } }} className="flex items-center" style={{ gap: 6, fontSize: 13.5, color: armClear ? C.danger : C.muted, padding: 4 }}><Trash size={15} /> {armClear ? "¿Borrar todo?" : "Empezar de cero"}</button>
               </div>
@@ -1090,7 +1117,7 @@ export default function ScanDemo() {
       )}
 
       {toast && (
-        <div className="fixed left-0 right-0 flex justify-center" style={{ bottom: 20, zIndex: 50, padding: "0 16px" }}>
+        <div className="fixed left-0 right-0 flex justify-center" style={{ bottom: barOn ? 92 : 20, zIndex: 50, padding: "0 16px" }}>
           <div role="status" className="sd-in flex items-center" style={{ gap: 12, color: "#fff", borderRadius: 999, padding: "8px 8px 8px 18px", fontSize: 15, fontWeight: 500, ...INK_GLASS }}>
             <span>{toast.text}</span>
             {toast.action ? <button onClick={() => { const a = toast.action; setToast(null); a.run(); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}>{(() => { const I = toast.action.icon || PencilSimple; return <I size={14} weight="bold" />; })()} {toast.action.label}</button>
@@ -1099,6 +1126,25 @@ export default function ScanDemo() {
         </div>
       )}
 
+      {/* siempre a la vista mientras haya cajas sin sumar, también en Registrar (Yomer, 22 dic: «no quiero que vuelva a pasar») */}
+      {barOn && (
+        <div className="fixed left-0 right-0 flex justify-center" style={{ bottom: "calc(14px + env(safe-area-inset-bottom))", zIndex: 45, padding: "0 12px", pointerEvents: "none" }}>
+          <div className="flex items-center w-full" style={{ maxWidth: 456, gap: 10, borderRadius: 999, padding: "7px 7px 7px 18px", pointerEvents: "auto", background: "rgba(255,255,255,.78)", WebkitBackdropFilter: "blur(24px) saturate(180%)", backdropFilter: "blur(24px) saturate(180%)", border: "1px solid rgba(255,255,255,.9)", boxShadow: "0 10px 30px rgba(30,26,29,.16)" }}>
+            <span style={{ width: 9, height: 9, borderRadius: 99, background: "#D69E2E", flexShrink: 0 }} />
+            <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><b style={{ fontWeight: 650 }}>{total} {cajas(total)}</b><br /><span style={{ color: C.muted, fontSize: 13 }}>sin sumar al conteo</span></span>
+            <button onClick={() => { arm(false); setSending(true); }} className="flex items-center flex-shrink-0" style={{ gap: 6, borderRadius: 999, padding: "12px 16px", background: C.accent, color: "#fff", fontWeight: 650, fontSize: 15, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.28)" }}>Sumar al conteo <ArrowRight size={16} weight="bold" /></button>
+          </div>
+        </div>
+      )}
+      {leaving && (
+        <BottomSheet onClose={() => setLeaving(false)} label="Cajas sin sumar">
+          <h2 style={{ fontFamily: SERIF, fontSize: 26, fontWeight: 600, lineHeight: 1.15, marginTop: 6 }}>Tienes {total} {cajas(total)} sin sumar</h2>
+          <p style={{ fontSize: 15, color: C.muted, marginTop: 8, lineHeight: 1.45 }}>Están guardadas en este móvil y no se pierden, pero todavía no están en tu conteo.</p>
+          <button onClick={() => { setLeaving(false); setSending(true); }} className="w-full flex items-center justify-center" style={{ marginTop: 18, gap: 8, borderRadius: 999, padding: "15px 16px", background: C.accent, color: "#fff", fontWeight: 650, fontSize: 16, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.28)" }}>Sumar {total} al conteo <ArrowRight size={18} weight="bold" /></button>
+          <button onClick={() => setLeaving(false)} className="w-full" style={{ marginTop: 10, borderRadius: 999, padding: "14px 16px", fontWeight: 600, fontSize: 16, color: C.ink, ...WHITE_GLASS }}>Seguir escaneando</button>
+          <button onClick={() => { setLeaving(false); goBack(); }} className="w-full" style={{ marginTop: 6, padding: "12px 16px", fontSize: 14.5, color: C.muted }}>Salir sin sumar · las guardo para luego</button>
+        </BottomSheet>
+      )}
       {unknown && <AssignSheet code={unknown} onPick={assign} onSkip={() => setUnknown(null)} />}
       {typing && <TypeSheet onClose={() => setTyping(false)} onCode={(c) => { setTyping(false); logTiming("tecleado", 0, c); handleCode(c); }} />}
       {sending && <SendSheet total={total} zonesOn={zonesOn} onClose={() => setSending(false)} onSend={sendToCount} />}
