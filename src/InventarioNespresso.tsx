@@ -575,6 +575,39 @@ export default function InventarioNespresso() {
   const [showHidden, setShowHidden] = useState(false);
   // «Modelo a modelo»: el modelo abierto en la hoja ({ catId, name })
   const [openModel, setOpenModel] = useState(null);
+  /* cajas que siguen en el escáner sin sumar al conteo (Yomer, 22 dic: que no se queden olvidadas). Se vuelve a leer al
+     volver a la app. «Descartar escaneos» borra solo las del escáner, nunca el conteo, y se puede deshacer unos segundos */
+  const [scanLeft, setScanLeft] = useState(0);
+  const [scanAsk, setScanAsk] = useState(null); // null | "confirm" | { undo: { tally, order }, n }
+  const readScanLeft = async () => {
+    try {
+      const r = await window.storage.get("scan-demo-conteo");
+      const t = r && r.value ? JSON.parse(r.value) : {};
+      setScanLeft(Object.values(t || {}).reduce((a, n) => a + (Number(n) || 0), 0));
+    } catch (e) { setScanLeft(0); }
+  };
+  useEffect(() => {
+    readScanLeft();
+    const again = () => { if (document.visibilityState === "visible") readScanLeft(); };
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("pageshow", again);
+    return () => { document.removeEventListener("visibilitychange", again); window.removeEventListener("pageshow", again); };
+  }, []);
+  useEffect(() => { if (!scanAsk || !scanAsk.undo) return; const t = setTimeout(() => setScanAsk(null), 8000); return () => clearTimeout(t); }, [scanAsk]);
+  const discardScans = async () => {
+    try {
+      const [t, o] = await Promise.all([window.storage.get("scan-demo-conteo"), window.storage.get("scan-demo-orden")]);
+      await window.storage.set("scan-demo-conteo", "{}");
+      await window.storage.set("scan-demo-orden", "{}");
+      setScanAsk({ undo: { tally: (t && t.value) || "{}", order: (o && o.value) || "{}" }, n: scanLeft });
+      setScanLeft(0);
+    } catch (e) {}
+  };
+  const undoDiscardScans = async () => {
+    const u = scanAsk && scanAsk.undo; if (!u) return;
+    try { await window.storage.set("scan-demo-conteo", u.tally); await window.storage.set("scan-demo-orden", u.order); } catch (e) {}
+    setScanAsk(null); readScanLeft();
+  };
   // pantalla de inicio (≈1,5 s); no se muestra si el móvil pide reducir el movimiento
   const [splash, setSplash] = useState(() => {
     // solo al arrancar en frío: al volver del escáner (u otra recarga en la misma sesión) no se repite
@@ -1722,7 +1755,7 @@ export default function InventarioNespresso() {
 
   // versión nueva publicada: la app recarga sola al volver a ella, pero nunca con una hoja abierta
   // ni con un número a medio escribir (ver autoUpdate.ts). El conteo ya está guardado en storage.
-  const updBusy = !!(showSummary || showReset || showHistory || openEntry || removeExtraName || addingExtra
+  const updBusy = !!(scanAsk || showSummary || showReset || showHistory || openEntry || removeExtraName || addingExtra
     || editing !== null || undo || showNick || offerLoad || showMenu || showReview || showHidden || openModel || loading);
   const updBusyRef = useRef(updBusy);
   updBusyRef.current = updBusy;
@@ -2062,6 +2095,36 @@ export default function InventarioNespresso() {
           </div>
         </div>
 
+        {/* cajas del escáner sin sumar (22 dic): «Sumar» abre el escáner con la hoja de sumar; «Descartar» pide confirmación */}
+        {(scanLeft > 0 || (scanAsk && scanAsk.undo)) && (
+          <div role="status" style={{ margin: "4px 16px 10px", borderRadius: 18, padding: "12px 12px 12px 14px", background: "rgba(255,255,255,.78)", border: "1px solid rgba(255,255,255,.9)", boxShadow: "0 6px 20px rgba(30,26,29,.08)" }}>
+            {scanAsk && scanAsk.undo ? (
+              <div className="flex items-center" style={{ gap: 12 }}>
+                <span style={{ flex: 1, fontSize: 14.5, color: INK }}>{scanAsk.n} {scanAsk.n === 1 ? "caja descartada" : "cajas descartadas"} del escáner</span>
+                <button onClick={undoDiscardScans} className="linkbtn rounded-full flex items-center gap-1.5 flex-shrink-0" style={{ padding: "9px 13px", fontSize: 14, fontWeight: 650, color: INK, background: "rgba(30,26,29,.06)" }}><RotateCcw size={14} /> Deshacer</button>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center" style={{ gap: 12 }}>
+                  <span className="flex items-center justify-center flex-shrink-0" style={{ width: 38, height: 38, borderRadius: 12, background: "#FDF3E1", color: "#B7791F" }}><Barcode size={22} /></span>
+                  <span style={{ flex: 1, minWidth: 0, lineHeight: 1.25 }}>
+                    <b style={{ fontWeight: 650, fontSize: 15, color: INK }}>{scanLeft} {scanLeft === 1 ? "caja escaneada" : "cajas escaneadas"} sin sumar</b><br />
+                    <span style={{ fontSize: 13, color: MUTED }}>{scanAsk === "confirm" ? "Se borran del escáner. Tu conteo no cambia." : "Siguen en el escáner. No están en este conteo."}</span>
+                  </span>
+                  {scanAsk !== "confirm" && <a href="./demo/?sumar=1" className="linkbtn rounded-full flex-shrink-0" style={{ padding: "9px 14px", background: ACCENT, color: "#fff", fontWeight: 650, fontSize: 14 }}>Sumar</a>}
+                </div>
+                {scanAsk === "confirm" ? (
+                  <div className="flex" style={{ gap: 8, marginTop: 10 }}>
+                    <button onClick={() => setScanAsk(null)} className="linkbtn rounded-full" style={{ flex: 1, padding: "10px 12px", fontSize: 14, fontWeight: 600, color: INK, background: "rgba(30,26,29,.06)" }}>Cancelar</button>
+                    <button onClick={discardScans} className="linkbtn rounded-full flex items-center justify-center gap-1.5" style={{ flex: 1.4, padding: "10px 12px", fontSize: 14, fontWeight: 650, color: "#fff", background: "#A23A2A" }}><Trash2 size={14} /> Descartar {scanLeft}</button>
+                  </div>
+                ) : (
+                  <button onClick={() => setScanAsk("confirm")} className="linkbtn" style={{ marginTop: 6, marginLeft: 50, fontSize: 13, color: MUTED, textDecoration: "underline", textUnderlineOffset: 3 }}>Descartar escaneos</button>
+                )}
+              </>
+            )}
+          </div>
+        )}
         {/* Barra fija: zona (Mostrador / Depósito, con lo contado en cada una) + revisados de esa zona */}
         <div className="sticky top-0 z-10 flex items-center gap-3" style={{ height: barH, background: "linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.35) 70%, rgba(255,255,255,0))", WebkitBackdropFilter: "blur(30px) saturate(180%)", backdropFilter: "blur(30px) saturate(180%)", WebkitMaskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", maskImage: "linear-gradient(transparent, #000 18%, #000 72%, transparent)", padding: "0 16px" }}>
           {zonesOn && <div role="group" aria-label="Zona que estás contando" className="flex rounded-full flex-shrink-0" style={{ padding: 3, background: "rgba(255,255,255,.5)", border: "1px solid rgba(255,255,255,.8)", boxShadow: "inset 0 1px 0 #fff, 0 4px 14px rgba(30,26,29,.08)" }}>
