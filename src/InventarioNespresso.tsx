@@ -546,12 +546,9 @@ export default function InventarioNespresso() {
   const [editing, setEditing] = useState(null);
   const [editValue, setEditValue] = useState("");
   const [undo, setUndo] = useState(null);
-  // aviso al pedir el resumen con modelos sin revisar: { missing }
-  const [reviewNag, setReviewNag] = useState(null);
   // conteo que se cerró solo al abrir la app otro día (para el aviso «Conteo nuevo»)
   const [freshFrom, setFreshFrom] = useState(null);
   const autoNewRef = useRef(false);
-  const nagTimer = useRef(null);
   const [activeSec, setActiveSec] = useState("original");
   const [scrolled, setScrolled] = useState(false);
   const [nick, setNick] = useState("");
@@ -1102,7 +1099,7 @@ export default function InventarioNespresso() {
     const rv = tgt.reviewed || {};
     persist(buildCounts(tgt.counts), tExtras, rv, z, { counts, extras: cExtras, reviewed });
     setCollapsed(rv);
-    setUndo(null); setReviewNag(null); setEditing(null);
+    setUndo(null); setEditing(null);
     track("zoneSwitches");
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     buzz();
@@ -1673,7 +1670,7 @@ export default function InventarioNespresso() {
   // versión nueva publicada: la app recarga sola al volver a ella, pero nunca con una hoja abierta
   // ni con un número a medio escribir (ver autoUpdate.ts). El conteo ya está guardado en storage.
   const updBusy = !!(showSummary || showReset || showHistory || openEntry || removeExtraName || addingExtra
-    || editing !== null || undo || reviewNag || showNick || offerLoad || showMenu || showReview || showHidden || openModel || loading);
+    || editing !== null || undo || showNick || offerLoad || showMenu || showReview || showHidden || openModel || loading);
   const updBusyRef = useRef(updBusy);
   updBusyRef.current = updBusy;
   useEffect(() => { setUpdateBusy(() => updBusyRef.current); }, []);
@@ -1705,10 +1702,10 @@ export default function InventarioNespresso() {
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   /* desde la revisión: abre el modelo y baja hasta él */
-  const goToModel = (catId, mName, openSheet = true) => {
+  const goToModel = (catId, mName) => {
     const key = reviewKey(catId, mName);
     setShowReview(false);
-    if (byModel && openSheet) setOpenModel({ catId, name: mName });
+    if (byModel) setOpenModel({ catId, name: mName });
     setCollapsed((c) => ({ ...c, [key]: false }));
     setTimeout(() => {
       jumpAtRef.current = Date.now();
@@ -1717,22 +1714,9 @@ export default function InventarioNespresso() {
     }, 60);
   };
 
-  /* el resumen se abre cuando todo está revisado; si falta algo, baja al primero sin revisar.
-     Un segundo toque (o «Ver resumen igual») lo abre de todos modos. */
-  const openSummary = (force = false) => {
+  /* el resumen se abre siempre a la primera; si faltan modelos por revisar, lo avisa dentro */
+  const openSummary = () => {
     setUndo(null);
-    const missing = shownModels.filter((x) => !reviewed[x.key]).map((x) => [x.cat.id, x.m.name]);
-    if (missing.length && !force && !reviewNag) {
-      const [catId, mName] = missing[0];
-      goToModel(catId, mName, false);
-      setReviewNag({ missing: missing.length });
-      clearTimeout(nagTimer.current);
-      nagTimer.current = setTimeout(() => setReviewNag(null), 6000);
-      buzz();
-      return;
-    }
-    clearTimeout(nagTimer.current);
-    setReviewNag(null);
     setScope("todo");
     setShowSummary(true);
     track("summaryOpens");
@@ -2185,20 +2169,6 @@ export default function InventarioNespresso() {
         </div>
       )}
 
-      {/* Aviso: faltan modelos por revisar */}
-      {reviewNag && !undo && !showSummary && (
-        <div className="fixed left-0 right-0 px-4 pointer-events-none" style={{ zIndex: 60, bottom: `calc(108px + ${SAFE_BOTTOM})` }}>
-          <div role="status" className="toast pointer-events-auto max-w-md mx-auto rounded-full flex items-center gap-2.5"
-            style={{ height: 46, padding: "0 6px 0 18px", background: "var(--st-toast)", color: "var(--st-on-toast)", boxShadow: "0 6px 20px rgba(0,0,0,.25)" }}>
-            <span className="text-sm flex-1 truncate">{reviewNag.missing === 1 ? "Falta 1 por revisar" : `Faltan ${reviewNag.missing} por revisar`}</span>
-            <button onClick={() => openSummary(true)} className="linkbtn rounded-full flex items-center gap-1.5 flex-shrink-0"
-              style={{ height: 36, padding: "0 14px", fontSize: 14, fontWeight: 700, background: "var(--st-toast-btn)", color: "var(--st-ink)" }}>
-              Ver resumen igual
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Barra inferior */}
       <div className="st-under absolute left-0 right-0 bottom-0 z-20 pointer-events-none" style={{ padding: "0 12px", paddingBottom: `calc(10px + ${SAFE_BOTTOM})` }}>
         {/* Escanear, grande y centrado, es el único ciruela (Yomer, 22 dic); los dos lados miden lo mismo para que quede en el centro */}
@@ -2207,7 +2177,7 @@ export default function InventarioNespresso() {
           <span aria-hidden="true" className="lg lg-body" />
           <span aria-hidden="true" className="lg lg-edge" />
           <span aria-hidden="true" className="lg lg-shine" />
-          <button onClick={() => openSummary()}
+          <button onClick={openSummary}
             className="linkbtn relative flex items-center justify-center" style={{ ...pillBtn, ...BAR_GLASS, flex: "1 1 0", minWidth: 0 }}>
             Resumen
           </button>
@@ -2479,6 +2449,8 @@ export default function InventarioNespresso() {
         // se compara con el último conteo de otro día (no con el que se acaba de guardar hoy)
         const base = vScope === "todo" ? prevEntry : zoneIn(prevEntry, vScope);
         const changes = changesVs(vC, base);
+        // los revisados son de la zona activa: el aviso no sale al mirar solo la otra
+        const missing = vScope === "todo" || vScope === zone ? shownCount - reviewedCount : 0;
         const baseDay = prevEntry ? new Date(prevEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" }).toUpperCase() : "";
         return (
           <Sheet label="Resumen" full onClose={() => setShowSummary(false)}>
@@ -2489,6 +2461,16 @@ export default function InventarioNespresso() {
                 <button onClick={() => setShowSummary(false)} aria-label="Cerrar" className="linkbtn rounded-full flex items-center justify-center"
                   style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><X size={20} /></button>
               </div>
+              {/* aviso suave, no bloquea: lleva a la revisión, que lista los que faltan */}
+              {missing > 0 && (
+                <button onClick={() => { setShowSummary(false); setShowReview(true); }}
+                  className="linkbtn rounded-full flex items-center gap-2 text-left"
+                  style={{ minHeight: 44, padding: "0 14px 0 16px", fontSize: 14, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}>
+                  <span aria-hidden="true" className="rounded-full flex-shrink-0" style={{ width: 7, height: 7, background: "var(--st-warn)" }} />
+                  <span className="flex-1 min-w-0 truncate">{missing === 1 ? "Falta 1" : `Faltan ${missing}`} {bothZones ? `en ${zoneName(zone)}` : "por revisar"}</span>
+                  <span className="flex items-center gap-1 flex-shrink-0" style={{ fontWeight: 700 }}>{missing === 1 ? "Ver cuál" : "Ver cuáles"} <ChevronRight size={15} style={{ color: MUTED }} /></span>
+                </button>
+              )}
               <div className="flex items-baseline gap-2.5">
                 <span style={{ ...serif(80, 500), lineHeight: 0.9, letterSpacing: "-0.03em" }}>{vTotal}</span>
                 <span style={{ ...serif(19, 500, true) }}>máquinas</span>
