@@ -49,6 +49,10 @@ Live at **https://stockito.online**.
   row that opens the entry, until the count changes (it used to revert after 2.5 s and Carlos tapped it 5 times); taps within 800 ms of saving are ignored.
   Closing the summary after a save gives «Guardados» one pulse (`saved-pulse`). The «Faltan N» row is hidden while saved, and while correcting a saved count. Saving the same stock as on another day creates today's entry
   (`recordHistory` only skips duplicates within the day, or on «Reiniciar»).
+- **Máquinas en 3D** (Yomer, 22 Dec 2026): `MachineIcon` shows a 3D render per model **and colour** from `src/machines3d/<model>--<color>.webp`
+  (240 px, own models built from the official product photos, no logos). Source and renderer: [tools/machines3d/](tools/machines3d/) (Blender as a
+  Python module, not a project dependency). New colour = one line in `IMAGES` of `render.py`; new model = a function in `models.py`. `machines.test.tsx`
+  fails if a catalogue colour has no image. Without a colour, `DEFAULT_COLOR` picks a sample. The silhouettes below stay as fallback (offline, or no render).
 - **Unsaved changes** (22 Dec 2026, Yomer): the header chip says «Guardado hoy, HH:MM» only when the counter matches today's saved entry (`matches`, zones included);
   before, any edit made it say so. Once something changes after saving (`unsaved`) it becomes the button «Cambios sin guardar **Guardar**» (`saveChanges`, no summary needed) and
   «Resumen» gets an amber dot, visible when the header scrolls away. `conteo-actual.entry` holds the id of the saved entry the counter came from: saving again the same day
