@@ -89,6 +89,9 @@ Live at **https://stockito.online**.
   (exported at the bottom of the component); `app.test.tsx` renders the whole app with an in-memory
   `window.storage` and offline `fetch`. CI: [.github/workflows/test.yml](.github/workflows/test.yml) runs on every PR.
   If you change the WhatsApp text on purpose, update the exact expected text in `app.test.tsx`.
+  `fotos.test.ts` / `fotosIntentos.test.ts` run the real scanner reader (own reader + ZXing) on 61 photos of real boxes, by model
+  ([src/__tests__/fotos/LEEME.md](src/__tests__/fotos/LEEME.md)): a photo that reads today must keep reading, none may give another
+  box's code. The repo is public: mask serial numbers before adding a photo.
 - [src/global.d.ts](src/global.d.ts) — declares `window.storage` so editors don't flag it.
 - [index.html](index.html) — Vite HTML shell.
 - [sheets/](sheets/) — optional Google Sheets backend (`Code.gs`, an Apps Script web app) and its
@@ -103,7 +106,7 @@ npm install        # installs from the public npm registry (see Gotchas)
 npm run dev        # dev server -> http://localhost:5173
 npm run build      # production build -> dist/
 npm run preview    # serve the production build locally
-npm test           # Vitest: counting, WhatsApp summary, history, new count, diff (~6 s)
+npm test           # Vitest: counting, WhatsApp summary, history, new count, diff, scanner on real photos (~25 s)
 ```
 
 ## Deploy
@@ -183,6 +186,8 @@ To ship a change:
 - **Shared codes beat learned ones** (23 Dec 2026). In the scanner, a code learned on the phone (`scan-demo-codigos`) only applies while the
   shared list lacks it, while it is unsent, or while the list still says exactly what was corrected here (`over`); see `localWins` in
   `scanLogic.ts`. Before, the phone always won and corrections made in D1 never reached it.
+- **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
+  photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.
 - **De'Longhi labels print EAN bars ~1/3 too thin** (Pixie EN127, Pop ENV90; measured 23 Dec 2026). ZXing assumes bars and gaps
   share one scale, so it rarely reads them and sometimes returns another number with a valid check digit (`8004399…` → `2023396…`).
   [src/demo/eanFino.ts](src/demo/eanFino.ts) fits the two scales separately and runs before ZXing on the scan box and its rotated crops.
