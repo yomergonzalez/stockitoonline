@@ -16,6 +16,7 @@ import {
   FORMATS, flushTimings, acceptCode, mergeCodes, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, sendTimingLeaving, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
   isBack, pickMainBack, bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage, countSoFar,
 } from "./scanLogic";
+import { readThinEan } from "./eanFino";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
 const ZX = { locateFile: (p, prefix) => (p.endsWith(".wasm") ? wasmUrl : prefix + p) };
@@ -540,6 +541,8 @@ export default function ScanDemo() {
             const ok = list.map((b) => acceptCode(b.format, b.rawValue)).filter(Boolean);
             return ok.find((c) => codesRef.current[c]) || ok[0] || null;
           };
+          // primero el lector propio (~15 ms): lee también las etiquetas De'Longhi de barras finas, donde ZXing falla o da otro número
+          const read = async (c, x) => readThinEan(x.getImageData(0, 0, c.width, c.height)) || good(await detect(c));
           // recorte girado: un cuadrado centrado en el recuadro, girado para poner las barras en horizontal
           const rotated = (angle) => {
             const side = sw, k = Math.min(1, 900 / side), out = Math.round(side * k);
@@ -548,7 +551,7 @@ export default function ScanDemo() {
             xR.translate(out / 2, out / 2); xR.rotate((-angle * Math.PI) / 180); xR.scale(k, k);
             xR.drawImage(v, sx + sw / 2 - side / 2, sy + sh / 2 - side / 2, side, side, -side / 2, -side / 2, side, side);
             xR.restore();
-            return detect(cR);
+            return read(cR, xR);
           };
           // ampliado: el recuadro a 1,5× con suavizado. Códigos pequeños (caja lejos, 22 dic, Carlos) que tal cual no se leen
           const zoomed = () => {
@@ -556,24 +559,24 @@ export default function ScanDemo() {
             size(cZ, Math.round(sw * k), Math.round(sh * k));
             xZ.imageSmoothingQuality = "high";
             xZ.drawImage(v, sx, sy, sw, sh, 0, 0, cZ.width, cZ.height);
-            return detect(cZ);
+            return detect(cZ).then(good);
           };
           const wide = () => {
             const fw = Math.round(Math.min(vw, cw / s)), fx = Math.max(0, ox / s);
             size(cW, fw, Math.round(sh));
             xW.drawImage(v, fx, sy, fw, sh, 0, 0, cW.width, cW.height);
-            return detect(cW);
+            return detect(cW).then(good);
           };
           const tryStep = (step) => (step === "wide" ? wide() : step === "zoom" ? zoomed() : rotated(step));
           let code = null, rot = 0;
           // si un intento extra ya leyó en esta pulsación, se repite primero para confirmar enseguida (doble lectura)
-          if (h?.stick != null) { code = good(await tryStep(h.stick)); if (code) rot = STEP_LOG[h.stick] ?? h.stick; }
-          if (!code) code = good(await detect(canvas));
+          if (h?.stick != null) { code = await tryStep(h.stick); if (code) rot = STEP_LOG[h.stick] ?? h.stick; }
+          if (!code) code = await read(canvas, ctx);
           // dos intentos extra en cada fotograma fallido, por turnos (EXTRA_STEPS): cada uno vuelve cada ~5 fotogramas
           for (let i = 0; !code && i < 2; i++) {
             const step = EXTRA_STEPS[n++ % EXTRA_STEPS.length];
             if (step === h?.stick) continue;
-            code = good(await tryStep(step));
+            code = await tryStep(step);
             if (code) { rot = STEP_LOG[step] ?? step; if (h) h.stick = step; }
           }
           if (h && code) h.rot = rot; // si la lectura buena salió girada, para medirlo
