@@ -96,15 +96,30 @@ export const makeRepeatGuard = (gapMs = 1200) => {
    Desplegado el 19 dic 2026 (cuenta Cloudflare nueva, solo Stockito). */
 export const CODES_API = "https://stockito-api.yomerg.workers.dev";
 
-/* Orden de prioridad Orden de prioridad en este móvil:
-   lo que se aprendió aquí > la lista de todos > los de serie. */
-export const mergeCodes = (seed, shared, local, removed = []) => {
+/* ¿Manda lo aprendido en este móvil? Solo si la lista de todos no tiene el código, si aún no se ha enviado (pending) o si
+   aquí se corrigió justo lo que la lista sigue diciendo (`over`). En los demás casos manda la lista: antes ganaba siempre
+   el móvil y las correcciones no le llegaban nunca (23 dic: una Next de Krups contada como De'Longhi). */
+const localWins = (code, t, shared, pending) => {
+  const s = (shared || {})[code];
+  return !isValidTarget(s) || (pending || []).includes(code) || (!!t.over && t.over === targetKey(s));
+};
+
+/* Orden de prioridad en este móvil: lo aprendido aquí si `localWins` > la lista de todos > los de serie. */
+export const mergeCodes = (seed, shared, local, removed = [], pending = []) => {
   const out = {};
-  for (const [src, list] of [["serie", seed], ["todos", shared], ["aqui", local]])
-    for (const [code, t] of Object.entries(list || {})) if (isValidTarget(t)) out[code] = { ...t, src };
+  const mine = Object.fromEntries(Object.entries(local || {}).filter(([code, t]) => localWins(code, t, shared, pending)));
+  for (const [src, list] of [["serie", seed], ["todos", shared], ["aqui", mine]])
+    for (const [code, t] of Object.entries(list || {}))
+      if (isValidTarget(t)) out[code] = { cat: t.cat, model: t.model, brand: t.brand, color: t.color, src };
   // borrados en este móvil (p. ej. uno de serie equivocado), salvo que se haya vuelto a registrar aquí
   for (const code of removed || []) if (!(local || {})[code]) delete out[code];
   return out;
+};
+
+/* quita lo aprendido aquí que la lista de todos ya tiene, para que no reaparezca si luego se borra de la lista */
+export const settleLocal = (local, shared, pending = []) => {
+  const keep = Object.entries(local).filter(([code, t]) => localWins(code, t, shared, pending));
+  return keep.length === Object.keys(local).length ? local : Object.fromEntries(keep);
 };
 
 const apiFull = async (init) => {

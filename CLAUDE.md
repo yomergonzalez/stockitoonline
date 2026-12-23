@@ -180,6 +180,9 @@ To ship a change:
   unknown code while counting: it works at once on their phone, and the worker stores it in `propuestas` (not `codigos`) unless the device
   is in the worker's `ADMINS`; only `OWNERS` (Yomer's phones) see «Códigos por aprobar» in the scanner and approve or reject. Only hashes
   live in the code: device ids are access keys.
+- **Shared codes beat learned ones** (23 Dec 2026). In the scanner, a code learned on the phone (`scan-demo-codigos`) only applies while the
+  shared list lacks it, while it is unsent, or while the list still says exactly what was corrected here (`over`); see `localWins` in
+  `scanLogic.ts`. Before, the phone always won and corrections made in D1 never reached it.
 - **De'Longhi labels print EAN bars ~1/3 too thin** (Pixie EN127, Pop ENV90; measured 23 Dec 2026). ZXing assumes bars and gaps
   share one scale, so it rarely reads them and sometimes returns another number with a valid check digit (`8004399…` → `2023396…`).
   [src/demo/eanFino.ts](src/demo/eanFino.ts) fits the two scales separately and runs before ZXing on the scan box and its rotated crops.

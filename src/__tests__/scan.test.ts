@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 // @ts-nocheck
 import { describe, it, expect } from "vitest";
-import { mergeCodes, acceptCode, isValidTarget, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard, allTargets } from "../demo/scanLogic";
+import { mergeCodes, settleLocal, acceptCode, isValidTarget, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard, allTargets } from "../demo/scanLogic";
 
 describe("escáner de prueba (/demo)", () => {
   it("solo acepta EAN-13 y códigos 55N", () => {
@@ -53,14 +53,39 @@ describe("escáner de prueba (/demo)", () => {
     expect(g("A", 3200)).toBe(true);
   });
 
-  it("en este móvil manda lo aprendido aquí, luego la lista de todos, luego los de serie", () => {
+  it("manda la lista de todos; lo aprendido aquí solo si la lista no lo tiene; luego los de serie", () => {
     const pop = { cat: "vertuo", model: "Pop", brand: "krups", color: "Blanca" };
     const plus = { cat: "vertuo", model: "Plus", brand: "krups", color: "Negra" };
-    const m = mergeCodes({ A: pop, B: pop }, { B: plus, C: plus, X: { cat: "vertuo", model: "Nada", brand: "krups", color: "" } }, { C: pop });
+    const m = mergeCodes({ A: pop, B: pop }, { B: plus, C: plus, X: { cat: "vertuo", model: "Nada", brand: "krups", color: "" } }, { C: pop, D: pop });
     expect(m.A).toEqual({ ...pop, src: "serie" });
     expect(m.B).toEqual({ ...plus, src: "todos" });
-    expect(m.C).toEqual({ ...pop, src: "aqui" });
+    expect(m.C).toEqual({ ...plus, src: "todos" });
+    expect(m.D).toEqual({ ...pop, src: "aqui" });
     expect(m.X).toBeUndefined(); // fila del Sheet que no existe en el catálogo
+  });
+
+  it("una corrección en la lista de todos llega al móvil que lo había aprendido mal (Next negro mate, 23 dic)", () => {
+    const mal = { cat: "vertuo", model: "Next", brand: "delonghi", color: "Negro mate" };
+    const bien = { ...mal, brand: "krups" };
+    const code = "3045380019287";
+    expect(isValidTarget(mal) && isValidTarget(bien)).toBe(true);
+    expect(mergeCodes({}, { [code]: bien }, { [code]: mal })[code]).toEqual({ ...bien, src: "todos" });
+    expect(settleLocal({ [code]: mal }, { [code]: bien })).toEqual({});
+    // sin enviar todavía, o sin estar en la lista: vale lo de este móvil
+    expect(mergeCodes({}, { [code]: bien }, { [code]: mal }, [], [code])[code].src).toBe("aqui");
+    expect(settleLocal({ [code]: mal }, { [code]: bien }, [code])).toEqual({ [code]: mal });
+    expect(settleLocal({ [code]: mal }, {})).toEqual({ [code]: mal });
+  });
+
+  it("si aquí se corrige un código que la lista tiene mal, vale lo de aquí hasta que la lista cambie", () => {
+    const mal = { cat: "vertuo", model: "Next", brand: "delonghi", color: "Negro mate" };
+    const bien = { ...mal, brand: "krups" };
+    const otro = { cat: "vertuo", model: "Pop", brand: "krups", color: "Blanca" };
+    const local = { A: { ...bien, over: "vertuo/Next/delonghi/Negro mate" } };
+    expect(mergeCodes({}, { A: mal }, local).A).toEqual({ ...bien, src: "aqui" });
+    expect(settleLocal(local, { A: mal })).toBe(local);
+    expect(mergeCodes({}, { A: otro }, local).A).toEqual({ ...otro, src: "todos" });
+    expect(settleLocal(local, { A: otro })).toEqual({});
   });
 
   it("un código borrado desaparece, salvo que se haya vuelto a registrar aquí", () => {
