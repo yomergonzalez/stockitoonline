@@ -13,7 +13,7 @@ import { CATEGORIES, BRANDS, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_
 import { MachineIcon, MACHINE_CSS, preloadMachines } from "../machines";
 import { setUpdateBusy, updateWhenFree } from "../autoUpdate";
 import {
-  FORMATS, flushTimings, acceptCode, mergeCodes, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, sendTimingLeaving, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
+  FORMATS, flushTimings, acceptCode, mergeCodes, settleLocal, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, sendTimingLeaving, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
   isBack, pickMainBack, bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage, countSoFar,
 } from "./scanLogic";
 import { readThinEan } from "./eanFino";
@@ -193,7 +193,7 @@ export default function ScanDemo() {
   const [pending, setPending] = useState(() => load(PENDING_KEY, []));
   const [armDel, setArmDel] = useState(null);
   const [removed, setRemoved] = useState(() => load(REMOVED_KEY, []));
-  const codes = mergeCodes({}, shared, local, removed);
+  const codes = mergeCodes({}, shared, local, removed, pending);
   const [tally, setTally] = useState(() => load(TALLY_KEY, {}));
   const [order, setOrder] = useState(() => load(ORDER_KEY, {}));
   const [hl, setHl] = useState(null); // { key, isNew, at } fila resaltada tras leer
@@ -357,6 +357,8 @@ export default function ScanDemo() {
   useEffect(() => { localStorage.setItem(SHARED_KEY, JSON.stringify(shared)); }, [shared]);
   useEffect(() => { localStorage.setItem(PENDING_KEY, JSON.stringify(pending)); }, [pending]);
   useEffect(() => { localStorage.setItem(REMOVED_KEY, JSON.stringify(removed)); }, [removed]);
+
+  useEffect(() => { setLocal((p) => settleLocal(p, shared, pending)); }, [shared, pending]);
 
   /* al abrir y al volver la red: baja la lista de todos y sube lo aprendido aquí */
   const localRef = useRef(local); localRef.current = local;
@@ -657,7 +659,9 @@ export default function ScanDemo() {
   useEffect(() => { if (navigator.mediaDevices?.getUserMedia) startCam(); }, []);
 
   /* borrar un código: de este móvil, de la lista de todos (si hay permiso) y, si es de serie, ocultarlo aquí */
+  const forgotRef = useRef({}); // lo que decía la lista de todos de cada código borrado aquí
   const forget = (code, quiet = false) => {
+    if (shared[code]) forgotRef.current[code] = targetKey(shared[code]);
     setLocal((p) => { const n = { ...p }; delete n[code]; return n; });
     setPending((p) => p.filter((c) => c !== code));
     setShared((p) => { const n = { ...p }; delete n[code]; return n; });
@@ -670,8 +674,10 @@ export default function ScanDemo() {
 
   const assign = (t) => {
     const code = unknown, target = { cat: t.cat, model: t.model, brand: t.brand, color: t.color };
+    // corrige un código que la lista de todos aún tiene mal: aquí vale lo nuevo hasta que la lista cambie
+    const over = removed.includes(code) ? (shared[code] ? targetKey(shared[code]) : forgotRef.current[code]) : "";
     setRemoved((p) => p.filter((c) => c !== code));
-    setLocal((p) => ({ ...p, [code]: target }));
+    setLocal((p) => ({ ...p, [code]: over ? { ...target, over } : target }));
     setPending((p) => (p.includes(code) ? p : [...p, code]));
     shareCode(code, target, who()).then(({ codes: list }) => {
       setShared(list); setPending((p) => p.filter((c) => c !== code));
