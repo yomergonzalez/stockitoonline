@@ -14,6 +14,10 @@ import { readBlurry128 } from "./code128Borroso";
 export const EXTRA_STEPS = ["known", 90, "sku", 67, "zoom", -67, "blur", 45, "known", -45, "sku", 22, -22, "wide"];
 const STEP_LOG = { zoom: 1, wide: 0, blur: 2, known: 3, sku: 4 }; // cómo se guarda en «rot» (tiempos/lecturas): 1 = ampliado, 2 = borroso, 3 = conocido, 4 = 55N/(01)
 
+// «8004399…» (De'Longhi) con las barras finas y borrosas se ve igual que «7004396…», y checkNewEan también lo daba por bueno: 24 de los
+// 25 códigos nuevos inventados que aceptaba en etiquetas dibujadas (24 dic). Ninguna máquina empieza así: 700 es Noruega
+const MIRAGE = "7004396";
+
 /* canvasFor(nombre) → lienzo reutilizable · detect(lienzo) → códigos (ZXing) · zbar(lienzo) → códigos (ZBar) · isKnown(código) → ¿está en la lista?
    knownCodes() → todos los códigos de la lista */
 export const makeBoxReader = ({ canvasFor, detect, zbar, isKnown, knownCodes = () => [] }) => {
@@ -39,6 +43,7 @@ export const makeBoxReader = ({ canvasFor, detect, zbar, isKnown, knownCodes = (
      conocido), o dos lectores distintos dicen lo mismo. Con la brida encima, uno solo se inventaba códigos (24 dic, iPhone) */
   const vet = (code, img, second) => {
     if (!code || isKnown(code)) return code;
+    if (code.startsWith(MIRAGE)) return null;
     return checkNewEan(img, code, eans()) || (second(img) === code ? code : null);
   };
   const bars = async (c) => {

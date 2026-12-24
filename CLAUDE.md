@@ -197,7 +197,8 @@ To ship a change:
   ([src/demo/zbar.ts](src/demo/zbar.ts), `@undecaf/zbar-wasm`, LGPL, unmodified and in its own wasm file) → ZXing, then the extra crops. **ZXing's EANs only count if
   the code is already known**: it invents numbers with a valid check digit. [src/demo/eanBorroso.ts](src/demo/eanBorroso.ts) (the `"blur"` step, ~60 ms) reads
   small or blurry EANs (1.2–2 px per module) by comparing each digit with how it would look blurred, not by measuring bars. Thin-bar labels need a
-  bigger lead there (`SUM.thinGap`): Pop Mango gave a repeatable false `7004396024049`.
+  bigger lead there (`SUM.thinGap`): Pop Mango gave a repeatable false `7004396024049`. Thin, blurry `8004399…`
+  looks just like `7004396…` and `checkNewEan` agrees, so `vet` rejects that prefix (`MIRAGE`, no machine starts with it).
   Second round the same day (33 → 51 of 62, 53 with the strap fix): [src/demo/eanConocido.ts](src/demo/eanConocido.ts) (step `"known"`) draws every EAN of the shared list as the
   camera would see it and picks the one that matches, instead of decoding digits; each digit must also beat the other nine, so a new box is not taken for a
   similar known one (tested by removing each photo's code from the list). [src/demo/code128Borroso.ts](src/demo/code128Borroso.ts) (step `"sku"`) reads small or
