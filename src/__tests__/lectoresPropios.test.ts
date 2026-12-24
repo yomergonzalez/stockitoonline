@@ -1,6 +1,6 @@
 /* eanConocido (¿es uno de los EAN de la lista?) y code128Borroso (55N… y (01)…): que lean y, sobre todo, que no confundan */
 import { describe, expect, it } from "vitest";
-import { readKnownEan } from "../demo/eanConocido";
+import { checkNewEan, readKnownEan } from "../demo/eanConocido";
 import { bitsOf128, boxText, readBlurry128 } from "../demo/code128Borroso";
 import { draw, drawBits } from "./dibujaEan";
 import { KNOWN, MODELS, open } from "./fotos/leer";
@@ -27,6 +27,26 @@ describe("EAN de la lista", () => {
     }
     expect(wrong).toEqual([]);
   }, 60000);
+});
+
+describe("EAN que no está en la lista", () => {
+  const others = EANS.filter((c) => c !== "8004399024649");
+  it("se acepta si la etiqueta lo lleva", () => {
+    for (const thin of [false, true]) expect(checkNewEan(draw("8004399024649", { thin, px: 2, blur: 1.3 }), "8004399024649", others)).toBe("8004399024649");
+  });
+  it("no se acepta si es otro, y si era uno conocido da el conocido", () => {
+    expect(checkNewEan(draw("8004399024649", { px: 2 }), "8004399587984", others)).toBe(null);
+    expect(checkNewEan(draw("8004399327924", { px: 2 }), "8004399587984", EANS)).toBe("8004399327924");
+  });
+  it("con la brida encima y la etiqueta grande no se inventa ninguno (iPhone de Yomer, 24 dic)", async () => {
+    for (const id of ["167", "170"]) for (const zoom of [1.6, 2, 2.4]) {
+      const { img, area, reader } = await open(id, true, KNOWN, zoom);
+      for (const step of ["box", "known", "blur", "zoom"]) {
+        const code = step === "box" ? await reader.tryBox() : await reader.tryStep(img, area, step);
+        expect([null, "8004399327924"]).toContain(code);
+      }
+    }
+  }, 30000);
 });
 
 describe("Code 128 borroso", () => {

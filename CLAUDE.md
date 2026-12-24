@@ -186,6 +186,8 @@ To ship a change:
 - **Shared codes beat learned ones** (23 Dec 2026). In the scanner, a code learned on the phone (`scan-demo-codigos`) only applies while the
   shared list lacks it, while it is unsent, or while the list still says exactly what was corrected here (`over`); see `localWins` in
   `scanLogic.ts`. Before, the phone always won and corrections made in D1 never reached it.
+- **Pixie colours show only in the scanner** (Yomer, 24 Dec 2026): `BOX_COLORS` / `withBoxColor` in `scanLogic.ts` maps each Pixie code to Azul, Plata, Verde or
+  Titan for the read card. The catalogue, the count and the summary keep one Pixie per brand, as in the GESIMO form.
 - **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
   photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.
 - **De'Longhi labels print EAN bars ~1/3 too thin** (Pixie EN127, Pop ENV90; measured 23 Dec 2026). ZXing assumes bars and gaps
@@ -200,6 +202,8 @@ To ship a change:
   camera would see it and picks the one that matches, instead of decoding digits; each digit must also beat the other nine, so a new box is not taken for a
   similar known one (tested by removing each photo's code from the list). [src/demo/code128Borroso.ts](src/demo/code128Borroso.ts) (step `"sku"`) reads small or
   blurry `55N0000xxx` and `(01)…` Code 128; it only accepts `55N0000` + 3 digits (drawn labels gave invented 55N numbers without that rule).
+  **An unknown EAN is never trusted on one reader's word** (`vet` in `boxReader.ts`): with the strap over the label, Yomer's iPhone read `8004399327924` as
+  `8004399587984`. It must look like that code when drawn (`checkNewEan`) or be read the same by two readers.
   **On trial since 24 Dec**: only on with the «Lector nuevo» button (`scan-demo-lector`), which only `OWNERS` see; everyone else keeps `eanFino` → ZXing without ZBar or the new steps (`OLD_STEPS`)
   (`isNew` in `boxReader.ts`). To give it to everyone, make `isNew` true and drop the button and the old path.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps
