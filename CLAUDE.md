@@ -209,6 +209,12 @@ To ship a change:
   `findZones` gets `slack` 8; with the exact count it found the label only now and then.
   **On for everyone since 24 Dec, with no way to switch** (Yomer): the old reader and its button are gone (last in PR #95; the saved `scan-demo-lector` is ignored).
   ZBar is never awaited while it downloads: on a bad connection the scanner would freeze.
+- **Two threads** (24 Dec 2026, Yomer asked for speed): the slow own readers (`known`, `sku`, `blur`, in [src/demo/ownReaders.ts](src/demo/ownReaders.ts)) run in a Web Worker
+  ([src/demo/readerWorker.ts](src/demo/readerWorker.ts), page side in [src/demo/readerHelper.ts](src/demo/readerHelper.ts)) while the page tries the box and one crop per frame. The worker gets nothing until the
+  first frame fails, so easy labels don't pay for it. Its answer only counts for the same press and for a frame not used yet. If it fails or takes over 3 s, `readFrame` goes back to one thread
+  (that path is what the photo tests cover; `hilo.test.ts` covers the shared one). The worker must not import `scanLogic.ts` (it pulls in the whole app): what it needs is in `codes.ts`.
+  The pause between frames went from 120 to 35 ms; `fresh()` in `ScanDemo.tsx` makes sure each read uses a new camera image, or the double read would not protect.
+  Combining several frames (votes or averaging) was tested the same day and dropped: no gain for the same waiting time.
 - **The read card (2.2 s, covers the camera) goes away on the next press** (Yomer, 24 Dec 2026), so whoever scans fast can aim at once; it stays big so a wrong colour is easy to spot.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps
   its own counts.

@@ -28,6 +28,8 @@ const K = { rho: 0.85, min: 0.55, gap: 0.03, doubt: -0.02, strip: 0.65 };
 // `other`: si en esa cifra encaja muy bien otra, no está tapada: la etiqueta dice otra cosa (la brida convertía un 3 en un 0)
 const HIDDEN = { rest: 0.8, doubt: -0.1, lost: 0.2, other: 0.9 };
 const SLACK = 8; // bordes de más o de menos al buscar la etiqueta: la brida tapa barras y añade las suyas. Va en una segunda vuelta: con holgura salen más zonas y a veces la buena se quedaba fuera
+const QUICK = 0.72; // descarte rápido (24 dic): el paso baja de ~310 a ~190 ms y lee lo mismo (422 imágenes: 140 → 144)
+const MIDDLE = (n) => [n >> 1, (n >> 1) - 1];
 const NEW = { min: 0.8, doubt: -0.04 }; // para un código que no está en la lista: todas las cifras claras
 
 /* bordes [posición, ¿empieza barra?] de una lista de tramos, desde x */
@@ -112,13 +114,16 @@ const fit = (g, x0, x1, code) => {
 export const checkNewEan = (img, code, codes) => readKnownEan(img, [...codes, code], null, code);
 
 /* img = ImageData · codes = EAN conocidos. Devuelve uno de ellos o null */
-export const readKnownEan = (img, codes, dbg, isNew) => pick(img, findZones(img), codes, dbg, isNew) || pick(img, findZones(img, SLACK), codes, dbg, isNew);
-const pick = (img, zones, codes, dbg, isNew) => {
-  const seen = [], cand = [];
+export const readKnownEan = (img, codes, dbg, isNew) => {
+  const seen = []; // las zonas ya miradas en la primera vuelta no se repiten en la segunda
+  return pick(img, findZones(img), codes, dbg, isNew, seen) || pick(img, findZones(img, SLACK), codes, dbg, isNew, seen);
+};
+const pick = (img, zones, codes, dbg, isNew, seen) => {
+  const cand = [], before = seen.length;
   for (const found of zones) {
     const z = place(found, img.width), m = z.w / 95;
     if (seen.some((o) => Math.abs(o.xc - z.xc) < 1.5 * m && Math.abs(o.yc - z.yc) < z.h && Math.abs(o.w - z.w) < 2 * m)) continue;
-    if (seen.length >= 10) break;
+    if (seen.length - before >= 10) break;
     seen.push(z);
     z.slope = lean(img, z);
     const half = z.w / 2 + 8 * m, n = Math.max(2, Math.min(6, Math.round((2 * z.h) / 5))), sides = [[], []];
@@ -128,15 +133,19 @@ const pick = (img, zones, codes, dbg, isNew) => {
       sides[0].push([g, a, b]); sides[1].push([Float32Array.from(g).reverse(), end - b, end - a]);
     }
     for (const strips of sides) for (const code of codes) {
-      let s = 0;
-      for (const [g, a, b] of strips) s += Math.max(...[0, 1].map((k) => score(g, warp(a, (a + b) / 2, b), drawing(code, k, 1)))) / n;
+      let s = 0; // para ordenar los candidatos bastan las dos franjas del centro
+      const few = n > 3 ? MIDDLE(n).map((i) => strips[i]) : strips;
+      for (const [g, a, b] of few) s += Math.max(...[0, 1].map((k) => score(g, warp(a, (a + b) / 2, b), drawing(code, k, 1)))) / few.length;
       cand.push({ z, strips, code, s });
     }
   }
   cand.sort((a, b) => b.s - a.s);
   const res = {};
   for (const { z, strips, code, s } of cand.slice(0, 12)) {
-    const fits = strips.map(([g, a, b]) => [g, fit(g, a, b, code)]).filter(([, f]) => f.s > K.strip);
+    // las dos del centro primero: si ninguna se parece, ese código no va a llegar a K.rho y no se ajustan las demás
+    const mid = strips.length > 3 ? MIDDLE(strips.length) : [], quick = mid.map((i) => fit(...strips[i], code));
+    if (mid.length && Math.max(...quick.map((f) => f.s)) < QUICK) continue;
+    const fits = strips.map(([g, a, b], i) => [g, mid.includes(i) ? quick[mid.indexOf(i)] : fit(g, a, b, code)]).filter(([, f]) => f.s > K.strip);
     if (fits.length < 2) continue;
     const rows = fits.map(([g, f]) => { const d = drawing(code, f.k, f.bl), w = warp(f.a, f.c, f.b); return d.digits.map((o, i) => { sample(g, w, o.x0, o.x1); return [dot(o.T), ...d.others(i).map(dot)]; }); });
     const t = blend(rows), mean = avg(t, (r) => r[0]), doubts = t.map((r) => Math.max(...r.slice(1)) - r[0]).sort((a, b) => b - a), other = Math.max(...t.map((r) => { const o = Math.max(...r.slice(1)); return o > r[0] ? o : 0; })), [min, next] = t.map((r) => r[0]).sort((a, b) => a - b);
