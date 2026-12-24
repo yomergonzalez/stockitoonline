@@ -14,7 +14,7 @@ import { CATEGORIES, BRANDS, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_
 import { MachineIcon, MACHINE_CSS, preloadMachines } from "../machines";
 import { setUpdateBusy, updateWhenFree } from "../autoUpdate";
 import {
-  FORMATS, flushTimings, acceptCode, mergeCodes, settleLocal, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, sendTimingLeaving, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, withBoxColor, startsNew, hasReaderButton, isValidTarget, allTargets, targetKey,
+  FORMATS, flushTimings, acceptCode, mergeCodes, settleLocal, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, sendTimingLeaving, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, withBoxColor, isValidTarget, allTargets, targetKey,
   isBack, pickMainBack, bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage, countSoFar,
 } from "./scanLogic";
 import { makeBoxReader } from "./boxReader";
@@ -25,7 +25,7 @@ const ZX = { locateFile: (p, prefix) => (p.endsWith(".wasm") ? wasmUrl : prefix 
 prepareZXingModule({ overrides: ZX });
 const ZB = { locateFile: () => zbarUrl };
 // los lectores pesan ~640 kB: se descargan y compilan en cuanto la página ya se ve, no al primer escaneo
-const warmReader = () => { try { prepareZXingModule({ overrides: ZX, fireImmediately: true }).catch(() => {}); if (startsNew(load(READER_KEY, ""))) loadZbar(ZB).catch(() => {}); } catch {} };
+const warmReader = () => { try { prepareZXingModule({ overrides: ZX, fireImmediately: true }).catch(() => {}); loadZbar(ZB).catch(() => {}); } catch {} };
 setTimeout(warmReader, 300);
 
 const TALLY_KEY = "scan-demo-conteo";
@@ -35,7 +35,6 @@ const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
 const REMOVED_KEY = "scan-demo-borrados"; // códigos borrados en este móvil (también los de serie)
 const SES = Math.random().toString(36).slice(2, 10); // una visita al escáner (carga de página)
 const LENS_KEY = "scan-demo-lente"; // "auto" (lo que elija iOS) | "principal" (solo la cámara trasera normal), prueba 22 dic
-const READER_KEY = "scan-demo-lector"; // "siempre" = el de antes; "nuevo" o vacío = ZBar + lectores propios (startsNew)
 /* De cerca, iOS 17+ cambia sola a la gran angular y recorta (WebKit 262416): la imagen pierde nitidez y los códigos de
    barras finas (55N de De'Longhi) dejan de leerse. «Principal» abre la cámara trasera simple, sin ese cambio. */
 // el mismo código otra vez en menos de 1,5 s es la misma caja leída dos veces (Yomer, 22 dic: dos pulsaciones casi seguidas
@@ -320,13 +319,13 @@ export default function ScanDemo() {
   const logHard = (outcome, ms, img, code = "", extra = {}) => {
     const { device, nick } = who();
     if (!device || !isHardRead(outcome, ms)) return;
-    sendHardRead({ device, mode: modeRef.current, outcome, ms: Math.round(ms), code, torch: tagNow(), rot: holdRef.current?.rot || 0, ua: `${newReaderRef.current ? "lector nuevo · " : ""}${navigator.userAgent} · cam: ${camInfoRef.current} · lente: ${lensRef.current}`.slice(0, 200), img: img || "", nick, ...extra })
+    sendHardRead({ device, mode: modeRef.current, outcome, ms: Math.round(ms), code, torch: tagNow(), rot: holdRef.current?.rot || 0, ua: `${navigator.userAgent} · cam: ${camInfoRef.current} · lente: ${lensRef.current}`.slice(0, 200), img: img || "", nick, ...extra })
       .then(() => setHard(null)) // se vuelve a pedir (con fotos solo si la lista está abierta)
       .catch(() => {});
   };
   const arm = (on) => {
     const was = armedRef.current;
-    if (on && !was) { holdRef.current = { t0: performance.now(), raw: null, snapAt: 0, done: false }; confirmRef.current.reset(); }
+    if (on && !was) { holdRef.current = { t0: performance.now(), raw: null, snapAt: 0, done: false }; confirmRef.current.reset(); setFlash(null); } // la tarjeta se quita al volver a pulsar: si no, tapa la cámara (Yomer, 24 dic)
     if (!on && was && holdRef.current && !holdRef.current.done) {
       const h = holdRef.current;
       const ms = performance.now() - h.t0;
@@ -439,20 +438,6 @@ export default function ScanDemo() {
   const lensRef = useRef(lens); lensRef.current = lens;
   const [lensChoice, setLensChoice] = useState(false); // solo si el móvil tiene varias cámaras traseras
   const camInfoRef = useRef(""); // qué cámara y resolución da el navegador, va con cada lectura difícil (ua)
-  const [newReader, setNewReader] = useState(() => startsNew(load(READER_KEY, "")));
-  const newReaderRef = useRef(newReader); newReaderRef.current = newReader;
-  const [readerButton, setReaderButton] = useState(false); // los de Yomer lo ven por hardOk
-  useEffect(() => {
-    const d = who().device;
-    if (d) shortHash(d).then((h) => setReaderButton(hasReaderButton(h))).catch(() => {});
-  }, []);
-  const toggleReader = () => {
-    const next = !newReader;
-    newReaderRef.current = next; setNewReader(next);
-    localStorage.setItem(READER_KEY, JSON.stringify(next ? "nuevo" : "siempre"));
-    if (next) loadZbar(ZB).catch(() => {});
-  };
-
   const toggleLens = () => {
     const next = lens === "auto" ? "principal" : "auto";
     lensRef.current = next; setLens(next);
@@ -532,7 +517,7 @@ export default function ScanDemo() {
       }
       return readZbar(ZB, c.getContext("2d").getImageData(0, 0, c.width, c.height)).catch(() => []);
     };
-    const reader = makeBoxReader({ canvasFor: (name) => scratch(`tick-${name}`), detect, zbar, isKnown: (c) => !!codesRef.current[c], knownCodes: () => Object.keys(codesRef.current), isNew: () => newReaderRef.current });
+    const reader = makeBoxReader({ canvasFor: (name) => scratch(`tick-${name}`), detect, zbar, isKnown: (c) => !!codesRef.current[c], knownCodes: () => Object.keys(codesRef.current) });
     const { canvas, ctx } = reader;
     const tick = async () => {
       if (!alive) return;
@@ -767,13 +752,6 @@ export default function ScanDemo() {
           <div className="flex items-baseline" style={{ gap: 8, marginTop: 6 }}>
             <span style={{ fontFamily: SERIF, fontSize: 46, fontWeight: 500, fontVariationSettings: "'SOFT' 100", lineHeight: 0.85, letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums" }}>{registering ? cov.done : total}</span>
             <span style={{ fontFamily: SERIF, fontSize: 16, fontWeight: 500, fontStyle: "italic", fontVariationSettings: "'SOFT' 100" }}>{registering ? `de ${cov.total} modelos registrados` : cajas(total)}</span>
-            {/* botón para volver al lector de siempre (24 dic): solo en los móviles de Yomer y Carlos; el nuevo está encendido para todos */}
-            {(hardOk || readerButton) && !registering && (
-              <button onClick={toggleReader} aria-pressed={newReader} aria-label={`Lector ${newReader ? "nuevo" : "normal"}. Tocar para cambiar`}
-                style={{ alignSelf: "center", marginLeft: "auto", height: 34, padding: "0 14px", borderRadius: 999, fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", ...(newReader ? { color: "#fff", background: C.accent } : { color: C.ink, background: "rgba(255,255,255,.6)", border: "1px solid rgba(30,26,29,.1)" }) }}>
-                {newReader ? "Lector nuevo" : "Lector normal"}
-              </button>
-            )}
           </div>
           {!registering && prevText && <p style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>{prevText}</p>}
           {registering && (

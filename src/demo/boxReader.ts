@@ -12,14 +12,11 @@ import { readBlurry128 } from "./code128Borroso";
 // de códigos pequeños o borrosos (eanBorroso, ~60 ms), una vez por vuelta; «known» = ¿es uno de los EAN de la lista?
 // (eanConocido, ~150 ms) y «sku» = 55N… y (01)… borrosos (code128Borroso, ~200 ms), dos veces por vuelta y nunca en el mismo fotograma
 export const EXTRA_STEPS = ["known", 90, "sku", 67, "zoom", -67, "blur", 45, "known", -45, "sku", 22, -22, "wide"];
-// el lector de siempre: sin ZBar ni «blur». Solo si se elige «Lector normal» (botón de los móviles de Yomer y Carlos, 24 dic)
-export const OLD_STEPS = [90, 67, "zoom", -67, 45, -45, 22, -22, "wide"];
 const STEP_LOG = { zoom: 1, wide: 0, blur: 2, known: 3, sku: 4 }; // cómo se guarda en «rot» (tiempos/lecturas): 1 = ampliado, 2 = borroso, 3 = conocido, 4 = 55N/(01)
 
 /* canvasFor(nombre) → lienzo reutilizable · detect(lienzo) → códigos (ZXing) · zbar(lienzo) → códigos (ZBar) · isKnown(código) → ¿está en la lista?
-   knownCodes() → todos los códigos de la lista
-   isNew() → ¿lector nuevo (ZBar + borrosos) o el de siempre? Se puede cambiar sin crear otro lector */
-export const makeBoxReader = ({ canvasFor, detect, zbar, isKnown, knownCodes = () => [], isNew = () => true }) => {
+   knownCodes() → todos los códigos de la lista */
+export const makeBoxReader = ({ canvasFor, detect, zbar, isKnown, knownCodes = () => [] }) => {
   // un lienzo por tipo de recorte, para no cambiar de tamaño (y reservar memoria) varias veces por fotograma
   const mk = (name) => { const c = canvasFor(name); return [c, c.getContext("2d", { willReadFrequently: true })]; };
   const [canvas, ctx] = mk("box"), [cR, xR] = mk("rot"), [cZ, xZ] = mk("zoom"), [cW, xW] = mk("wide");
@@ -41,11 +38,10 @@ export const makeBoxReader = ({ canvasFor, detect, zbar, isKnown, knownCodes = (
   /* un EAN que no está en la lista se comprueba antes de creerlo: o la etiqueta se parece de verdad a ese código (y no a uno
      conocido), o dos lectores distintos dicen lo mismo. Con la brida encima, uno solo se inventaba códigos (24 dic, iPhone) */
   const vet = (code, img, second) => {
-    if (!code || !isNew() || isKnown(code)) return code;
+    if (!code || isKnown(code)) return code;
     return checkNewEan(img, code, eans()) || (second(img) === code ? code : null);
   };
   const bars = async (c) => {
-    if (!isNew()) return good(await detect(c));
     const list = await zbar(c), ean = list.find((b) => b.format === "ean_13" && !isKnown(b.rawValue));
     const sure = good(list.filter((b) => b !== ean)) || (ean && vet(ean.rawValue, pixels(c), readThinEan));
     return sure || good((await detect(c)).filter((b) => b.format !== "ean_13" || isKnown(b.rawValue)));
@@ -111,9 +107,8 @@ export const makeBoxReader = ({ canvasFor, detect, zbar, isKnown, knownCodes = (
       if (h?.stick != null) { code = await tryStep(v, area, h.stick); if (code) rot = STEP_LOG[h.stick] ?? h.stick; }
       if (!code) code = await read(canvas, ctx);
       // dos intentos extra en cada fotograma fallido, por turnos (EXTRA_STEPS): cada uno vuelve cada 5–7 fotogramas
-      const steps = isNew() ? EXTRA_STEPS : OLD_STEPS;
       for (let i = 0; !code && i < 2; i++) {
-        const step = steps[n++ % steps.length];
+        const step = EXTRA_STEPS[n++ % EXTRA_STEPS.length];
         if (step === h?.stick) continue;
         code = await tryStep(v, area, step);
         if (code) { rot = STEP_LOG[step] ?? step; if (h) h.stick = step; }

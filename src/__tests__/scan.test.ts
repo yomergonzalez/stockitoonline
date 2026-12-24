@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 // @ts-nocheck
 import { describe, it, expect } from "vitest";
-import { mergeCodes, withBoxColor, startsNew, hasReaderButton, settleLocal, acceptCode, isValidTarget, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard, allTargets } from "../demo/scanLogic";
+import { mergeCodes, withBoxColor, settleLocal, acceptCode, isValidTarget, bump, tallyTotal, tallyRows, tallyText, makeRepeatGuard, allTargets } from "../demo/scanLogic";
 
 describe("escáner de prueba (/demo)", () => {
   it("solo acepta EAN-13 y códigos 55N", () => {
@@ -308,9 +308,4 @@ it("la Pixie enseña el color de su caja, pero se suma sin color", () => {
   expect(isValidTarget(withBoxColor("55N0000290", t))).toBe(false); // por eso nunca se suma con él
   expect(withBoxColor("55N0000291", { cat: "vertuo", model: "Pop", brand: "delonghi", color: "Azul" }).color).toBe("Azul"); // si se corrige a otra máquina, manda la corrección
   expect(withBoxColor("8004399331389", t)).toBe(t);
-});
-
-it("lector nuevo: para todos salvo quien elija el normal; el botón, solo en los móviles de Carlos (y Yomer)", () => {
-  expect([startsNew(""), startsNew("nuevo"), startsNew("siempre")]).toEqual([true, true, false]);
-  expect([hasReaderButton("ddd24851b9450561"), hasReaderButton("0000000000000000")]).toEqual([true, false]);
 });
