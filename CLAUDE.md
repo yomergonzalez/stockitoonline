@@ -196,5 +196,7 @@ To ship a change:
   the code is already known**: it invents numbers with a valid check digit. [src/demo/eanBorroso.ts](src/demo/eanBorroso.ts) (the `"blur"` step, ~60 ms) reads
   small or blurry EANs (1.2–2 px per module) by comparing each digit with how it would look blurred, not by measuring bars. Thin-bar labels need a
   bigger lead there (`SUM.thinGap`): Pop Mango gave a repeatable false `7004396024049`.
+  **On trial since 24 Dec**: only on with the «Lector nuevo» button (`scan-demo-lector`), which only `OWNERS` see; everyone else keeps `eanFino` → ZXing without ZBar or `"blur"`
+  (`isNew` in `boxReader.ts`). To give it to everyone, make `isNew` true and drop the button and the old path.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps
   its own counts.
