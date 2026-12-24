@@ -198,13 +198,14 @@ To ship a change:
   the code is already known**: it invents numbers with a valid check digit. [src/demo/eanBorroso.ts](src/demo/eanBorroso.ts) (the `"blur"` step, ~60 ms) reads
   small or blurry EANs (1.2–2 px per module) by comparing each digit with how it would look blurred, not by measuring bars. Thin-bar labels need a
   bigger lead there (`SUM.thinGap`): Pop Mango gave a repeatable false `7004396024049`.
-  Second round the same day (33 → 51 of 62): [src/demo/eanConocido.ts](src/demo/eanConocido.ts) (step `"known"`) draws every EAN of the shared list as the
+  Second round the same day (33 → 51 of 62, 53 with the strap fix): [src/demo/eanConocido.ts](src/demo/eanConocido.ts) (step `"known"`) draws every EAN of the shared list as the
   camera would see it and picks the one that matches, instead of decoding digits; each digit must also beat the other nine, so a new box is not taken for a
   similar known one (tested by removing each photo's code from the list). [src/demo/code128Borroso.ts](src/demo/code128Borroso.ts) (step `"sku"`) reads small or
   blurry `55N0000xxx` and `(01)…` Code 128; it only accepts `55N0000` + 3 digits (drawn labels gave invented 55N numbers without that rule).
   **An unknown EAN is never trusted on one reader's word** (`vet` in `boxReader.ts`): with the strap over the label, Yomer's iPhone read `8004399327924` as
   `8004399587984`. It must look like that code when drawn (`checkNewEan`) or be read the same by two readers.
-  `readKnownEan` accepts one digit fully hidden (strap) only if the other eleven are clear (`HIDDEN`): two valid EANs never differ in just one digit.
+  `readKnownEan` accepts one digit fully hidden (strap) only if the other eleven are clear (`HIDDEN`): two valid EANs never differ in just one digit. The strap also adds or hides bar edges, so there
+  `findZones` gets `slack` 8; with the exact count it found the label only now and then.
   **On trial since 24 Dec**: only on with the «Lector nuevo» button (`scan-demo-lector`), which only `OWNERS` see; everyone else keeps `eanFino` → ZXing without ZBar or the new steps (`OLD_STEPS`)
   (`isNew` in `boxReader.ts`). To give it to everyone, make `isNew` true and drop the button and the old path.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps

@@ -1,8 +1,8 @@
 {
   "Inissia De'Longhi Negra": {
     "codigos": ["8004399327924", "55N0000078"],
-    "lee": ["169", "171", "165", "166", "170", "172"],
-    "pendiente": ["167", "168"]
+    "lee": ["169", "171", "165", "166", "170", "172", "167", "237", "262", "264"],
+    "pendiente": ["168"]
   },
   "Inissia Krups Blanca": {
     "codigos": ["0010942216223"],
@@ -61,8 +61,8 @@
   },
   "CitiZ De'Longhi": {
     "codigos": ["8004399331389", "7630054426421", "55N0000052"],
-    "lee": ["212", "21dic-citiz", "21dic-citiz-01-a"],
-    "pendiente": ["210", "211", "213", "21dic-citiz-01-b"]
+    "lee": ["212", "21dic-citiz", "21dic-citiz-01-a", "211"],
+    "pendiente": ["210", "213", "21dic-citiz-01-b"]
   },
   "Essenza Mini De'Longhi Negra": {
     "codigos": ["8004399332928"],

@@ -25,7 +25,9 @@ const N = 32, PAD = 1; // muestras por cifra y módulos de contexto
 const K = { rho: 0.85, min: 0.55, gap: 0.03, doubt: -0.02, strip: 0.65 };
 // una cifra tapada (brida): vale si las otras once salen claras, porque dos EAN válidos nunca difieren en una sola. Si pierde por mucho
 // (`lost`), a la segunda peor se le exige `doubt`: con -0.02 una caja nueva pasó por la conocida que se le parecía (24 dic, dibujada)
-const HIDDEN = { rest: 0.8, doubt: -0.1, lost: 0.2 };
+// `other`: si en esa cifra encaja muy bien otra, no está tapada: la etiqueta dice otra cosa (la brida convertía un 3 en un 0)
+const HIDDEN = { rest: 0.8, doubt: -0.1, lost: 0.2, other: 0.9 };
+const SLACK = 8; // bordes de más o de menos al buscar la etiqueta: la brida tapa barras y añade las suyas. Va en una segunda vuelta: con holgura salen más zonas y a veces la buena se quedaba fuera
 const NEW = { min: 0.8, doubt: -0.04 }; // para un código que no está en la lista: todas las cifras claras
 
 /* bordes [posición, ¿empieza barra?] de una lista de tramos, desde x */
@@ -110,9 +112,10 @@ const fit = (g, x0, x1, code) => {
 export const checkNewEan = (img, code, codes) => readKnownEan(img, [...codes, code], null, code);
 
 /* img = ImageData · codes = EAN conocidos. Devuelve uno de ellos o null */
-export const readKnownEan = (img, codes, dbg, isNew) => {
+export const readKnownEan = (img, codes, dbg, isNew) => pick(img, findZones(img), codes, dbg, isNew) || pick(img, findZones(img, SLACK), codes, dbg, isNew);
+const pick = (img, zones, codes, dbg, isNew) => {
   const seen = [], cand = [];
-  for (const found of findZones(img)) {
+  for (const found of zones) {
     const z = place(found, img.width), m = z.w / 95;
     if (seen.some((o) => Math.abs(o.xc - z.xc) < 1.5 * m && Math.abs(o.yc - z.yc) < z.h && Math.abs(o.w - z.w) < 2 * m)) continue;
     if (seen.length >= 10) break;
@@ -136,13 +139,13 @@ export const readKnownEan = (img, codes, dbg, isNew) => {
     const fits = strips.map(([g, a, b]) => [g, fit(g, a, b, code)]).filter(([, f]) => f.s > K.strip);
     if (fits.length < 2) continue;
     const rows = fits.map(([g, f]) => { const d = drawing(code, f.k, f.bl), w = warp(f.a, f.c, f.b); return d.digits.map((o, i) => { sample(g, w, o.x0, o.x1); return [dot(o.T), ...d.others(i).map(dot)]; }); });
-    const t = blend(rows), mean = avg(t, (r) => r[0]), doubts = t.map((r) => Math.max(...r.slice(1)) - r[0]).sort((a, b) => b - a), [min, next] = t.map((r) => r[0]).sort((a, b) => a - b);
+    const t = blend(rows), mean = avg(t, (r) => r[0]), doubts = t.map((r) => Math.max(...r.slice(1)) - r[0]).sort((a, b) => b - a), other = Math.max(...t.map((r) => { const o = Math.max(...r.slice(1)); return o > r[0] ? o : 0; })), [min, next] = t.map((r) => r[0]).sort((a, b) => a - b);
     if (dbg) dbg([code, [z.xc | 0, z.yc | 0, z.w | 0, z.h | 0, z.slope], +s.toFixed(2), +mean.toFixed(3), "min " + min.toFixed(2), "dudas " + doubts.slice(0, 3).map((v) => v.toFixed(2)), "tinta " + fits.map(([, f]) => f.k + "" + f.bl)]);
-    if (!res[code] || res[code].mean < mean) res[code] = { code, mean, min, next, doubts };
+    if (!res[code] || res[code].mean < mean) res[code] = { code, mean, min, next, doubts, other };
   }
   const [a, b] = Object.values(res).sort((x, y) => y.mean - x.mean);
   if (a && a.code === isNew && (a.min < NEW.min || a.doubts[0] > NEW.doubt)) return null;
-  if (!a || a.mean < K.rho || (b && a.mean - b.mean < K.gap)) return null;
+  if (!a || a.mean < K.rho || a.other > HIDDEN.other || (b && a.mean - b.mean < K.gap)) return null;
   const clear = a.doubts[1] <= HIDDEN.doubt;
   return (a.min >= K.min && (clear || (a.doubts[0] <= HIDDEN.lost && a.doubts[1] <= K.doubt))) || (a.next >= HIDDEN.rest && clear) ? a.code : null;
 };
