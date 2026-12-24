@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { createCanvas, loadImage, ImageData as CanvasImageData } from "@napi-rs/canvas";
 import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import { makeBoxReader } from "../../demo/boxReader";
+import { readZbar } from "../../demo/zbar";
 import { FORMATS } from "../../demo/scanLogic";
 import indice from "./indice.json";
 
@@ -16,17 +17,23 @@ g.ImageData = CanvasImageData; // jsdom no los trae y ZXing los usa
 g.DOMRectReadOnly ??= class { constructor(public x: number, public y: number, public width: number, public height: number) {} };
 const wasm = readFileSync(resolve(DIR, "../../../node_modules/zxing-wasm/dist/reader/zxing_reader.wasm"));
 prepareZXingModule({ overrides: { wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) as ArrayBuffer } });
+const zb = readFileSync(resolve(DIR, "../../../node_modules/@undecaf/zbar-wasm/dist/zbar.wasm"));
+const ZB = { wasmBinary: zb.buffer.slice(zb.byteOffset, zb.byteOffset + zb.byteLength) };
+const pixels = (c: any) => c.getContext("2d").getImageData(0, 0, c.width, c.height);
 const detector = new BarcodeDetector({ formats: FORMATS as any });
 
 /* la foto es justo el recuadro del escáner */
-export const open = async (id: string) => {
+export const open = async (id: string, isNew = true) => {
+  let zbarCalls = 0;
   const img = await loadImage(readFileSync(resolve(DIR, `${id}.webp`)));
   const area = { sx: 0, sy: 0, sw: img.width, sh: img.height, fx: 0, fw: img.width };
   const reader = makeBoxReader({
     canvasFor: () => createCanvas(1, 1),
-    detect: (c: any) => detector.detect(c.getContext("2d").getImageData(0, 0, c.width, c.height)),
+    detect: (c: any) => detector.detect(pixels(c)),
+    zbar: (c: any) => { zbarCalls++; return readZbar(ZB, pixels(c)); },
+    isNew: () => isNew,
     isKnown: (c: string) => KNOWN.has(c),
   });
   reader.grab(img, area);
-  return { img, area, reader };
+  return { img, area, reader, zbarCalls: () => zbarCalls };
 };

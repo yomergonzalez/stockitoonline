@@ -5,11 +5,11 @@
    ZXing da por hecho que barras y huecos miden igual por módulo: casi nunca lee esas etiquetas y a veces da otro número con
    dígito de control válido (8004399… leído como 2023396…). Aquí se estima aparte la escala de las barras y la de los huecos,
    así que lee igual las etiquetas bien impresas y las finas. Solo mira EAN-13 más o menos horizontal, en los dos sentidos. */
-const L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
-const PARITY = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"];
+export const DIGITS_L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
+export const PARITY = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"];
 const runs = (s) => s.match(/0+|1+/g).map((x) => x.length);
 // los anchos de las cifras R (mitad derecha) son los mismos que los de L, con los colores al revés
-const DIGITS = [...L.map((s, d) => ({ w: runs(s), d, g: false })), ...L.map((s, d) => ({ w: runs(s).reverse(), d, g: true }))];
+const DIGITS = [...DIGITS_L.map((s, d) => ({ w: runs(s), d, g: false })), ...DIGITS_L.map((s, d) => ({ w: runs(s).reverse(), d, g: true }))];
 const GUARD_BARS = [0, 2, 28, 30, 56, 58], GUARD_GAPS = [1, 27, 29, 31, 57];
 const MAX_ERR = 3, MIN_GAP = 0.1; // error total y ventaja mínima sobre la segunda cifra más parecida (módulos²)
 const PROMINENCE = 14; // contraste mínimo entre una barra y su hueco (0–255)

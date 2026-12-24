@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS tiempos (
   outcome     TEXT NOT NULL DEFAULT '',   -- ok | fallo (soltó tras ≥ 1 s sin leer) | tecleado (código escrito) | salida (se fue tras un fallo)
   ms          INTEGER NOT NULL DEFAULT 0, -- tiempo con el botón pulsado hasta leer (o hasta soltar)
   torch       TEXT NOT NULL DEFAULT '',
-  rot         INTEGER NOT NULL DEFAULT 0, -- giro con el que leyó (-90…90), 1 = recuadro ampliado
+  rot         INTEGER NOT NULL DEFAULT 0, -- giro con el que leyó (-90…90), 1 = recuadro ampliado, 2 = lector de borrosos
   code        TEXT NOT NULL DEFAULT '',   -- código leído o escrito (22 dic)
   ses         TEXT NOT NULL DEFAULT '',   -- visita al escáner (id al azar por carga de página), para ver qué pasó tras un fallo
   device_hash TEXT NOT NULL DEFAULT ''

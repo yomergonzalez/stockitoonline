@@ -3,14 +3,19 @@
    (src/__tests__/fotos.test.ts) pasen por el mismo camino que el escáner. */
 import { acceptCode } from "./scanLogic";
 import { readThinEan } from "./eanFino";
+import { readBlurryEan } from "./eanBorroso";
 
 // intentos extra cuando el recuadro tal cual no lee, por turnos (dos por fotograma). 22 dic (Yomer): con solo 90/45/-45
-// fallaban las etiquetas a ~20-25° y ~65-75°; «zoom» = recuadro ampliado para códigos pequeños (caja lejos)
-export const EXTRA_STEPS = [90, 67, "zoom", -67, 45, -45, 22, -22, "wide"];
-const STEP_LOG = { zoom: 1, wide: 0 }; // cómo se guarda en «rot» (tiempos/lecturas): 1 = ampliado
+// fallaban las etiquetas a ~20-25° y ~65-75°; «zoom» = recuadro ampliado para códigos pequeños (caja lejos); «blur» = lector
+// de códigos pequeños o borrosos (eanBorroso, ~60 ms), una vez por vuelta
+export const EXTRA_STEPS = ["blur", 90, 67, "zoom", -67, 45, -45, 22, -22, "wide"];
+// el lector de siempre: sin ZBar ni «blur». Lo usan todos menos quien active «Lector nuevo» (botón de los móviles de Yomer, 24 dic)
+export const OLD_STEPS = EXTRA_STEPS.filter((s) => s !== "blur");
+const STEP_LOG = { zoom: 1, wide: 0, blur: 2 }; // cómo se guarda en «rot» (tiempos/lecturas): 1 = ampliado, 2 = borroso
 
-/* canvasFor(nombre) → lienzo reutilizable · detect(lienzo) → códigos (ZXing) · isKnown(código) → ¿está en la lista? */
-export const makeBoxReader = ({ canvasFor, detect, isKnown }) => {
+/* canvasFor(nombre) → lienzo reutilizable · detect(lienzo) → códigos (ZXing) · zbar(lienzo) → códigos (ZBar) · isKnown(código) → ¿está en la lista?
+   isNew() → ¿lector nuevo (ZBar + borrosos) o el de siempre? Se puede cambiar sin crear otro lector */
+export const makeBoxReader = ({ canvasFor, detect, zbar, isKnown, isNew = () => true }) => {
   // un lienzo por tipo de recorte, para no cambiar de tamaño (y reservar memoria) varias veces por fotograma
   const mk = (name) => { const c = canvasFor(name); return [c, c.getContext("2d", { willReadFrequently: true })]; };
   const [canvas, ctx] = mk("box"), [cR, xR] = mk("rot"), [cZ, xZ] = mk("zoom"), [cW, xW] = mk("wide");
@@ -25,8 +30,11 @@ export const makeBoxReader = ({ canvasFor, detect, isKnown }) => {
     const ok = list.map((b) => acceptCode(b.format, b.rawValue)).filter(Boolean);
     return ok.find((c) => isKnown(c)) || ok[0] || null;
   };
-  // primero el lector propio (~15 ms): lee también las etiquetas De'Longhi de barras finas, donde ZXing falla o da otro número
-  const read = async (c, x) => readThinEan(x.getImageData(0, 0, c.width, c.height)) || good(await detect(c));
+  /* ZBar primero: en las 62 fotos no dio ningún código falso. ZXing queda para lo que ZBar no lee (DataMatrix, 55N y (01) difíciles)
+     y sus EAN solo valen si ya están en la lista: se inventa números con dígito de control válido (24 dic 2026) */
+  const bars = async (c) => !isNew() ? good(await detect(c)) : good(await zbar(c)) || good((await detect(c)).filter((b) => b.format !== "ean_13" || isKnown(b.rawValue)));
+  // antes que nadie, el lector propio (~15 ms): lee también las etiquetas De'Longhi de barras finas
+  const read = async (c, x) => readThinEan(x.getImageData(0, 0, c.width, c.height)) || bars(c);
 
   /* v = vídeo (o foto); area = { sx, sy, sw, sh } del recuadro y { fx, fw } del ancho completo visible, en píxeles de v */
   // recorte girado: un cuadrado centrado en el recuadro, girado para poner las barras en horizontal
@@ -45,14 +53,15 @@ export const makeBoxReader = ({ canvasFor, detect, isKnown }) => {
     size(cZ, Math.round(sw * k), Math.round(sh * k));
     xZ.imageSmoothingQuality = "high";
     xZ.drawImage(v, sx, sy, sw, sh, 0, 0, cZ.width, cZ.height);
-    return detect(cZ).then(good);
+    return bars(cZ);
   };
   const wide = (v, { sy, sh, fx, fw }) => {
     size(cW, fw, Math.round(sh));
     xW.drawImage(v, fx, sy, fw, sh, 0, 0, cW.width, cW.height);
-    return detect(cW).then(good);
+    return bars(cW);
   };
-  const tryStep = (v, area, step) => (step === "wide" ? wide(v, area) : step === "zoom" ? zoomed(v, area) : rotated(v, area, step));
+  const blurry = async () => readBlurryEan(ctx.getImageData(0, 0, canvas.width, canvas.height)); // sobre el recuadro ya copiado
+  const tryStep = (v, area, step) => (step === "blur" ? blurry() : step === "wide" ? wide(v, area) : step === "zoom" ? zoomed(v, area) : rotated(v, area, step));
 
   return {
     canvas, ctx,
@@ -69,9 +78,10 @@ export const makeBoxReader = ({ canvasFor, detect, isKnown }) => {
       // si un intento extra ya leyó en esta pulsación, se repite primero para confirmar enseguida (doble lectura)
       if (h?.stick != null) { code = await tryStep(v, area, h.stick); if (code) rot = STEP_LOG[h.stick] ?? h.stick; }
       if (!code) code = await read(canvas, ctx);
-      // dos intentos extra en cada fotograma fallido, por turnos (EXTRA_STEPS): cada uno vuelve cada ~5 fotogramas
+      // dos intentos extra en cada fotograma fallido, por turnos (EXTRA_STEPS): cada uno vuelve cada 5 fotogramas
+      const steps = isNew() ? EXTRA_STEPS : OLD_STEPS;
       for (let i = 0; !code && i < 2; i++) {
-        const step = EXTRA_STEPS[n++ % EXTRA_STEPS.length];
+        const step = steps[n++ % steps.length];
         if (step === h?.stick) continue;
         code = await tryStep(v, area, step);
         if (code) { rot = STEP_LOG[step] ?? step; if (h) h.stick = step; }
