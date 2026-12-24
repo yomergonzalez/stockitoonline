@@ -206,7 +206,8 @@ To ship a change:
   `8004399587984`. It must look like that code when drawn (`checkNewEan`) or be read the same by two readers.
   `readKnownEan` accepts one digit fully hidden (strap) only if the other eleven are clear (`HIDDEN`): two valid EANs never differ in just one digit. The strap also adds or hides bar edges, so there
   `findZones` gets `slack` 8; with the exact count it found the label only now and then.
-  **On trial since 24 Dec**: only on with the «Lector nuevo» button (`scan-demo-lector`), which only `OWNERS` see; everyone else keeps `eanFino` → ZXing without ZBar or the new steps (`OLD_STEPS`)
-  (`isNew` in `boxReader.ts`). To give it to everyone, make `isNew` true and drop the button and the old path.
+  **On for everyone since 24 Dec** (Yomer). Yomer's and Carlos's phones also see the «Lector nuevo / Lector normal» button (`scan-demo-lector`, `startsNew` and
+  `hasReaderButton` in `scanLogic.ts`) to go back to the old reader: `eanFino` → ZXing without ZBar or the new steps (`OLD_STEPS`, `isNew` in `boxReader.ts`). Once real
+  counts go well, drop the button and the old path. ZBar is never awaited while it downloads: on a bad connection the scanner would freeze.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps
   its own counts.

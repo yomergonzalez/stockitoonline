@@ -14,7 +14,7 @@ import { CATEGORIES, BRANDS, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_
 import { MachineIcon, MACHINE_CSS, preloadMachines } from "../machines";
 import { setUpdateBusy, updateWhenFree } from "../autoUpdate";
 import {
-  FORMATS, flushTimings, acceptCode, mergeCodes, settleLocal, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, sendTimingLeaving, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, withBoxColor, isValidTarget, allTargets, targetKey,
+  FORMATS, flushTimings, acceptCode, mergeCodes, settleLocal, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, sendTimingLeaving, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, withBoxColor, startsNew, hasReaderButton, isValidTarget, allTargets, targetKey,
   isBack, pickMainBack, bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage, countSoFar,
 } from "./scanLogic";
 import { makeBoxReader } from "./boxReader";
@@ -25,7 +25,7 @@ const ZX = { locateFile: (p, prefix) => (p.endsWith(".wasm") ? wasmUrl : prefix 
 prepareZXingModule({ overrides: ZX });
 const ZB = { locateFile: () => zbarUrl };
 // los lectores pesan ~640 kB: se descargan y compilan en cuanto la página ya se ve, no al primer escaneo
-const warmReader = () => { try { prepareZXingModule({ overrides: ZX, fireImmediately: true }).catch(() => {}); if (load(READER_KEY, "") === "nuevo") loadZbar(ZB).catch(() => {}); } catch {} };
+const warmReader = () => { try { prepareZXingModule({ overrides: ZX, fireImmediately: true }).catch(() => {}); if (startsNew(load(READER_KEY, ""))) loadZbar(ZB).catch(() => {}); } catch {} };
 setTimeout(warmReader, 300);
 
 const TALLY_KEY = "scan-demo-conteo";
@@ -35,7 +35,7 @@ const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
 const REMOVED_KEY = "scan-demo-borrados"; // códigos borrados en este móvil (también los de serie)
 const SES = Math.random().toString(36).slice(2, 10); // una visita al escáner (carga de página)
 const LENS_KEY = "scan-demo-lente"; // "auto" (lo que elija iOS) | "principal" (solo la cámara trasera normal), prueba 22 dic
-const READER_KEY = "scan-demo-lector"; // "nuevo" = ZBar + lector de borrosos; si no, el de siempre. Solo se activa en los móviles de Yomer (24 dic)
+const READER_KEY = "scan-demo-lector"; // "siempre" = el de antes; "nuevo" o vacío = ZBar + lectores propios (startsNew)
 /* De cerca, iOS 17+ cambia sola a la gran angular y recorta (WebKit 262416): la imagen pierde nitidez y los códigos de
    barras finas (55N de De'Longhi) dejan de leerse. «Principal» abre la cámara trasera simple, sin ese cambio. */
 // el mismo código otra vez en menos de 1,5 s es la misma caja leída dos veces (Yomer, 22 dic: dos pulsaciones casi seguidas
@@ -439,8 +439,13 @@ export default function ScanDemo() {
   const lensRef = useRef(lens); lensRef.current = lens;
   const [lensChoice, setLensChoice] = useState(false); // solo si el móvil tiene varias cámaras traseras
   const camInfoRef = useRef(""); // qué cámara y resolución da el navegador, va con cada lectura difícil (ua)
-  const [newReader, setNewReader] = useState(() => load(READER_KEY, "") === "nuevo");
+  const [newReader, setNewReader] = useState(() => startsNew(load(READER_KEY, "")));
   const newReaderRef = useRef(newReader); newReaderRef.current = newReader;
+  const [readerButton, setReaderButton] = useState(false); // los de Yomer lo ven por hardOk
+  useEffect(() => {
+    const d = who().device;
+    if (d) shortHash(d).then((h) => setReaderButton(hasReaderButton(h))).catch(() => {});
+  }, []);
   const toggleReader = () => {
     const next = !newReader;
     newReaderRef.current = next; setNewReader(next);
@@ -518,8 +523,15 @@ export default function ScanDemo() {
       detector.detect(src),
       new Promise((_, rej) => setTimeout(() => rej(new Error("lento")), 3000)),
     ]).catch((e) => { if (e?.message === "lento") detector = new BarcodeDetector({ formats: FORMATS }); return []; });
-    // si ZBar no carga, se sigue con los demás
-    const zbar = (c) => readZbar(ZB, c.getContext("2d").getImageData(0, 0, c.width, c.height)).catch(() => []);
+    // si ZBar no carga, o aún se está descargando (almacén sin cobertura), se sigue con los demás sin esperarlo
+    let zbarOn = false, zbarAsk = 0;
+    const zbar = async (c) => {
+      if (!zbarOn) {
+        if (performance.now() - zbarAsk > 2000 || !zbarAsk) { zbarAsk = performance.now(); loadZbar(ZB).then(() => { zbarOn = true; }).catch(() => {}); }
+        return [];
+      }
+      return readZbar(ZB, c.getContext("2d").getImageData(0, 0, c.width, c.height)).catch(() => []);
+    };
     const reader = makeBoxReader({ canvasFor: (name) => scratch(`tick-${name}`), detect, zbar, isKnown: (c) => !!codesRef.current[c], knownCodes: () => Object.keys(codesRef.current), isNew: () => newReaderRef.current });
     const { canvas, ctx } = reader;
     const tick = async () => {
@@ -755,8 +767,8 @@ export default function ScanDemo() {
           <div className="flex items-baseline" style={{ gap: 8, marginTop: 6 }}>
             <span style={{ fontFamily: SERIF, fontSize: 46, fontWeight: 500, fontVariationSettings: "'SOFT' 100", lineHeight: 0.85, letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums" }}>{registering ? cov.done : total}</span>
             <span style={{ fontFamily: SERIF, fontSize: 16, fontWeight: 500, fontStyle: "italic", fontVariationSettings: "'SOFT' 100" }}>{registering ? `de ${cov.total} modelos registrados` : cajas(total)}</span>
-            {/* lector nuevo a prueba (24 dic): solo en los móviles de Yomer; los demás siguen con el de siempre */}
-            {hardOk && !registering && (
+            {/* botón para volver al lector de siempre (24 dic): solo en los móviles de Yomer y Carlos; el nuevo está encendido para todos */}
+            {(hardOk || readerButton) && !registering && (
               <button onClick={toggleReader} aria-pressed={newReader} aria-label={`Lector ${newReader ? "nuevo" : "normal"}. Tocar para cambiar`}
                 style={{ alignSelf: "center", marginLeft: "auto", height: 34, padding: "0 14px", borderRadius: 999, fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", ...(newReader ? { color: "#fff", background: C.accent } : { color: C.ink, background: "rgba(255,255,255,.6)", border: "1px solid rgba(30,26,29,.1)" }) }}>
                 {newReader ? "Lector nuevo" : "Lector normal"}

@@ -12,7 +12,7 @@ import { readBlurry128 } from "./code128Borroso";
 // de códigos pequeños o borrosos (eanBorroso, ~60 ms), una vez por vuelta; «known» = ¿es uno de los EAN de la lista?
 // (eanConocido, ~150 ms) y «sku» = 55N… y (01)… borrosos (code128Borroso, ~200 ms), dos veces por vuelta y nunca en el mismo fotograma
 export const EXTRA_STEPS = ["known", 90, "sku", 67, "zoom", -67, "blur", 45, "known", -45, "sku", 22, -22, "wide"];
-// el lector de siempre: sin ZBar ni «blur». Lo usan todos menos quien active «Lector nuevo» (botón de los móviles de Yomer, 24 dic)
+// el lector de siempre: sin ZBar ni «blur». Solo si se elige «Lector normal» (botón de los móviles de Yomer y Carlos, 24 dic)
 export const OLD_STEPS = [90, 67, "zoom", -67, 45, -45, 22, -22, "wide"];
 const STEP_LOG = { zoom: 1, wide: 0, blur: 2, known: 3, sku: 4 }; // cómo se guarda en «rot» (tiempos/lecturas): 1 = ampliado, 2 = borroso, 3 = conocido, 4 = 55N/(01)
 

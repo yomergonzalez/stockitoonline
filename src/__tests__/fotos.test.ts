@@ -40,7 +40,7 @@ describe.each(MODELS)("escáner con fotos reales · %s", (name, { codigos, lee, 
   });
 });
 
-// mientras el lector nuevo esté a prueba (botón «Lector nuevo» de Yomer), los demás usan el de siempre: lee lo de antes, sin ZBar
+// quien elija «Lector normal» (botón de Yomer y Carlos) vuelve al de siempre: lee lo de antes, sin ZBar
 it.each([["180", "8004399028760"], ["188", "8432322550390"], ["191", "3045380022010"], ["198", null]])("el lector de siempre no cambia (foto %s)", async (id, code) => {
   expect(await scan(id as string, false)).toBe(code);
   expect(after()).toBe(0);
