@@ -204,6 +204,7 @@ To ship a change:
   blurry `55N0000xxx` and `(01)…` Code 128; it only accepts `55N0000` + 3 digits (drawn labels gave invented 55N numbers without that rule).
   **An unknown EAN is never trusted on one reader's word** (`vet` in `boxReader.ts`): with the strap over the label, Yomer's iPhone read `8004399327924` as
   `8004399587984`. It must look like that code when drawn (`checkNewEan`) or be read the same by two readers.
+  `readKnownEan` accepts one digit fully hidden (strap) only if the other eleven are clear (`HIDDEN`): two valid EANs never differ in just one digit.
   **On trial since 24 Dec**: only on with the «Lector nuevo» button (`scan-demo-lector`), which only `OWNERS` see; everyone else keeps `eanFino` → ZXing without ZBar or the new steps (`OLD_STEPS`)
   (`isNew` in `boxReader.ts`). To give it to everyone, make `isNew` true and drop the button and the old path.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps

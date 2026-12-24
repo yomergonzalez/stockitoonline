@@ -23,6 +23,9 @@ const BLURS = [0.3, 0.5, 0.75, 1, 1.35];
 const N = 32, PAD = 1; // muestras por cifra y módulos de contexto
 // parecido medio, peor cifra, ventaja sobre el segundo código, y cuánto gana cada cifra a las demás (una puede fallar: reflejo o brida)
 const K = { rho: 0.85, min: 0.55, gap: 0.03, doubt: -0.02, strip: 0.65 };
+// una cifra tapada (brida): vale si las otras once salen claras, porque dos EAN válidos nunca difieren en una sola. Si pierde por mucho
+// (`lost`), a la segunda peor se le exige `doubt`: con -0.02 una caja nueva pasó por la conocida que se le parecía (24 dic, dibujada)
+const HIDDEN = { rest: 0.8, doubt: -0.1, lost: 0.2 };
 const NEW = { min: 0.8, doubt: -0.04 }; // para un código que no está en la lista: todas las cifras claras
 
 /* bordes [posición, ¿empieza barra?] de una lista de tramos, desde x */
@@ -133,11 +136,13 @@ export const readKnownEan = (img, codes, dbg, isNew) => {
     const fits = strips.map(([g, a, b]) => [g, fit(g, a, b, code)]).filter(([, f]) => f.s > K.strip);
     if (fits.length < 2) continue;
     const rows = fits.map(([g, f]) => { const d = drawing(code, f.k, f.bl), w = warp(f.a, f.c, f.b); return d.digits.map((o, i) => { sample(g, w, o.x0, o.x1); return [dot(o.T), ...d.others(i).map(dot)]; }); });
-    const t = blend(rows), mean = avg(t, (r) => r[0]), doubts = t.map((r) => Math.max(...r.slice(1)) - r[0]).sort((a, b) => b - a), min = Math.min(...t.map((r) => r[0]));
+    const t = blend(rows), mean = avg(t, (r) => r[0]), doubts = t.map((r) => Math.max(...r.slice(1)) - r[0]).sort((a, b) => b - a), [min, next] = t.map((r) => r[0]).sort((a, b) => a - b);
     if (dbg) dbg([code, [z.xc | 0, z.yc | 0, z.w | 0, z.h | 0, z.slope], +s.toFixed(2), +mean.toFixed(3), "min " + min.toFixed(2), "dudas " + doubts.slice(0, 3).map((v) => v.toFixed(2)), "tinta " + fits.map(([, f]) => f.k + "" + f.bl)]);
-    if (!res[code] || res[code].mean < mean) res[code] = { code, mean, min, doubts };
+    if (!res[code] || res[code].mean < mean) res[code] = { code, mean, min, next, doubts };
   }
   const [a, b] = Object.values(res).sort((x, y) => y.mean - x.mean);
   if (a && a.code === isNew && (a.min < NEW.min || a.doubts[0] > NEW.doubt)) return null;
-  return a && a.mean >= K.rho && a.min >= K.min && a.doubts[1] <= K.doubt && (!b || a.mean - b.mean >= K.gap) ? a.code : null;
+  if (!a || a.mean < K.rho || (b && a.mean - b.mean < K.gap)) return null;
+  const clear = a.doubts[1] <= HIDDEN.doubt;
+  return (a.min >= K.min && (clear || (a.doubts[0] <= HIDDEN.lost && a.doubts[1] <= K.doubt))) || (a.next >= HIDDEN.rest && clear) ? a.code : null;
 };

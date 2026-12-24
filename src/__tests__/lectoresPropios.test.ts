@@ -9,7 +9,23 @@ const EANS = [...KNOWN].filter((c) => /^\d{13}$/.test(c));
 const b = (s: string) => [...s].map((c) => c.charCodeAt(0) - 32); // juego B
 const SKU = [104, ...b("55N0"), 99, 0, 1, 24], SERIAL = [104, ...b("260 36D V2F 1276")]; // 99 = pasa al juego C (parejas de cifras)
 
+/* una brida oscura de w módulos encima, a `at` (0–1) del ancho del código */
+const strap = (im, px: number, at: number, w = 5) => {
+  const from = Math.round(im.width / 2 + (at - 0.5) * 95 * px);
+  for (let y = 0; y < im.height; y++) im.data.fill(60, (y * im.width + from) * 4, (y * im.width + from + Math.round(w * px)) * 4);
+  return im;
+};
+
 describe("EAN de la lista", () => {
+  it("lo lee con la brida tapando una cifra (iPhone de Yomer, 24 dic)", () => {
+    // módulo donde empieza cada cifra (2.ª, 5.ª, 7.ª, 10.ª); si tapa dos a la vez no se lee, y así debe ser
+    for (const from of [10, 31, 50, 71]) for (const px of [2.4, 3.5])
+      expect(readKnownEan(strap(draw("8004399327924", { px }), px, (from + 1) / 95), EANS)).toBe("8004399327924");
+  });
+  it("con la brida encima no confunde una caja nueva con la conocida que se le parece", () => {
+    for (let at = 0; at < 0.95; at += 0.05) for (const flip of [false, true])
+      expect(readKnownEan(strap(draw("3045380322011", { thin: true, px: 1.76, blur: 2.19, flip }), 1.76, at, 3.3), EANS)).not.toBe("3045380022010");
+  });
   it("los lee bien impresos y con barras finas, del derecho y del revés", () => {
     for (const code of ["8004399024649", "8004399028760", "3045380022096"]) for (const thin of [false, true]) for (const flip of [false, true])
       expect(readKnownEan(draw(code, { thin, flip, px: 2, blur: 1.8 }), EANS)).toBe(code);
