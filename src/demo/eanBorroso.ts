@@ -159,7 +159,8 @@ export const edges = (g, prom = PROM) => {
 };
 
 /* zonas con pinta de EAN: muchos bordes seguidos con margen blanco a los lados, en varias filas vecinas y del mismo ancho */
-export const findZones = ({ data, width: W, height: H }) => {
+// slack = bordes de más o de menos que se toleran: una brida encima tapa barras y también añade las suyas
+export const findZones = ({ data, width: W, height: H }, slack = 0) => {
   const out = [], g = new Float32Array(W);
   for (const slope of [0, 0.09, -0.09]) {
     const open = [];
@@ -171,9 +172,9 @@ export const findZones = ({ data, width: W, height: H }) => {
         g[x] = a / 5;
       }
       const [at, bar] = edges(g), n = at.length;
-      for (let i = 0; i < n; i++) if (bar[i]) for (let j = i + 23; j < Math.min(n, i + 60); j += 2) {
+      for (let i = 0; i < n; i++) if (bar[i]) for (let j = i + 23; j < Math.min(n, i + 60 + slack); j += 2) {
         const a = at[i], b = at[j], m = (b - a) / 95, count = j - i + 1; // un EAN tiene 60 bordes; borroso se ven menos
-        if (m < MIN_M || m > MAX_M || (m > 1.9 && count < 56)) continue;
+        if (m < MIN_M || m > MAX_M || (m > 1.9 && count < 56 - slack)) continue;
         if (i && a - at[i - 1] < QUIET * m) break;
         if (j + 1 < n && at[j + 1] - b < QUIET * m) continue;
         const tol = 1.5 * m + 0.2 * STEP;
