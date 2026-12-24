@@ -1,7 +1,7 @@
 # Fotos reales para probar el lector
 
 62 fotos del recuadro del escáner hechas por Carlos en la tienda (21 y 23 dic 2026). Son casos difíciles: casi todas son
-lecturas que fallaron, así que «33 de 62» **no** es el porcentaje de acierto en el uso normal.
+lecturas que fallaron, así que «51 de 62» **no** es el porcentaje de acierto en el uso normal.
 
 `indice.json` dice, por modelo, los códigos impresos en la caja (leídos a ojo) y las fotos:
 

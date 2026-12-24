@@ -7,9 +7,11 @@ const modules = (code: string) => {
   return "101" + left.join("") + "01010" + [...code.slice(7)].map((d) => inv(L[+d])).join("") + "101";
 };
 // thin = barras a 2/3 y huecos anchos, como las cajas De'Longhi · px = píxeles por módulo · blur = desenfoque en píxeles
-export const draw = (code: string, { thin = false, px = 2.4, flip = false, blur = 1.3 } = {}) => {
+export const draw = (code: string, opts = {}) => drawBits(modules(code), opts);
+// bits = módulos, 1 = barra (sirve para cualquier código de barras)
+export const drawBits = (bits: string, { thin = false, px = 2.4, flip = false, blur = 1.3 } = {}) => {
   const line: number[] = Array(400).fill(215); // 20 submuestras por módulo
-  for (const r of modules(code).match(/0+|1+/g)!) {
+  for (const r of bits.match(/0+|1+/g)!) {
     const bar = r[0] === "1", n = r.length;
     line.push(...Array(Math.round(20 * (!thin ? n : bar ? 0.66 * n : 1.2 * n + 0.15))).fill(bar ? 45 : 215));
   }

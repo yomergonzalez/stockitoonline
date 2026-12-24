@@ -6,7 +6,7 @@ import { readdirSync } from "node:fs";
 import { makeConfirm } from "../demo/scanLogic";
 import { DIR, MODELS, open } from "./fotos/leer";
 
-const FRAMES = 6; // 5 fotogramas pasan por los 10 intentos extra; el sexto confirma
+const FRAMES = 8; // 7 fotogramas pasan por los 14 intentos extra; el octavo confirma
 
 let after = () => 0;
 /* como al mantener pulsado: fotograma a fotograma hasta que el mismo código sale dos veces seguidas */

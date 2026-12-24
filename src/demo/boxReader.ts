@@ -4,18 +4,22 @@
 import { acceptCode } from "./scanLogic";
 import { readThinEan } from "./eanFino";
 import { readBlurryEan } from "./eanBorroso";
+import { readKnownEan } from "./eanConocido";
+import { readBlurry128 } from "./code128Borroso";
 
 // intentos extra cuando el recuadro tal cual no lee, por turnos (dos por fotograma). 22 dic (Yomer): con solo 90/45/-45
 // fallaban las etiquetas a ~20-25° y ~65-75°; «zoom» = recuadro ampliado para códigos pequeños (caja lejos); «blur» = lector
-// de códigos pequeños o borrosos (eanBorroso, ~60 ms), una vez por vuelta
-export const EXTRA_STEPS = ["blur", 90, 67, "zoom", -67, 45, -45, 22, -22, "wide"];
+// de códigos pequeños o borrosos (eanBorroso, ~60 ms), una vez por vuelta; «known» = ¿es uno de los EAN de la lista?
+// (eanConocido, ~150 ms) y «sku» = 55N… y (01)… borrosos (code128Borroso, ~200 ms), dos veces por vuelta y nunca en el mismo fotograma
+export const EXTRA_STEPS = ["known", 90, "sku", 67, "zoom", -67, "blur", 45, "known", -45, "sku", 22, -22, "wide"];
 // el lector de siempre: sin ZBar ni «blur». Lo usan todos menos quien active «Lector nuevo» (botón de los móviles de Yomer, 24 dic)
-export const OLD_STEPS = EXTRA_STEPS.filter((s) => s !== "blur");
-const STEP_LOG = { zoom: 1, wide: 0, blur: 2 }; // cómo se guarda en «rot» (tiempos/lecturas): 1 = ampliado, 2 = borroso
+export const OLD_STEPS = [90, 67, "zoom", -67, 45, -45, 22, -22, "wide"];
+const STEP_LOG = { zoom: 1, wide: 0, blur: 2, known: 3, sku: 4 }; // cómo se guarda en «rot» (tiempos/lecturas): 1 = ampliado, 2 = borroso, 3 = conocido, 4 = 55N/(01)
 
 /* canvasFor(nombre) → lienzo reutilizable · detect(lienzo) → códigos (ZXing) · zbar(lienzo) → códigos (ZBar) · isKnown(código) → ¿está en la lista?
+   knownCodes() → todos los códigos de la lista
    isNew() → ¿lector nuevo (ZBar + borrosos) o el de siempre? Se puede cambiar sin crear otro lector */
-export const makeBoxReader = ({ canvasFor, detect, zbar, isKnown, isNew = () => true }) => {
+export const makeBoxReader = ({ canvasFor, detect, zbar, isKnown, knownCodes = () => [], isNew = () => true }) => {
   // un lienzo por tipo de recorte, para no cambiar de tamaño (y reservar memoria) varias veces por fotograma
   const mk = (name) => { const c = canvasFor(name); return [c, c.getContext("2d", { willReadFrequently: true })]; };
   const [canvas, ctx] = mk("box"), [cR, xR] = mk("rot"), [cZ, xZ] = mk("zoom"), [cW, xW] = mk("wide");
@@ -60,8 +64,20 @@ export const makeBoxReader = ({ canvasFor, detect, zbar, isKnown, isNew = () => 
     xW.drawImage(v, fx, sy, fw, sh, 0, 0, cW.width, cW.height);
     return bars(cW);
   };
-  const blurry = async () => readBlurryEan(ctx.getImageData(0, 0, canvas.width, canvas.height)); // sobre el recuadro ya copiado
-  const tryStep = (v, area, step) => (step === "blur" ? blurry() : step === "wide" ? wide(v, area) : step === "zoom" ? zoomed(v, area) : rotated(v, area, step));
+  const OWN = { // lectores propios sobre el recuadro ya copiado
+    blur: readBlurryEan,
+    known: (img) => readKnownEan(img, knownCodes().filter((c) => /^\d{13}$/.test(c))),
+    sku: (img) => { const v = readBlurry128(img); return v && acceptCode("code_128", v.replace(/^\x1d(?=55N)/, "")); },
+  };
+  // las fotos guardadas a 480 px se amplían; la cámara da ~1000 px y va tal cual
+  const own = async (step) => {
+    if (canvas.width >= 700) return OWN[step](ctx.getImageData(0, 0, canvas.width, canvas.height));
+    size(cZ, canvas.width * 2, canvas.height * 2);
+    xZ.imageSmoothingQuality = "high";
+    xZ.drawImage(canvas, 0, 0, cZ.width, cZ.height);
+    return OWN[step](xZ.getImageData(0, 0, cZ.width, cZ.height));
+  };
+  const tryStep = (v, area, step) => (OWN[step] ? own(step) : step === "wide" ? wide(v, area) : step === "zoom" ? zoomed(v, area) : rotated(v, area, step));
 
   return {
     canvas, ctx,
@@ -78,7 +94,7 @@ export const makeBoxReader = ({ canvasFor, detect, zbar, isKnown, isNew = () => 
       // si un intento extra ya leyó en esta pulsación, se repite primero para confirmar enseguida (doble lectura)
       if (h?.stick != null) { code = await tryStep(v, area, h.stick); if (code) rot = STEP_LOG[h.stick] ?? h.stick; }
       if (!code) code = await read(canvas, ctx);
-      // dos intentos extra en cada fotograma fallido, por turnos (EXTRA_STEPS): cada uno vuelve cada 5 fotogramas
+      // dos intentos extra en cada fotograma fallido, por turnos (EXTRA_STEPS): cada uno vuelve cada 5–7 fotogramas
       const steps = isNew() ? EXTRA_STEPS : OLD_STEPS;
       for (let i = 0; !code && i < 2; i++) {
         const step = steps[n++ % steps.length];

@@ -10,7 +10,7 @@ import indice from "./indice.json";
 
 export const DIR = __dirname;
 export const MODELS = Object.entries(indice as Record<string, { codigos: string[]; lee: string[]; pendiente: string[] }>);
-const KNOWN = new Set(MODELS.flatMap(([, m]) => m.codigos));
+export const KNOWN = new Set(MODELS.flatMap(([, m]) => m.codigos));
 
 const g = globalThis as any;
 g.ImageData = CanvasImageData; // jsdom no los trae y ZXing los usa
@@ -23,7 +23,7 @@ const pixels = (c: any) => c.getContext("2d").getImageData(0, 0, c.width, c.heig
 const detector = new BarcodeDetector({ formats: FORMATS as any });
 
 /* la foto es justo el recuadro del escáner */
-export const open = async (id: string, isNew = true) => {
+export const open = async (id: string, isNew = true, known = KNOWN) => {
   let zbarCalls = 0;
   const img = await loadImage(readFileSync(resolve(DIR, `${id}.webp`)));
   const area = { sx: 0, sy: 0, sw: img.width, sh: img.height, fx: 0, fw: img.width };
@@ -32,7 +32,8 @@ export const open = async (id: string, isNew = true) => {
     detect: (c: any) => detector.detect(pixels(c)),
     zbar: (c: any) => { zbarCalls++; return readZbar(ZB, pixels(c)); },
     isNew: () => isNew,
-    isKnown: (c: string) => KNOWN.has(c),
+    isKnown: (c: string) => known.has(c),
+    knownCodes: () => [...known],
   });
   reader.grab(img, area);
   return { img, area, reader, zbarCalls: () => zbarCalls };
