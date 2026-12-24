@@ -115,14 +115,15 @@ export const checkNewEan = (img, code, codes) => readKnownEan(img, [...codes, co
 
 /* img = ImageData · codes = EAN conocidos. Devuelve uno de ellos o null */
 export const readKnownEan = (img, codes, dbg, isNew) => {
-  const seen = []; // las zonas ya miradas en la primera vuelta no se repiten en la segunda
+  const seen = []; // las zonas ya miradas en la primera vuelta no se repiten en la segunda, salvo que salgan mejor colocadas
   return pick(img, findZones(img), codes, dbg, isNew, seen) || pick(img, findZones(img, SLACK), codes, dbg, isNew, seen);
 };
 const pick = (img, zones, codes, dbg, isNew, seen) => {
   const cand = [], before = seen.length;
   for (const found of zones) {
     const z = place(found, img.width), m = z.w / 95;
-    if (seen.some((o) => Math.abs(o.xc - z.xc) < 1.5 * m && Math.abs(o.yc - z.yc) < z.h && Math.abs(o.w - z.w) < 2 * m)) continue;
+    // las de la vuelta anterior han de estar más cerca para saltárselas: la segunda a veces coloca mejor la misma etiqueta (foto 187, Pixie Azul)
+    if (seen.some((o, i) => Math.abs(o.xc - z.xc) < 1.5 * m && Math.abs(o.yc - z.yc) < (i < before ? 0.75 : 1) * z.h && Math.abs(o.w - z.w) < 2 * m)) continue;
     if (seen.length - before >= 10) break;
     seen.push(z);
     z.slope = lean(img, z);
