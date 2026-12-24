@@ -36,6 +36,16 @@ export const targetLabel = (t) => {
   return [t.model, brand, t.color].filter(Boolean).join(" · ");
 };
 
+/* La Pixie se cuenta sin color, como en el GESIMO, pero cada color tiene su código. El escáner lo enseña al leer; el conteo y el
+   resumen no cambian (Yomer, 24 dic 2026). Códigos vistos en cajas reales. */
+const BOX_COLORS = {
+  "8004399028760": "Azul", "55N0000291": "Azul", "7630751764932": "Azul",
+  "8004399028753": "Plata", "55N0000290": "Plata", "7630751764918": "Plata",
+  "8432322550406": "Verde", "8432322550390": "Titan",
+};
+/* el destino de un código, con el color de la caja para enseñarlo. No usar para sumar: ese color no está en el catálogo */
+export const withBoxColor = (code, t) => (t && t.model === "Pixie" && !t.color && BOX_COLORS[code] ? { ...t, color: BOX_COLORS[code] } : t);
+
 /* ¿existe ese modelo/marca/color en el catálogo de la app? */
 export const isValidTarget = (t) => {
   const cat = CATEGORIES.find((c) => c.id === t?.cat);

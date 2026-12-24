@@ -317,6 +317,7 @@ const SWATCHES = {
   "lima": "#B5D334", "roja": "#C8102E", "crema": "#EFE3C8", "mint": "#9FD8C4",
   "azul": "#2B5BA8", "blue": "#2B5BA8", "mango": "#F4A62A",
   "premium marrón": "#6B4430", "antracita": "#383E42",
+  "plata": "#BFC3C7", "titan": "#8B8782", "verde": "#5E8C4A", // colores de la Pixie: solo se ven en el escáner (BOX_COLORS)
 };
 const swatchFor = (name) => SWATCHES[String(name).toLowerCase()] || null;
 

@@ -4,7 +4,7 @@
 import { acceptCode } from "./scanLogic";
 import { readThinEan } from "./eanFino";
 import { readBlurryEan } from "./eanBorroso";
-import { readKnownEan } from "./eanConocido";
+import { checkNewEan, readKnownEan } from "./eanConocido";
 import { readBlurry128 } from "./code128Borroso";
 
 // intentos extra cuando el recuadro tal cual no lee, por turnos (dos por fotograma). 22 dic (Yomer): con solo 90/45/-45
@@ -36,9 +36,25 @@ export const makeBoxReader = ({ canvasFor, detect, zbar, isKnown, knownCodes = (
   };
   /* ZBar primero: en las 62 fotos no dio ningún código falso. ZXing queda para lo que ZBar no lee (DataMatrix, 55N y (01) difíciles)
      y sus EAN solo valen si ya están en la lista: se inventa números con dígito de control válido (24 dic 2026) */
-  const bars = async (c) => !isNew() ? good(await detect(c)) : good(await zbar(c)) || good((await detect(c)).filter((b) => b.format !== "ean_13" || isKnown(b.rawValue)));
+  const pixels = (c) => c.getContext("2d").getImageData(0, 0, c.width, c.height);
+  const eans = () => knownCodes().filter((c) => /^\d{13}$/.test(c));
+  /* un EAN que no está en la lista se comprueba antes de creerlo: o la etiqueta se parece de verdad a ese código (y no a uno
+     conocido), o dos lectores distintos dicen lo mismo. Con la brida encima, uno solo se inventaba códigos (24 dic, iPhone) */
+  const vet = (code, img, second) => {
+    if (!code || !isNew() || isKnown(code)) return code;
+    return checkNewEan(img, code, eans()) || (second(img) === code ? code : null);
+  };
+  const bars = async (c) => {
+    if (!isNew()) return good(await detect(c));
+    const list = await zbar(c), ean = list.find((b) => b.format === "ean_13" && !isKnown(b.rawValue));
+    const sure = good(list.filter((b) => b !== ean)) || (ean && vet(ean.rawValue, pixels(c), readThinEan));
+    return sure || good((await detect(c)).filter((b) => b.format !== "ean_13" || isKnown(b.rawValue)));
+  };
   // antes que nadie, el lector propio (~15 ms): lee también las etiquetas De'Longhi de barras finas
-  const read = async (c, x) => readThinEan(x.getImageData(0, 0, c.width, c.height)) || bars(c);
+  const read = async (c, x) => {
+    const img = x.getImageData(0, 0, c.width, c.height);
+    return vet(readThinEan(img), img, readBlurryEan) || bars(c);
+  };
 
   /* v = vídeo (o foto); area = { sx, sy, sw, sh } del recuadro y { fx, fw } del ancho completo visible, en píxeles de v */
   // recorte girado: un cuadrado centrado en el recuadro, girado para poner las barras en horizontal
@@ -65,8 +81,8 @@ export const makeBoxReader = ({ canvasFor, detect, zbar, isKnown, knownCodes = (
     return bars(cW);
   };
   const OWN = { // lectores propios sobre el recuadro ya copiado
-    blur: readBlurryEan,
-    known: (img) => readKnownEan(img, knownCodes().filter((c) => /^\d{13}$/.test(c))),
+    blur: (img) => vet(readBlurryEan(img), img, readThinEan),
+    known: (img) => readKnownEan(img, eans()),
     sku: (img) => { const v = readBlurry128(img); return v && acceptCode("code_128", v.replace(/^\x1d(?=55N)/, "")); },
   };
   // las fotos guardadas a 480 px se amplían; la cámara da ~1000 px y va tal cual

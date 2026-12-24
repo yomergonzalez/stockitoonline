@@ -14,7 +14,7 @@ import { CATEGORIES, BRANDS, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_
 import { MachineIcon, MACHINE_CSS, preloadMachines } from "../machines";
 import { setUpdateBusy, updateWhenFree } from "../autoUpdate";
 import {
-  FORMATS, flushTimings, acceptCode, mergeCodes, settleLocal, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, sendTimingLeaving, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, isValidTarget, allTargets, targetKey,
+  FORMATS, flushTimings, acceptCode, mergeCodes, settleLocal, makeConfirm, meanLuma, torchNeeded, torchTag, torchText, isHardRead, sendHardRead, listHardReads, listProposals, approveProposal, rejectProposal, deleteHardRead, phoneLabel, sendTiming, sendTimingLeaving, secs, GAVE_UP_MS, fetchSharedCodes, shareCode, deleteCode, targetLabel, withBoxColor, isValidTarget, allTargets, targetKey,
   isBack, pickMainBack, bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage, countSoFar,
 } from "./scanLogic";
 import { makeBoxReader } from "./boxReader";
@@ -400,21 +400,21 @@ export default function ScanDemo() {
     if (dup && t && isValidTarget(t)) {
       // la misma caja leída dos veces seguidas: no se suma, pero se puede sumar con un toque si eran dos cajas
       buzz(20);
-      setToast({ text: "Esa ya se sumó", action: { label: "Sumar otra", icon: Plus, run: () => { buzz(); chime(true); setFlash({ ok: true, key: Date.now(), t }); addOne(t, `+1 ${targetLabel(t)}`); } } });
+      setToast({ text: "Esa ya se sumó", action: { label: "Sumar otra", icon: Plus, run: () => { buzz(); chime(true); setFlash({ ok: true, key: Date.now(), t: withBoxColor(code, t) }); addOne(t, `+1 ${targetLabel(t)}`); } } });
       return;
     }
     if (modeRef.current === "registrar" && t && isValidTarget(t)) {
       // ya lo conocemos: decir cuál es, sin sumar nada
       buzz(); chime(true);
-      setFlash({ ok: true, key: Date.now(), text: "Ya registrado", t });
+      setFlash({ ok: true, key: Date.now(), text: "Ya registrado", t: withBoxColor(code, t) });
       setRecent((r) => [{ code, t, isNew: false }, ...r.filter((x) => x.code !== code)].slice(0, 8)); setHl({ key: code, isNew: false, at: Date.now() });
       setToast(null);
-      setKnown({ code, t, key: Date.now() });
+      setKnown({ code, t: withBoxColor(code, t), key: Date.now() });
       return;
     }
     if (t && isValidTarget(t)) {
       buzz(); chime(true);
-      setFlash({ ok: true, key: Date.now(), t });
+      setFlash({ ok: true, key: Date.now(), t: withBoxColor(code, t) });
       addOne(t, `+1 ${targetLabel(t)}`);
     } else {
       buzz(120); chime(false);
@@ -1139,9 +1139,9 @@ export default function ScanDemo() {
               {codeList.map(([code, t], i) => (
                 <div key={code} className="flex items-center justify-between" style={{ padding: "9px 0", borderTop: i ? "1px solid rgba(30,26,29,.07)" : "none", gap: 8 }}>
                   <span className="flex items-center" style={{ gap: 10, minWidth: 0 }}>
-                    <Dot name={t.color} size={12} />
+                    <Dot name={withBoxColor(code, t).color} size={12} />
                     <span style={{ minWidth: 0 }}>
-                      <span className="block" style={{ fontSize: 14 }}>{targetLabel(t)}</span>
+                      <span className="block" style={{ fontSize: 14 }}>{targetLabel(withBoxColor(code, t))}</span>
                       <span className="block" style={{ fontSize: 12, color: C.faint, fontVariantNumeric: "tabular-nums" }}>{code} · {t.src === "aqui" ? (pending.includes(code) ? "aprendido aquí, sin compartir aún" : "aprendido aquí") : t.src === "todos" ? "de la lista de todos" : "de serie"}</span>
                     </span>
                   </span>

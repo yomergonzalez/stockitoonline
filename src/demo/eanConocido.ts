@@ -23,6 +23,7 @@ const BLURS = [0.3, 0.5, 0.75, 1, 1.35];
 const N = 32, PAD = 1; // muestras por cifra y módulos de contexto
 // parecido medio, peor cifra, ventaja sobre el segundo código, y cuánto gana cada cifra a las demás (una puede fallar: reflejo o brida)
 const K = { rho: 0.85, min: 0.55, gap: 0.03, doubt: -0.02, strip: 0.65 };
+const NEW = { min: 0.8, doubt: -0.04 }; // para un código que no está en la lista: todas las cifras claras
 
 /* bordes [posición, ¿empieza barra?] de una lista de tramos, desde x */
 const layout = (list, ink, x) => list.map(([bar, n]) => { const e = [x, bar]; x += bar ? ink.bar(n) : ink.gap(n); return e; }).concat([[x, null]]);
@@ -100,8 +101,13 @@ const fit = (g, x0, x1, code) => {
   return best;
 };
 
+/* ¿la etiqueta lleva de verdad este EAN, que no está en la lista? Vale para comprobar lo que dan los demás lectores: con una brida o
+   un reflejo encima se inventan números con dígito de control válido (24 dic, iPhone de Yomer: 8004399327924 leído 8004399587984).
+   Compite con los conocidos y se le exige más: ninguna cifra dudosa. Devuelve el código, el conocido que era en realidad, o null */
+export const checkNewEan = (img, code, codes) => readKnownEan(img, [...codes, code], null, code);
+
 /* img = ImageData · codes = EAN conocidos. Devuelve uno de ellos o null */
-export const readKnownEan = (img, codes, dbg) => {
+export const readKnownEan = (img, codes, dbg, isNew) => {
   const seen = [], cand = [];
   for (const found of findZones(img)) {
     const z = place(found, img.width), m = z.w / 95;
@@ -132,5 +138,6 @@ export const readKnownEan = (img, codes, dbg) => {
     if (!res[code] || res[code].mean < mean) res[code] = { code, mean, min, doubts };
   }
   const [a, b] = Object.values(res).sort((x, y) => y.mean - x.mean);
+  if (a && a.code === isNew && (a.min < NEW.min || a.doubts[0] > NEW.doubt)) return null;
   return a && a.mean >= K.rho && a.min >= K.min && a.doubts[1] <= K.doubt && (!b || a.mean - b.mean >= K.gap) ? a.code : null;
 };
