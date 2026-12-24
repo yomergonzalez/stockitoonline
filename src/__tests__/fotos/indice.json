@@ -1,8 +1,8 @@
 {
   "Inissia De'Longhi Negra": {
     "codigos": ["8004399327924", "55N0000078"],
-    "lee": [],
-    "pendiente": ["165", "166", "167", "168", "169", "170", "171", "172"]
+    "lee": ["169", "171"],
+    "pendiente": ["165", "166", "167", "168", "170", "172"]
   },
   "Inissia Krups Blanca": {
     "codigos": ["0010942216223"],
@@ -16,8 +16,8 @@
   },
   "Pixie Krups Verde": {
     "codigos": ["8432322550406"],
-    "lee": [],
-    "pendiente": ["177", "178"]
+    "lee": ["177"],
+    "pendiente": ["178"]
   },
   "Pixie De'Longhi Azul": {
     "codigos": ["8004399028760", "55N0000291", "7630751764932"],
@@ -31,8 +31,8 @@
   },
   "Pop Krups Blanca": {
     "codigos": ["3045380022010"],
-    "lee": ["191", "194"],
-    "pendiente": ["192", "193", "198", "199", "200"]
+    "lee": ["191", "192", "193", "194", "198", "199", "200"],
+    "pendiente": []
   },
   "Pop Krups Roja": {
     "codigos": ["3045380022096"],
@@ -56,13 +56,13 @@
   },
   "Vertuo Up BLK": {
     "codigos": ["3045380404380"],
-    "lee": ["209"],
-    "pendiente": ["207", "208"]
+    "lee": ["208", "209"],
+    "pendiente": ["207"]
   },
   "CitiZ De'Longhi": {
     "codigos": ["8004399331389", "7630054426421", "55N0000052"],
-    "lee": [],
-    "pendiente": ["210", "211", "212", "213", "21dic-citiz", "21dic-citiz-01-a", "21dic-citiz-01-b"]
+    "lee": ["212"],
+    "pendiente": ["210", "211", "213", "21dic-citiz", "21dic-citiz-01-a", "21dic-citiz-01-b"]
   },
   "Essenza Mini De'Longhi Negra": {
     "codigos": ["8004399332928"],
@@ -71,7 +71,7 @@
   },
   "Pixie De'Longhi Plata": {
     "codigos": ["8004399028753", "55N0000290", "7630751764918"],
-    "lee": ["215", "217"],
-    "pendiente": ["216", "218", "219", "220", "221"]
+    "lee": ["215", "217", "220"],
+    "pendiente": ["216", "218", "219", "221"]
   }
 }

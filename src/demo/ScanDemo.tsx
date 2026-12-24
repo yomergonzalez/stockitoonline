@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
+import zbarUrl from "@undecaf/zbar-wasm/dist/zbar.wasm?url";
 import {
   Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus, CaretLeft, CaretRight, PencilSimple,
   SpeakerHigh, SpeakerSlash, Plus,
@@ -17,12 +18,14 @@ import {
   isBack, pickMainBack, bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage, countSoFar,
 } from "./scanLogic";
 import { makeBoxReader } from "./boxReader";
+import { loadZbar, readZbar } from "./zbar";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
 const ZX = { locateFile: (p, prefix) => (p.endsWith(".wasm") ? wasmUrl : prefix + p) };
 prepareZXingModule({ overrides: ZX });
-// el lector pesa ~400 kB: se descarga y compila en cuanto la página ya se ve, no al primer escaneo
-const warmReader = () => { try { prepareZXingModule({ overrides: ZX, fireImmediately: true }).catch(() => {}); } catch {} };
+const ZB = { locateFile: () => zbarUrl };
+// los lectores pesan ~640 kB: se descargan y compilan en cuanto la página ya se ve, no al primer escaneo
+const warmReader = () => { try { prepareZXingModule({ overrides: ZX, fireImmediately: true }).catch(() => {}); loadZbar(ZB).catch(() => {}); } catch {} };
 setTimeout(warmReader, 300);
 
 const TALLY_KEY = "scan-demo-conteo";
@@ -505,7 +508,9 @@ export default function ScanDemo() {
       detector.detect(src),
       new Promise((_, rej) => setTimeout(() => rej(new Error("lento")), 3000)),
     ]).catch((e) => { if (e?.message === "lento") detector = new BarcodeDetector({ formats: FORMATS }); return []; });
-    const reader = makeBoxReader({ canvasFor: (name) => scratch(`tick-${name}`), detect, isKnown: (c) => !!codesRef.current[c] });
+    // si ZBar no carga, se sigue con los demás
+    const zbar = (c) => readZbar(ZB, c.getContext("2d").getImageData(0, 0, c.width, c.height)).catch(() => []);
+    const reader = makeBoxReader({ canvasFor: (name) => scratch(`tick-${name}`), detect, zbar, isKnown: (c) => !!codesRef.current[c] });
     const { canvas, ctx } = reader;
     const tick = async () => {
       if (!alive) return;

@@ -89,7 +89,7 @@ Live at **https://stockito.online**.
   (exported at the bottom of the component); `app.test.tsx` renders the whole app with an in-memory
   `window.storage` and offline `fetch`. CI: [.github/workflows/test.yml](.github/workflows/test.yml) runs on every PR.
   If you change the WhatsApp text on purpose, update the exact expected text in `app.test.tsx`.
-  `fotos.test.ts` / `fotosIntentos.test.ts` run the real scanner reader (own reader + ZXing) on 61 photos of real boxes, by model
+  `fotos.test.ts` / `fotosIntentos.test.ts` run the real scanner reader (own readers + ZBar + ZXing) on 62 photos of real boxes, by model
   ([src/__tests__/fotos/LEEME.md](src/__tests__/fotos/LEEME.md)): a photo that reads today must keep reading, none may give another
   box's code. The repo is public: mask serial numbers before adding a photo.
 - [src/global.d.ts](src/global.d.ts) — declares `window.storage` so editors don't flag it.
@@ -191,5 +191,10 @@ To ship a change:
 - **De'Longhi labels print EAN bars ~1/3 too thin** (Pixie EN127, Pop ENV90; measured 23 Dec 2026). ZXing assumes bars and gaps
   share one scale, so it rarely reads them and sometimes returns another number with a valid check digit (`8004399…` → `2023396…`).
   [src/demo/eanFino.ts](src/demo/eanFino.ts) fits the two scales separately and runs before ZXing on the scan box and its rotated crops.
+- **Reader order** (24 Dec 2026, after comparing 8 libraries on the real photos: paid Scanbot/Dynamsoft 42 of 62, ours went 22 → 33): `eanFino` → ZBar
+  ([src/demo/zbar.ts](src/demo/zbar.ts), `@undecaf/zbar-wasm`, LGPL, unmodified and in its own wasm file) → ZXing, then the extra crops. **ZXing's EANs only count if
+  the code is already known**: it invents numbers with a valid check digit. [src/demo/eanBorroso.ts](src/demo/eanBorroso.ts) (the `"blur"` step, ~60 ms) reads
+  small or blurry EANs (1.2–2 px per module) by comparing each digit with how it would look blurred, not by measuring bars. Thin-bar labels need a
+  bigger lead there (`SUM.thinGap`): Pop Mango gave a repeatable false `7004396024049`.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps
   its own counts.

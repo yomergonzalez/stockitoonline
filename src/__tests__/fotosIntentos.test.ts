@@ -1,10 +1,10 @@
-/* Cada intento del lector (recuadro, giros, ampliado, ancho) por separado sobre las fotos reales: cuántos dan el código de
+/* Cada intento del lector (recuadro, borroso, giros, ampliado, ancho) por separado sobre las fotos reales: cuántos dan el código de
    otra caja. El doble acuerdo los frena en las fotos, pero con la cámara en movimiento alguno podría colarse. */
 import { expect, it } from "vitest";
 import { EXTRA_STEPS } from "../demo/boxReader";
 import { MODELS, open } from "./fotos/leer";
 
-const MAX_WRONG = 6; // los que hay el 23 dic 2026. Si una mejora los baja, baja también este número
+const MAX_WRONG = 0; // eran 6 hasta el 24 dic 2026, todos EAN que ZXing se inventaba
 
 it("los intentos sueltos no dan más códigos falsos que hoy", async () => {
   const wrong: string[] = [];

@@ -1,7 +1,7 @@
 # Fotos reales para probar el lector
 
-61 fotos del recuadro del escáner hechas por Carlos en la tienda (21 y 23 dic 2026). Son casos difíciles: casi todas son
-lecturas que fallaron, así que «22 de 61» **no** es el porcentaje de acierto en el uso normal.
+62 fotos del recuadro del escáner hechas por Carlos en la tienda (21 y 23 dic 2026). Son casos difíciles: casi todas son
+lecturas que fallaron, así que «33 de 62» **no** es el porcentaje de acierto en el uso normal.
 
 `indice.json` dice, por modelo, los códigos impresos en la caja (leídos a ojo) y las fotos:
 
@@ -13,4 +13,4 @@ lecturas que fallaron, así que «22 de 61» **no** es el porcentaje de acierto 
 (EAN, `55N…` o `(01)…`): los números de serie (`260 …`, `Ser.Nr.`) no pueden subirse. Guárdala en WebP sin pérdida y sin
 cambiar el tamaño. Las originales están en los archivos del proyecto, no aquí.
 
-Tapar cambia un poco lo que ve el lector: 202, 208 y 21dic-citiz se leen en la foto original y tapadas no.
+Tapar cambia un poco lo que ve el lector: 202 y 21dic-citiz se leían en la foto original y tapadas no.
