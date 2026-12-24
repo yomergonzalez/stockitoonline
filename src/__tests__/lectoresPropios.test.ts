@@ -1,5 +1,7 @@
 /* eanConocido (¿es uno de los EAN de la lista?) y code128Borroso (55N… y (01)…): que lean y, sobre todo, que no confundan */
 import { describe, expect, it } from "vitest";
+import { createCanvas, ImageData } from "@napi-rs/canvas";
+import { makeBoxReader } from "../demo/boxReader";
 import { checkNewEan, readKnownEan } from "../demo/eanConocido";
 import { bitsOf128, boxText, readBlurry128 } from "../demo/code128Borroso";
 import { draw, drawBits } from "./dibujaEan";
@@ -56,6 +58,18 @@ describe("EAN que no está en la lista", () => {
   it("no se acepta si es otro, y si era uno conocido da el conocido", () => {
     expect(checkNewEan(draw("8004399024649", { px: 2 }), "8004399587984", others)).toBe(null);
     expect(checkNewEan(draw("8004399327924", { px: 2 }), "8004399587984", EANS)).toBe("8004399327924");
+  });
+  it("8004399… con barras finas y borrosas no se cuela como 7004396…", async () => {
+    // el peor caso: la etiqueta se ve exactamente como el código inventado, y un lector lo da
+    const read = async (code: string) => {
+      const im = draw(code, { px: 3 }), canvas = createCanvas(im.width, im.height);
+      canvas.getContext("2d").putImageData(new ImageData(im.data, im.width, im.height), 0, 0);
+      const reader = makeBoxReader({ canvasFor: () => createCanvas(1, 1), detect: async () => [], zbar: async () => [{ format: "ean_13", rawValue: code }], isKnown: () => false });
+      reader.grab(canvas, { sx: 0, sy: 0, sw: im.width, sh: im.height });
+      return reader.tryBox();
+    };
+    expect(await read("7004396027101")).toBe(null);
+    expect(await read("8004399027701")).toBe("8004399027701");
   });
   it("con la brida encima y la etiqueta grande no se inventa ninguno (iPhone de Yomer, 24 dic)", async () => {
     for (const id of ["167", "170"]) for (const zoom of [1.6, 2, 2.4]) {
