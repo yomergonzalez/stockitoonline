@@ -18,6 +18,7 @@ import {
   isBack, pickMainBack, bump, tallyTotal, tallyRows, tallyText, applyToCount, coverage, countSoFar,
 } from "./scanLogic";
 import { makeBoxReader } from "./boxReader";
+import { makeHelper } from "./readerHelper";
 import { loadZbar, readZbar } from "./zbar";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
@@ -40,6 +41,8 @@ const LENS_KEY = "scan-demo-lente"; // "auto" (lo que elija iOS) | "principal" (
 // el mismo código otra vez en menos de 1,5 s es la misma caja leída dos veces (Yomer, 22 dic: dos pulsaciones casi seguidas
 // sumaron dos). Cajas iguales seguidas llevan más: lo más rápido de Carlos fueron 3 s. No se pierde: el aviso deja sumarla.
 const DUP_MS = 1500;
+const TICK_MS = 35; // pausa entre imágenes (24 dic, Yomer: más rápido; antes 120): una etiqueta fácil pasa de ~240 a ~110 ms
+const SAME_FRAME_MS = 120; // sin aviso de imagen nueva, se espera esto antes de volver a leer
 const SOUND_KEY = "scan-demo-sonido"; // true = suena también con el iPhone en silencio (Yomer, 22 dic) · false = sin sonido
 const TORCH_KEY = "scan-demo-linterna"; // "auto" (sin luz y se enciende solo si está oscuro) | "fija" | "no", por móvil
 const ORDER_KEY = "scan-demo-orden"; // { "cat/model/brand/color": ms } última vez que sumó: la lista va de la más reciente a la más antigua
@@ -517,12 +520,27 @@ export default function ScanDemo() {
       }
       return readZbar(ZB, c.getContext("2d").getImageData(0, 0, c.width, c.height)).catch(() => []);
     };
-    const reader = makeBoxReader({ canvasFor: (name) => scratch(`tick-${name}`), detect, zbar, isKnown: (c) => !!codesRef.current[c], knownCodes: () => Object.keys(codesRef.current) });
+    const helper = makeHelper(() => new Worker(new URL("./readerWorker.ts", import.meta.url), { type: "module" }), (why) => report("error", `hilo: ${why}`));
+    const reader = makeBoxReader({ helper, canvasFor: (name) => scratch(`tick-${name}`), detect, zbar, isKnown: (c) => !!codesRef.current[c], knownCodes: () => Object.keys(codesRef.current) });
     const { canvas, ctx } = reader;
+    // la cámara da ~30 imágenes por segundo: con una pausa tan corta se podría leer dos veces la misma, y entonces las dos lecturas
+    // iguales que se piden no protegerían de un código falso. Si el navegador no avisa de cada imagen nueva, se espera lo de antes
+    let shown = 0, used = -1, usedAt = 0, watched = null;
+    const fresh = (v) => {
+      if (v.requestVideoFrameCallback && watched !== v) {
+        watched = v;
+        const next = () => { shown++; if (alive && watched === v) v.requestVideoFrameCallback(next); };
+        v.requestVideoFrameCallback(next);
+      }
+      const now = performance.now();
+      if (shown === used && now - usedAt < SAME_FRAME_MS) return false;
+      used = shown; usedAt = now;
+      return true;
+    };
     const tick = async () => {
       if (!alive) return;
       const v = videoRef.current, view = viewRef.current;
-      if (!busy && armedRef.current && !pausedRef.current && v?.videoWidth && view) {
+      if (!busy && armedRef.current && !pausedRef.current && v?.videoWidth && view && fresh(v)) {
         busy = true;
         try {
           // object-fit: cover → qué parte del vídeo cae dentro del recuadro
@@ -555,7 +573,7 @@ export default function ScanDemo() {
         } catch (e) { report("error", `lectura: ${e?.message || e}`); }
         busy = false;
       }
-      timer = setTimeout(tick, 120);
+      timer = setTimeout(tick, TICK_MS);
     };
     tick();
     /* vigilante: si el vídeo deja de avanzar 3 s con la página a la vista (pista «muted», cámara congelada), se reabre
@@ -576,7 +594,7 @@ export default function ScanDemo() {
       streamRef.current?.getTracks().forEach((x) => x.stop()); streamRef.current = null;
       setCam("off"); setTimeout(startCam, 300);
     }, 1000);
-    return () => { alive = false; clearTimeout(timer); clearInterval(dog); };
+    return () => { alive = false; clearTimeout(timer); clearInterval(dog); helper.close(); };
   }, [cam]);
   /* ¿la visita anterior acabó sin salir? (iOS cierra la página por memoria y la vuelve a abrir): se apunta una vez */
   useEffect(() => {
