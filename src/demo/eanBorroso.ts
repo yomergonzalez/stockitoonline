@@ -22,7 +22,7 @@ const LINE = { rho: 0.88, min: 0.72, margin: 0.02 };
 const SUM = { rho: 0.82, gap: 0.05, thinGap: 0.13, min: 0.55, free: 0.1 };
 
 /* deja el vector con media 0 y largo 1: el producto de dos es su parecido (1 = idénticos) */
-const unit = (a) => {
+export const unit = (a) => {
   let mean = 0, q = 0;
   for (const v of a) mean += v / a.length;
   for (let i = 0; i < a.length; i++) { a[i] -= mean; q += a[i] * a[i]; }
@@ -89,7 +89,7 @@ const readLine = (t) => {
   return sum % 10 === 0 ? first + digits : null;
 };
 /* de todos los EAN válidos, el más parecido; null si otro se le acerca. thin = etiqueta de barras finas */
-const readSum = (t, thin) => {
+export const readSum = (t, thin, dbg) => {
   const best = [];
   const add = (list, o) => { list.push(o); list.sort((u, v) => v.s - u.s); if (list.length > 2) list.pop(); };
   for (let first = 0; first < 10; first++) {
@@ -105,6 +105,7 @@ const readSum = (t, thin) => {
     for (const o of paths[0] || []) add(best, o);
   }
   const [a, b] = best, par = PARITY[+a.code[0]];
+  if (dbg) dbg({ thin, mean: meanTop(t).toFixed(3), a: [(a.s / 12).toFixed(3), a.code], b: [(b.s / 12).toFixed(3), b.code], gap: (a.s - b.s).toFixed(3), free: (12 * meanTop(t) - a.s).toFixed(3) });
   const min = Math.min(...t.map((row, i) => row[+a.code[i + 1] + (i < 6 && par[i] === "G" ? 10 : 0)]));
   return a.s / 12 >= SUM.rho && a.s - b.s >= (thin ? SUM.thinGap : SUM.gap) && min >= SUM.min && 12 * meanTop(t) - a.s < SUM.free ? a.code : null;
 };
@@ -136,7 +137,7 @@ const fit = (g, x0, x1) => {
 };
 
 /* bordes a media altura entre cada máximo y mínimo vecinos */
-const edges = (g) => {
+export const edges = (g, prom = PROM) => {
   const at = [], toBar = [];
   const cross = (from, to, dark) => {
     const t = (g[from] + g[to]) / 2;
@@ -149,16 +150,16 @@ const edges = (g) => {
   for (let x = 1; x < g.length; x++) {
     if (!down) {
       if (g[x] > g[max]) max = x;
-      else if (g[max] - g[x] > PROM) { if (started) cross(min, max, false); started = down = true; min = x; }
+      else if (g[max] - g[x] > prom) { if (started) cross(min, max, false); started = down = true; min = x; }
     } else if (g[x] < g[min]) min = x;
-    else if (g[x] - g[min] > PROM) { cross(max, min, true); down = false; max = x; }
+    else if (g[x] - g[min] > prom) { cross(max, min, true); down = false; max = x; }
   }
   if (down) cross(max, min, true); else if (started) cross(min, max, false);
   return [at, toBar];
 };
 
 /* zonas con pinta de EAN: muchos bordes seguidos con margen blanco a los lados, en varias filas vecinas y del mismo ancho */
-const findZones = ({ data, width: W, height: H }) => {
+export const findZones = ({ data, width: W, height: H }) => {
   const out = [], g = new Float32Array(W);
   for (const slope of [0, 0.09, -0.09]) {
     const open = [];
@@ -184,16 +185,16 @@ const findZones = ({ data, width: W, height: H }) => {
   }
   return out.filter((z) => z.rows.length >= 2).sort((u, v) => v.edges * (v.b - v.a) - u.edges * (u.b - u.a));
 };
-const avg = (l, f) => l.reduce((t, o) => t + f(o), 0) / l.length;
+export const avg = (l, f) => l.reduce((t, o) => t + f(o), 0) / l.length;
 /* centro, ancho e inclinación de una zona: la inclinación sale de cuánto se corren los bordes de una fila a otra */
-const place = (z, W) => {
+export const place = (z, W) => {
   const my = avg(z.rows, (r) => r[0]), xc = avg(z.rows, (r) => (r[1] + r[2]) / 2), w = avg(z.rows, (r) => r[2] - r[1]);
   const num = avg(z.rows, (r) => (r[0] - my) * ((r[1] + r[2]) / 2 - xc)), den = avg(z.rows, (r) => (r[0] - my) ** 2);
   const slope = z.rows.length > 4 ? Math.max(-0.2, Math.min(0.2, -num / den)) : z.slope;
   return { xc, yc: my + z.slope * (xc - W / 2), w, h: (z.y1 - z.y0) / 2 + 1, slope };
 };
 /* una franja de la etiqueta ya enderezada, promediada a lo largo de las barras. v0..v1 = altura desde el centro */
-const strip = ({ data, width: W, height: H }, { xc, yc, slope }, half, v0, v1) => {
+export const strip = ({ data, width: W, height: H }, { xc, yc, slope }, half, v0, v1) => {
   const c = 1 / Math.hypot(1, slope), sn = slope * c, n = Math.ceil(2 * half) + 1, g = new Float32Array(n), rows = Math.max(1, Math.round(v1 - v0));
   for (let i = 0; i < n; i++) {
     const u = i - half;
@@ -207,14 +208,14 @@ const strip = ({ data, width: W, height: H }, { xc, yc, slope }, half, v0, v1) =
   }
   return g;
 };
-const nearest = ([at, bar], x, dark, tol) => {
+export const nearest = ([at, bar], x, dark, tol) => {
   let best = x, d = tol;
   at.forEach((v, i) => { if (bar[i] === dark && Math.abs(v - x) < d) { d = Math.abs(v - x); best = v; } });
   return best;
 };
 
 /* img = ImageData. Devuelve el EAN o null */
-export const readBlurryEan = (img) => {
+export const readBlurryEan = (img, dbg) => {
   const votes = {}, seen = [];
   const vote = (code, n) => { if (code) votes[code] = (votes[code] || 0) + n; };
   for (const found of findZones(img)) {
@@ -223,6 +224,7 @@ export const readBlurryEan = (img) => {
     if (seen.length >= ZONES) break;
     seen.push(z);
     const half = z.w / 2 + 10 * m, k = Math.max(2, Math.min(STRIPS, Math.round((2 * z.h) / 5)));
+    if (dbg) dbg([z.xc | 0, z.yc | 0, z.w | 0, z.h | 0, +z.slope.toFixed(2)]);
     const fits = [[], []]; // del derecho y del revés (caja boca abajo)
     for (let i = 0; i < k; i++) {
       const g = strip(img, z, half, -z.h + (2 * z.h * i) / k, -z.h + (2 * z.h * (i + 1)) / k), e = edges(g);
@@ -234,7 +236,7 @@ export const readBlurryEan = (img) => {
     }
     for (const l of fits) if (l.length >= 3) {
       const t = l[0].t.map((row, i) => row.map((_, d) => avg(l, (f) => f.t[i][d])));
-      vote(readSum(t, l.filter((f) => SETS[f.k].thin).length > l.length / 2), 2);
+      vote(readSum(t, l.filter((f) => SETS[f.k].thin).length > l.length / 2, dbg), 2);
     }
   }
   const [a, b] = Object.entries(votes).sort((x, y) => y[1] - x[1]);

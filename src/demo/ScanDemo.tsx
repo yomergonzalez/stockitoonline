@@ -520,7 +520,7 @@ export default function ScanDemo() {
     ]).catch((e) => { if (e?.message === "lento") detector = new BarcodeDetector({ formats: FORMATS }); return []; });
     // si ZBar no carga, se sigue con los demás
     const zbar = (c) => readZbar(ZB, c.getContext("2d").getImageData(0, 0, c.width, c.height)).catch(() => []);
-    const reader = makeBoxReader({ canvasFor: (name) => scratch(`tick-${name}`), detect, zbar, isKnown: (c) => !!codesRef.current[c], isNew: () => newReaderRef.current });
+    const reader = makeBoxReader({ canvasFor: (name) => scratch(`tick-${name}`), detect, zbar, isKnown: (c) => !!codesRef.current[c], knownCodes: () => Object.keys(codesRef.current), isNew: () => newReaderRef.current });
     const { canvas, ctx } = reader;
     const tick = async () => {
       if (!alive) return;
