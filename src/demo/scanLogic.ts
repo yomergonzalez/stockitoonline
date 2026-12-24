@@ -314,3 +314,9 @@ export const coverage = (codes) => {
   const all = allTargets();
   return { done: all.filter((t) => have.has(targetKey(t))).length, total: all.length, missing: all.filter((t) => !have.has(targetKey(t))) };
 };
+
+/* ── Lector nuevo (24 dic 2026): encendido para todos (Yomer: «vamos a abrirlo para todos») ──
+   Los móviles de Carlos (aquí) y los de Yomer ven además el botón para volver al de siempre; lo que elijan se respeta */
+const READER_BUTTON = ["ddd24851b9450561", "baf4313df3bd2c5a"]; // hash del id, nunca el id
+export const startsNew = (saved) => saved !== "siempre";
+export const hasReaderButton = (hash) => READER_BUTTON.includes(hash);
