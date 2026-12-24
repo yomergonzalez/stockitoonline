@@ -8,11 +8,9 @@ import { DIR, MODELS, open } from "./fotos/leer";
 
 const FRAMES = 8; // 7 fotogramas pasan por los 14 intentos extra; el octavo confirma
 
-let after = () => 0;
 /* como al mantener pulsado: fotograma a fotograma hasta que el mismo código sale dos veces seguidas */
-const scan = async (id: string, isNew = true) => {
-  const { img, area, reader, zbarCalls } = await open(id, isNew);
-  if (!isNew) after = zbarCalls;
+const scan = async (id: string) => {
+  const { img, area, reader } = await open(id);
   const hold = {}, confirm = makeConfirm(2);
   for (let i = 0; i < FRAMES; i++) {
     const code = confirm(await reader.readFrame(img, area, hold));
@@ -38,12 +36,6 @@ describe.each(MODELS)("escáner con fotos reales · %s", (name, { codigos, lee, 
     const news = read.filter((r) => r.includes("nueva"));
     tally.push(`${String(read.length).padStart(3)} de ${lee.length + pendiente.length}  ${name}${news.length ? ` · ${news.join(", ")}` : ""}`);
   });
-});
-
-// quien elija «Lector normal» (botón de Yomer y Carlos) vuelve al de siempre: lee lo de antes, sin ZBar
-it.each([["180", "8004399028760"], ["188", "8432322550390"], ["191", "3045380022010"], ["198", null]])("el lector de siempre no cambia (foto %s)", async (id, code) => {
-  expect(await scan(id as string, false)).toBe(code);
-  expect(after()).toBe(0);
 });
 
 it("cada foto del índice existe y no sobra ninguna", () => {

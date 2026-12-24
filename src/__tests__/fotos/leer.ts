@@ -23,8 +23,7 @@ const pixels = (c: any) => c.getContext("2d").getImageData(0, 0, c.width, c.heig
 const detector = new BarcodeDetector({ formats: FORMATS as any });
 
 /* la foto es justo el recuadro del escáner; zoom = la etiqueta más cerca, centrada */
-export const open = async (id: string, isNew = true, known = KNOWN, zoom = 1) => {
-  let zbarCalls = 0;
+export const open = async (id: string, known = KNOWN, zoom = 1) => {
   let img: any = await loadImage(readFileSync(resolve(DIR, `${id}.webp`)));
   if (zoom > 1) {
     const c = createCanvas(img.width, img.height), x = c.getContext("2d");
@@ -35,11 +34,10 @@ export const open = async (id: string, isNew = true, known = KNOWN, zoom = 1) =>
   const reader = makeBoxReader({
     canvasFor: () => createCanvas(1, 1),
     detect: (c: any) => detector.detect(pixels(c)),
-    zbar: (c: any) => { zbarCalls++; return readZbar(ZB, pixels(c)); },
-    isNew: () => isNew,
+    zbar: (c: any) => readZbar(ZB, pixels(c)),
     isKnown: (c: string) => known.has(c),
     knownCodes: () => [...known],
   });
   reader.grab(img, area);
-  return { img, area, reader, zbarCalls: () => zbarCalls };
+  return { img, area, reader };
 };

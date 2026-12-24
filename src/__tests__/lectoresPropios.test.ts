@@ -40,7 +40,7 @@ describe("EAN de la lista", () => {
   it("tampoco en las fotos: si se quita su código de la lista, no da otro", async () => {
     const wrong: string[] = [];
     for (const [, m] of MODELS) for (const id of [...m.lee, ...m.pendiente]) {
-      const { img, area, reader } = await open(id, true, new Set(EANS.filter((c) => !m.codigos.includes(c))));
+      const { img, area, reader } = await open(id, new Set(EANS.filter((c) => !m.codigos.includes(c))));
       const code = await reader.tryStep(img, area, "known");
       if (code) wrong.push(`${id}: ${code}`);
     }
@@ -59,7 +59,7 @@ describe("EAN que no está en la lista", () => {
   });
   it("con la brida encima y la etiqueta grande no se inventa ninguno (iPhone de Yomer, 24 dic)", async () => {
     for (const id of ["167", "170"]) for (const zoom of [1.6, 2, 2.4]) {
-      const { img, area, reader } = await open(id, true, KNOWN, zoom);
+      const { img, area, reader } = await open(id, KNOWN, zoom);
       for (const step of ["box", "known", "blur", "zoom"]) {
         const code = step === "box" ? await reader.tryBox() : await reader.tryStep(img, area, step);
         expect([null, "8004399327924"]).toContain(code);
