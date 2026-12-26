@@ -91,8 +91,8 @@ describe("colores de la Pixie en la app", () => {
     const swap = () => { fireEvent.click(btn("Quitar una Pixie · De'Longhi · Azul")); fireEvent.click(btn("Añadir una Pixie · De'Longhi · Plata")); };
     swap(); fireEvent.click(btn("Descartar cambios"));
     expect(saved("conteo-actual").boxes).toEqual(boxes);
-    fireEvent.click(btn("Corregir")); swap(); fireEvent.click(btn("Registrar cambios"));
-    await screen.findByText("Cambios registrados");
+    fireEvent.click(btn("Corregir")); swap(); fireEvent.click(btn("Guardar cambios"));
+    await screen.findByText("Cambios guardados");
     expect(saved("conteo-historial").map((h) => [h.total, h.boxes.fuera[KEY]])).toEqual([[8, { Azul: 2, Plata: 3 }]]);
   });
 
