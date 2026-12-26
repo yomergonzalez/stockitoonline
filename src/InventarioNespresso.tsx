@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { MachineIcon } from "./machines";
 import { setUpdateBusy, updateWhenFree } from "./autoUpdate";
 import { useNewScreen } from "./demo/pantallaNueva";
-import { Home, Registered, AgainSheet, ManualBar } from "./flujoNuevo";
+import { Home, HistoryPage, Registered, AgainSheet, ManualBar } from "./flujoNuevo";
 import { addTo, tallyOf } from "./stock";
 import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode, Bookmark, WhatsApp, Copy, Picture } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
@@ -579,6 +579,7 @@ export default function InventarioNespresso() {
   const [showReset, setShowReset] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [openEntry, setOpenEntry] = useState(null);
+  const [entryDirect, setEntryDirect] = useState(false); // conteo abierto desde la portada: «atrás» vuelve allí, no a la lista
   const [removeExtraName, setRemoveExtraName] = useState(null);
   const [addingExtra, setAddingExtra] = useState(false);
   const [newName, setNewName] = useState("");
@@ -2205,7 +2206,7 @@ export default function InventarioNespresso() {
     <>
     <style>{SHELL_CSS}</style>
     {splash && <Splash />}
-    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}${showMenu || showHistory || showSummary || showHidden || showReview ? " st-covered" : ""}`}>
+    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}${showMenu || (showHistory && !flow) || showSummary || showHidden || showReview ? " st-covered" : ""}`}>
       {/* fondo para el cristal: dos manchas suaves de ciruela y arena */}
       <div aria-hidden="true" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
         <div style={{ position: "absolute", width: 520, height: 520, left: -220, top: 400, background: "radial-gradient(closest-side, rgba(201,163,188,0.55) 0%, rgba(201,163,188,0.55) 32%, rgba(201,163,188,0.275) 66%, rgba(201,163,188,0) 100%)" }} />
@@ -2213,19 +2214,26 @@ export default function InventarioNespresso() {
         <div style={{ position: "absolute", width: 480, height: 480, left: -170, bottom: -150, background: "radial-gradient(closest-side, rgba(181,138,168,0.45) 0%, rgba(181,138,168,0.45) 32%, rgba(181,138,168,0.225) 66%, rgba(181,138,168,0) 100%)" }} />
       </div>
 
-      {flow && page === "inicio" && (
+      {flow && showHistory && (
+        <HistoryPage entries={visibleHistory} openId={openEntry} direct={entryDirect} home={page === "mano" ? "Volver" : "Inicio"} asking={confirmDel} pending={(e) => !!(SHEETS_URL && nick && !e.synced && syncState !== "syncing")}
+          unnamed={!!SHEETS_URL && !nick} onName={() => { setNickDraft(""); setShowNick(true); }}
+          onOpen={(id) => { setEntryDirect(false); setOpenEntry(id); }} onBack={() => setOpenEntry(null)} onHome={() => { setShowHistory(false); setOpenEntry(null); }}
+          onFix={(e) => (isSaved && e.id === lastEntry.id ? () => { setShowHistory(false); setOpenEntry(null); openPage("resumen"); } : null)}
+          onDelete={(id) => askOrDelete(id, () => { setOpenEntry(null); if (entryDirect) setShowHistory(false); })} />
+      )}
+      {flow && !showHistory && page === "inicio" && (
         <Home entry={lastEntry} hidden={prefs.hidden} left={left} onLeft={() => (scanLeft > 0 ? openScanner() : openPage("resumen"))} done={done} onDone={() => setDone("")} wa={wa} onCount={startCount}
-          onEntry={() => { if (isSaved) openPage("resumen"); else { setShowHistory(true); setOpenEntry(lastEntry.id); track("historyOpens"); } }}
+          onEntry={() => { if (isSaved) openPage("resumen"); else { setShowHistory(true); setEntryDirect(true); setOpenEntry(lastEntry.id); track("historyOpens"); } }}
           onHistory={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} />
       )}
-      {flow && page === "resumen" && (
+      {flow && !showHistory && page === "resumen" && (
         <Registered counts={allCounts} extras={allExtras} hidden={prefs.hidden} total={grandTotal} savedAt={isSaved ? lastEntry.at : null} fixing={unsaved} byHand={by === "mano"}
           onChange={adjust} onHome={() => openPage("inicio")} onGoOn={() => (by === "mano" ? openPage("mano") : backToScanner())} onDiscard={discardFix}
           onRegister={withName(registerAndGo)} wa={wa} onCopy={withName(() => copySummary())} copied={copied} onImage={withName(() => shareImage())} imaged={imgDone}
           unnamed={!nick} onName={() => { setNickDraft(""); setShowNick(true); }} />
       )}
       {flow && askAgain && lastEntry && <AgainSheet entry={lastEntry} onClose={() => setAskAgain(false)} onAdd={() => { setAskAgain(false); openScanner(); }} onNew={() => { setAskAgain(false); startNew(); }} />}
-      {(!flow || page === "mano") && <div ref={scrollRef} className="st-under flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(112px + ${SAFE_BOTTOM})` }}>
+      {(!flow || (page === "mano" && !showHistory)) && <div ref={scrollRef} className="st-under flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(112px + ${SAFE_BOTTOM})` }}>
       <div className="max-w-md mx-auto" style={{ paddingBottom: 96 }}>
         {/* Cabecera */}
         {/* compacta (Yomer, 20 dic): marca y revisados en una fila, total más pequeño, pastillas más bajas */}
@@ -2347,7 +2355,7 @@ export default function InventarioNespresso() {
               <span style={{ fontSize: 14.5, fontWeight: 650 }}>Conteo nuevo, empieza en 0</span>
               <span style={{ fontSize: 13, color: MUTED }}>El del {new Date(freshFrom.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} (<span className="st-num">{freshFrom.total}</span> máq.) está en {flow ? "el Historial" : HIST}.</span>
             </span>
-            <button onClick={() => { setShowHistory(true); setOpenEntry(freshFrom.id); setFreshFrom(null); }} className="linkbtn rounded-full flex-shrink-0"
+            <button onClick={() => { setShowHistory(true); setEntryDirect(true); setOpenEntry(freshFrom.id); setFreshFrom(null); }} className="linkbtn rounded-full flex-shrink-0"
               style={{ height: 34, padding: "0 12px", fontSize: 13, fontWeight: 600, border: `1px solid ${LINE}`, color: INK, background: "transparent" }}>Ver</button>
             <button onClick={() => setFreshFrom(null)} aria-label="Cerrar aviso" className="linkbtn rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 34, height: 34, color: MUTED, background: "transparent" }}><X size={16} /></button>
           </div>
@@ -2473,7 +2481,7 @@ export default function InventarioNespresso() {
       {/* Aviso de deshacer: no sale con la hoja de un modelo abierta (taparía sus contadores; ahí el − ya corrige) */}
       {undo && !openModel && (
         <div className="fixed left-0 right-0 px-4 pointer-events-none"
-          style={showSummary || showHistory
+          style={showSummary || (showHistory && !flow)
             ? { zIndex: 60, top: "calc(12px + env(safe-area-inset-top, 0px))" }
             : { zIndex: 60, bottom: `calc(108px + ${SAFE_BOTTOM})` }}>
           <div role="status" className="toast pointer-events-auto max-w-md mx-auto rounded-full flex items-center gap-2.5"
@@ -2488,7 +2496,7 @@ export default function InventarioNespresso() {
       )}
 
       {/* Barra inferior */}
-      {flow ? page === "mano" && (
+      {flow ? page === "mano" && !showHistory && (
         <div className="st-under absolute left-0 right-0 bottom-0 z-20" style={{ padding: "34px 12px 0", paddingBottom: `calc(12px + ${SAFE_BOTTOM})`, background: "linear-gradient(rgba(236,232,227,0), rgba(236,232,227,.85) 55%, #ECE8E3)", pointerEvents: "none" }}>
           <div className="max-w-md mx-auto" style={{ pointerEvents: "auto" }}><ManualBar total={grandTotal + extrasTotal} onHome={() => openPage("inicio")} onReview={() => openPage("resumen")} /></div>
         </div>
@@ -2897,7 +2905,7 @@ export default function InventarioNespresso() {
       })()}
 
       {/* Historial */}
-      {showHistory && (() => {
+      {showHistory && !flow && (() => {
         const idx = visibleHistory.findIndex((h) => h.id === openEntry);
         const entry = idx >= 0 ? visibleHistory[idx] : null;
         const close = () => { setShowHistory(false); setOpenEntry(null); };

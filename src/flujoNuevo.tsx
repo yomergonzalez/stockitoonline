@@ -2,11 +2,11 @@
 /* Flujo nuevo (Yomer, 26 dic 2026): portada con el último conteo para consultar, escanear como forma principal de contar y
    un resumen para revisar que acaba en «Registrar», el único guardado, y vuelve a la portada. Solo lo ven los móviles que tienen la pantalla nueva del escáner
    (useNewScreen en demo/pantallaNueva.tsx). Aquí solo hay pantallas: los datos y el guardado siguen en InventarioNespresso. */
-import { useState } from "react";
-import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCounterClockwise, Copy, DotsThree, GearSix, Image as ImageIcon, MagnifyingGlass, Minus, PencilSimple, Plus, WhatsappLogo, X } from "@phosphor-icons/react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCounterClockwise, Copy, DotsThree, GearSix, Image as ImageIcon, MagnifyingGlass, Minus, PencilSimple, Plus, Trash, User, WhatsappLogo, X } from "@phosphor-icons/react";
 import { CATEGORIES, isHiddenIn, swatchFor } from "./InventarioNespresso";
 import { MachineIcon } from "./machines";
-import { COLOR_GROUPS, brandLabel, byModel, byStock, findStock, stockRows, variantsOf, whenLabel } from "./stock";
+import { COLOR_GROUPS, allRows, brandLabel, byModel, byStock, changesBetween, findStock, sameStock, stockRows, variantsOf, whenLabel } from "./stock";
 
 const C = { bg: "#ECE8E3", ink: "#1E1A1D", muted: "#625A60", faint: "#8C8389", accent: "#5E2750", green: "#2E6B3C", warn: "#B7791F" };
 const LINE = "1px solid rgba(30,26,29,.07)";
@@ -35,16 +35,21 @@ const Pic = ({ r, size = 44 }) => (
 );
 const fullName = (r) => [r.model, brandLabel(r.brand), r.color].filter(Boolean).join(" · ");
 
-/* página con cabecera fija arriba, lista que se desliza y lo flotante abajo */
-const Page = ({ label, top, floor, children }) => (
+/* página con cabecera fija arriba, lista que se desliza y lo flotante abajo (si hay). `keep`: ref con el scroll, para volver al mismo sitio */
+const Page = ({ label, top, floor, keep, view, children }) => {
+  const list = useRef(null);
+  useLayoutEffect(() => { if (keep && list.current) list.current.scrollTop = keep.current; }, []);
+  useLayoutEffect(() => { if (view && list.current) list.current.scrollTop = 0; }, [view]); // al cambiar de vista, desde arriba
+  return (
   <main aria-label={label} className="flex flex-col" style={{ position: "relative", zIndex: 1, flex: 1, minHeight: 0, width: "100%", maxWidth: 480, margin: "0 auto", color: C.ink }}>
     <div className="flex flex-col flex-shrink-0" style={{ padding: "calc(8px + env(safe-area-inset-top, 0px)) 14px 0", gap: 10 }}>{top}</div>
-    <div className="st-under" style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: `10px 14px calc(124px + ${SAFE})` }}>{children}</div>
-    <div className="st-under" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: `40px 14px calc(14px + ${SAFE})`, pointerEvents: "none", background: "linear-gradient(rgba(236,232,227,0), rgba(236,232,227,.8) 60%, #ECE8E3 92%)" }}>
+    <div ref={list} onScroll={keep ? (e) => { keep.current = e.currentTarget.scrollTop; } : undefined} className="st-under" style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: `10px 14px calc(${floor ? 124 : 32}px + ${SAFE})` }}>{children}</div>
+    {floor && <div className="st-under" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: `40px 14px calc(14px + ${SAFE})`, pointerEvents: "none", background: "linear-gradient(rgba(236,232,227,0), rgba(236,232,227,.8) 60%, #ECE8E3 92%)" }}>
       <div style={{ pointerEvents: "auto" }}>{floor}</div>
-    </div>
+    </div>}
   </main>
-);
+  );
+};
 
 /* un bloque por modelo (Yomer, 26 dic: en una lista seguida los modelos no se distinguían). El nombre y el total del modelo
    mandan; dentro van sus colores. Con una sola variante sin color, todo cabe en la cabecera */
@@ -95,6 +100,145 @@ function ModelCard({ g, onPick, onChange }) {
   );
 }
 const Models = ({ groups, ...rest }) => <div className="flex flex-col" style={{ gap: 10 }}>{groups.map((g) => <ModelCard key={g.id} g={g} {...rest} />)}</div>;
+
+/* ───────── Un conteo registrado se ve de dos formas (Yomer, 26 dic 2026): «En stock», solo lo que hay, y «GESIMO»,
+   todas las casillas del formulario en su orden, también los ceros, para copiarlas a mano ───────── */
+const VIEWS = [["stock", "En stock"], ["gesimo", "GESIMO"]];
+const ViewTabs = ({ view, onView }) => (
+  <div role="group" aria-label="Qué mostrar" className="flex" style={{ padding: 3, borderRadius: 99, background: "rgba(30,26,29,.08)" }}>
+    {VIEWS.map(([id, label]) => (
+      <button key={id} aria-pressed={view === id} onClick={() => onView(id)} className="linkbtn"
+        style={{ flex: 1, height: 40, borderRadius: 99, fontSize: 15, fontWeight: 600, ...(view === id ? WHITE : { background: "transparent", color: C.muted, border: "1px solid transparent" }) }}>{label}</button>
+    ))}
+  </div>
+);
+
+function GesimoList({ counts, extras }) {
+  const groups = byModel(allRows(counts, extras));
+  const sections = [...CATEGORIES.map((c) => ({ id: c.id, name: c.name })), { id: "otros", name: "Otros productos" }]
+    .map((s) => ({ ...s, groups: groups.filter((g) => g.cat === s.id) })).filter((s) => s.groups.length);
+  const tone = (n) => (n ? C.ink : "#767076");
+  return (
+    <div className="flex flex-col" style={{ gap: 18 }}>
+      {sections.map((s) => (
+        <section key={s.id} aria-label={s.name}>
+          <div className="flex items-baseline justify-between" style={{ padding: "0 16px 8px", fontSize: 17, fontWeight: 700 }}>
+            <h3 style={{ margin: 0, fontSize: "inherit", fontWeight: "inherit" }}>{s.name}</h3>
+            <span style={num}>{s.groups.reduce((t, g) => t + g.n, 0)}</span>
+          </div>
+          <div style={{ ...CARD, background: "#fff", padding: "2px 16px" }}>
+            {s.groups.map((g, i) => {
+              const single = g.cat === "otros";
+              return (
+                <div key={g.id} style={{ padding: "9px 0", borderTop: i ? "1px solid rgba(30,26,29,.12)" : "none" }}>
+                  <div className="flex items-baseline justify-between" style={{ gap: 10, minHeight: 28, fontSize: 16.5, fontWeight: 700, color: tone(g.n) }}><span className="truncate">{g.model}</span><span style={num}>{g.n}</span></div>
+                  {!single && g.rows.map((r, k) => (
+                    <div key={r.key} className="flex items-center" style={{ minHeight: 31, fontSize: 15, color: tone(r.n) }}>
+                      <span style={{ width: 92, flexShrink: 0, color: tone(g.rows.some((x) => x.brand === r.brand && x.n)) }}>{k === 0 || g.rows[k - 1].brand !== r.brand ? brandLabel(r.brand) : ""}</span>
+                      <span className="flex items-center" style={{ flex: 1, minWidth: 0, gap: 8 }}>{r.color && <><Dot name={r.color} size={12} /><span className="truncate">{r.color}</span></>}</span>
+                      <span style={{ fontSize: 16.5, fontWeight: r.n ? 650 : 500, ...num }}>{r.n}</span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/* ───────── Historial: los conteos registrados, por meses; cada uno dice qué cambió desde el anterior ───────── */
+const monthOf = (iso) => { const m = new Date(iso).toLocaleDateString("es-ES", { month: "long", year: "numeric" }).replace(` de ${new Date().getFullYear()}`, ""); return m[0].toUpperCase() + m.slice(1); };
+const dayOf = (iso) => { const w = whenLabel(iso); const i = w.lastIndexOf(", "); return [w[0].toUpperCase() + w.slice(1, i), w.slice(i + 2)]; };
+const signed = (d) => (d > 0 ? `+${d}` : `−${-d}`);
+const CHANGES_MAX = 3;
+
+export function HistoryPage({ entries, openId, direct, home, pending, unnamed, onName, onOpen, onBack, onHome, onFix, onDelete, asking }) {
+  const keep = useRef(0);
+  const entry = entries.find((e) => e.id === openId);
+  if (entry) return <EntryPage key={entry.id} entry={entry} back={direct ? home : "Historial"} onBack={direct ? onHome : onBack} onFix={onFix(entry)} onDelete={() => onDelete(entry.id)} asking={asking === entry.id} pending={pending(entry)} />;
+  const months = [];
+  entries.forEach((e, i) => {
+    const name = monthOf(e.at);
+    if (!months.length || months[months.length - 1].name !== name) months.push({ name, items: [] });
+    months[months.length - 1].items.push({ e, prev: entries[i + 1] });
+  });
+  return (
+    <Page key="lista" label="Historial" keep={keep} top={<>
+      <div className="flex items-center" style={{ height: 40 }}><Glass onClick={onHome} style={{ gap: 4, height: 40, padding: "0 16px 0 11px", fontSize: 14.5, fontWeight: 600 }}><CaretLeft size={14} weight="bold" /> {home}</Glass></div>
+      <h1 style={{ margin: 0, padding: "2px 4px 0", fontSize: 30, fontWeight: 700, letterSpacing: "-.025em", lineHeight: 1.15 }}>Historial</h1>
+      {unnamed && entries.length > 0 && (
+        <button onClick={onName} className="linkbtn flex items-center" style={{ ...CARD, gap: 10, padding: "11px 16px 11px 12px", textAlign: "left", color: C.ink }}>
+          <User size={20} style={{ flexShrink: 0 }} /><span style={{ flex: 1, fontSize: 14.5, lineHeight: 1.35 }}>Sin nombre, solo están en este móvil</span><b style={{ fontSize: 14.5, fontWeight: 650, color: C.accent }}>Poner nombre</b>
+        </button>
+      )}
+    </>}>
+      {!entries.length && (
+        <section style={{ ...CARD, padding: "22px 20px" }}><p style={{ margin: 0, fontSize: 16.5, lineHeight: 1.45 }}>Todavía no hay conteos. Aparecen aquí al registrarlos.</p></section>
+      )}
+      {months.map((m, i) => (
+        <section key={m.name} aria-label={m.name} style={{ marginTop: i ? 22 : 0 }}>
+          <h2 style={{ margin: 0, padding: "0 6px 9px", fontSize: 16, fontWeight: 650 }}>{m.name}</h2>
+          <div className="flex flex-col" style={{ gap: 10 }}>
+            {m.items.map(({ e, prev }) => {
+              const [day, time] = dayOf(e.at);
+              const all = prev ? changesBetween(e, prev) : [];
+              const shown = all.length === CHANGES_MAX + 1 ? all.length : CHANGES_MAX; // «y 1 más» ocupa lo mismo que decirlo
+              return (
+                <button key={e.id} onClick={() => onOpen(e.id)} aria-label={`${day}, ${time}: ${nMachines(e.total)}`} className="linkbtn flex items-center w-full" style={{ ...CARD, gap: 10, padding: "13px 12px 13px 16px", textAlign: "left", color: C.ink }}>
+                  <span className="flex flex-col" style={{ flex: 1, minWidth: 0, gap: 8 }}>
+                    <span className="flex items-baseline" style={{ gap: 7 }}><b style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-.015em" }}>{day}</b><span style={{ fontSize: 14.5, color: C.muted, ...num }}>{time}</span></span>
+                    {prev && (
+                      <span className="flex flex-wrap" style={{ gap: "3px 12px", fontSize: 14.5 }}>
+                        {!all.length && (sameStock(e, prev) ? "Igual que el anterior" : "Solo cambian colores")}
+                        {all.slice(0, shown).map((c) => <span key={c.model} style={{ whiteSpace: "nowrap" }}>{c.model} <b style={{ fontWeight: 650, color: c.d > 0 ? C.green : "#A3402F", ...num }}>{signed(c.d)}</b></span>)}
+                        {all.length > shown && <span style={{ color: C.muted }}>y {all.length - shown} más</span>}
+                      </span>
+                    )}
+                    {pending(e) && <span className="flex items-center" style={{ gap: 6, fontSize: 14 }}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 8, background: C.warn }} />Sin enviar a Sheets</span>}
+                  </span>
+                  <span style={{ fontSize: 30, fontWeight: 700, letterSpacing: "-.03em", lineHeight: 1, ...num }}>{e.total}</span>
+                  <CaretRight size={14} weight="bold" color={C.faint} style={{ flexShrink: 0 }} />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+      {entries.length > 0 && <p style={{ margin: "18px 6px 0", fontSize: 14, color: C.muted }}>Esta lista es de este móvil: nadie más la ve.</p>}
+    </Page>
+  );
+}
+
+function EntryPage({ entry, back, onBack, onFix, onDelete, asking, pending }) {
+  const [view, setView] = useState("stock");
+  const groups = byModel(allRows(entry.counts, entry.extras).filter((r) => r.n > 0));
+  const z = entry.zoneTotals;
+  const [day, time] = dayOf(entry.at);
+  return (
+    <Page label="Conteo registrado" view={view} top={<>
+      <div className="flex items-center" style={{ height: 40, gap: 8 }}>
+        <Glass onClick={onBack} style={{ marginRight: "auto", gap: 4, height: 40, padding: "0 16px 0 11px", fontSize: 14.5, fontWeight: 600 }}><CaretLeft size={14} weight="bold" /> {back}</Glass>
+        {onFix && !asking && <Glass onClick={onFix} style={{ gap: 6, height: 40, padding: "0 15px 0 12px", fontSize: 14.5, fontWeight: 600 }}><PencilSimple size={16} weight="bold" />Corregir</Glass>}
+        <Glass onClick={onDelete} aria-label={asking ? "Confirmar: eliminar este conteo" : "Eliminar este conteo"} style={{ gap: 6, minWidth: 40, height: 40, padding: asking ? "0 15px 0 12px" : 0, fontSize: 14.5, fontWeight: 650, ...(asking ? { color: "#A3402F" } : {}) }}><Trash size={18} />{asking && "¿Eliminar?"}</Glass>
+      </div>
+      <div style={{ padding: "4px 4px 2px" }}>
+        <div className="flex items-baseline" style={{ gap: 10 }}>
+          <span style={{ ...big(76), lineHeight: 0.9, letterSpacing: "-.03em" }}>{entry.total}</span>
+          <span style={big(20, true)}>{entry.total === 1 ? "máquina" : "máquinas"}</span>
+          <span style={{ marginLeft: "auto", textAlign: "right", fontSize: 14, lineHeight: 1.4, whiteSpace: "nowrap" }}><b style={{ display: "block", fontSize: 16, fontWeight: 650 }}>{day}</b><span style={{ color: C.muted, ...num }}>{time}</span></span>
+        </div>
+        {z && z.dentro > 0 && z.fuera > 0 && <div style={{ marginTop: 8, fontSize: 14.5, ...num }}>Mostrador <b style={{ fontWeight: 650 }}>{z.fuera}</b> · Depósito <b style={{ fontWeight: 650 }}>{z.dentro}</b></div>}
+        {pending && <div className="flex items-center" style={{ marginTop: 8, gap: 6, fontSize: 14 }}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 8, background: C.warn }} />Sin enviar a Sheets</div>}
+      </div>
+      <ViewTabs view={view} onView={setView} />
+    </>}>
+      {view === "gesimo" ? <GesimoList counts={entry.counts} extras={entry.extras} /> : groups.length ? <Models groups={groups} /> : <p style={{ margin: 0, padding: "8px 6px", fontSize: 16 }}>Este conteo no tiene ninguna máquina.</p>}
+    </Page>
+  );
+}
 
 /* ───────── Portada: el último conteo, para consultar ───────── */
 export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, onEntry, onHistory, onMenu }) {
@@ -231,6 +375,8 @@ export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, o
 export function Registered({ counts, extras, hidden, total, savedAt, fixing, byHand, onChange, onHome, onGoOn, onDiscard, onRegister, wa, onCopy, copied, onImage, imaged, unnamed, onName }) {
   const [edit, setEdit] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [view, setView] = useState("stock"); // solo cuando ya está registrado: antes, lo que toca es revisar
+  const gesimo = !!savedAt && !edit && view === "gesimo";
   const [seen, setSeen] = useState({}); // lo que se baja a 0 corrigiendo sigue a la vista hasta «Listo»
   const rows = stockRows(counts, extras, hidden).filter((r) => r.n > 0 || (edit && seen[r.key]));
   const groups = byModel(rows);
@@ -238,7 +384,7 @@ export function Registered({ counts, extras, hidden, total, savedAt, fixing, byH
   const pill = { gap: 6, height: 38, padding: "0 14px 0 11px", borderRadius: 99, fontSize: 14.5, fontWeight: 600 };
   return (
     <>
-      <Page label="Resumen" top={<>
+      <Page label="Resumen" view={gesimo ? "gesimo" : "stock"} top={<>
         <div className="flex items-center justify-between" style={{ height: 40 }}>
           {savedAt || fixing
             ? <Glass onClick={onHome} style={{ gap: 4, height: 40, padding: "0 16px 0 11px", fontSize: 14.5, fontWeight: 600 }}><CaretLeft size={14} weight="bold" /> Inicio</Glass>
@@ -260,13 +406,14 @@ export function Registered({ counts, extras, hidden, total, savedAt, fixing, byH
           </div>
           {savedAt && unnamed && <button onClick={onName} className="linkbtn" style={{ marginTop: 6, minHeight: 32, fontSize: 14.5, fontWeight: 600, color: C.accent }}>Está sin nombre, solo en este móvil. Poner nombre</button>}
         </div>
-        <div className="flex items-center" style={{ gap: 8, padding: "0 2px 0 4px" }}>
+        {savedAt && !edit && <ViewTabs view={view} onView={setView} />}
+        {!gesimo && <div className="flex items-center" style={{ gap: 8, padding: "0 2px 0 4px" }}>
           <b style={{ marginRight: "auto", fontSize: 15.5, fontWeight: 650, ...num }}>{nModels(groups.filter((g) => g.n).length)}</b>
           {edit
             ? <button onClick={() => { setEdit(false); setSeen({}); }} className="linkbtn flex items-center" style={{ ...pill, padding: "0 16px", ...DARK }}>Listo</button>
             : <button onClick={() => setEdit(true)} className="linkbtn flex items-center" style={{ ...pill, ...WHITE }}><PencilSimple size={16} weight="bold" />Corregir</button>}
           <button onClick={() => setAdding(true)} className="linkbtn flex items-center" style={{ ...pill, ...WHITE }}><Plus size={16} weight="bold" />Añadir</button>
-        </div>
+        </div>}
       </>} floor={savedAt ? (
         <div className="flex" style={{ gap: 9 }}>
           <Glass as="a" href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" aria-label="Enviar por WhatsApp" style={share}><WhatsappLogo size={22} />WhatsApp</Glass>
@@ -276,7 +423,7 @@ export function Registered({ counts, extras, hidden, total, savedAt, fixing, byH
       ) : (
         <Glass plum onClick={onRegister} disabled={!total && !fixing} style={{ width: "100%", height: 62, gap: 8, fontSize: 17, fontWeight: 650 }}><Check size={20} weight="bold" />{fixing ? "Registrar cambios" : `Registrar ${nMachines(total)}`}</Glass>
       )}>
-        <Models groups={groups} onChange={edit ? (r, d) => { setSeen((s) => ({ ...s, [r.key]: true })); onChange(r, d); } : null} />
+        {gesimo ? <GesimoList counts={counts} extras={extras} /> : <Models groups={groups} onChange={edit ? (r, d) => { setSeen((s) => ({ ...s, [r.key]: true })); onChange(r, d); } : null} />}
       </Page>
       {adding && <AddSheet hidden={hidden} onClose={() => setAdding(false)} onAdd={(t, n) => { setAdding(false); onChange(t, n); }} />}
     </>

@@ -21,13 +21,14 @@ export const COLOR_GROUPS = [
 const EXTRA_CAT = "otros";
 export const brandLabel = (id) => (BRANDS.find((b) => b.id === id) || {}).label || "";
 
-/* todas las máquinas con su cantidad; las de modelos ocultos solo si hay alguna. Los «otros productos», al final */
-export const stockRows = (counts, extras = [], hidden = {}) => [
-  ...allTargets()
-    .map((t) => ({ ...t, key: targetKey(t), n: Number(counts?.[t.cat]?.[t.model]?.[t.brand]?.[t.color]) || 0 }))
-    .filter((r) => r.n > 0 || !isHiddenIn(hidden, `${r.cat}/${r.model}`)),
+/* todas las máquinas con su cantidad, también las ocultas y las que están a 0: la vista «GESIMO». Los «otros productos», al final */
+export const allRows = (counts, extras = []) => [
+  ...allTargets().map((t) => ({ ...t, key: targetKey(t), n: Number(counts?.[t.cat]?.[t.model]?.[t.brand]?.[t.color]) || 0 })),
   ...(extras || []).filter((e) => e.name).map((e) => ({ cat: EXTRA_CAT, model: e.name, brand: "", color: "", key: `${EXTRA_CAT}/${e.name}`, n: Number(e.qty) || 0 })),
 ];
+/* lo mismo, pero los modelos ocultos solo salen si hay alguna */
+export const stockRows = (counts, extras = [], hidden = {}) =>
+  allRows(counts, extras).filter((r) => r.n > 0 || r.cat === EXTRA_CAT || !isHiddenIn(hidden, `${r.cat}/${r.model}`));
 
 /* un grupo por modelo, en el orden de GESIMO */
 export const byModel = (rows) => {
@@ -43,6 +44,25 @@ export const byModel = (rows) => {
 /* de más a menos; los otros productos siguen al final */
 export const byStock = (groups) => groups.map((g) => ({ ...g, rows: [...g.rows].sort((a, b) => b.n - a.n) }))
   .sort((a, b) => (a.cat === EXTRA_CAT) - (b.cat === EXTRA_CAT) || b.n - a.n);
+
+/* qué modelos cambiaron de un conteo a otro, lo que más cambió primero: [{ model, d }] */
+export const changesBetween = (now, before) => {
+  const totals = (e) => byModel(allRows(e.counts, e.extras));
+  const old = new Map(totals(before).map((g) => [g.id, g]));
+  const out = [];
+  for (const g of totals(now)) {
+    out.push({ model: g.model, d: g.n - (old.get(g.id)?.n || 0) });
+    old.delete(g.id);
+  }
+  for (const g of old.values()) out.push({ model: g.model, d: -g.n }); // otro producto que ya no está
+  return out.filter((c) => c.d).sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+};
+
+/* los mismos modelos pueden sumar igual con otros colores o marcas */
+export const sameStock = (a, b) => {
+  const flat = (e) => JSON.stringify(allRows(e.counts, e.extras).filter((r) => r.n).map((r) => [r.key, r.n]).sort());
+  return flat(a) === flat(b);
+};
 
 /* sin tildes ni género ni plural: «amarillo», «Amarillas» y «amarilla» buscan lo mismo */
 const stem = (w) => (w.length > 3 ? w.replace(/(as|os|es|a|o|s)$/, "") : w);
