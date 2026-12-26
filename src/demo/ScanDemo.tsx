@@ -23,7 +23,7 @@ import { BACK_TO_SCAN, backToScan, openZone } from "../stock";
 import { boxesToCount, bumpBox, catalogOf, fitBoxes, sameBoxes, splitBoxes } from "../boxColors";
 import { assignRest, bumpZone, fitScan, moveZone, noZones, otherZone, restOf, zonesToCount } from "./zonas";
 import { dropQuery, goHome, nav, query, useBack, useBackLayer } from "../atras";
-import { CAM_SIZE, camClosed, closeCam, openCam, opensAlone } from "./camara";
+import { CAM_SIZE, camClosed, closeCam, noCamText, openCam, opensAlone } from "./camara";
 import { Lens, ScanList, ZONES, setScreen, useCamLayout, useNewScreen } from "./pantallaNueva";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
@@ -547,7 +547,7 @@ export default function ScanDemo() {
     } catch (e) {
       report("error", `camara ${e?.name || ""} ${e?.message || ""}`.trim());
       setCam("error");
-      setCamErr(e?.name === "NotAllowedError" ? "No hay permiso para la cámara. En Safari: «aA» › Ajustes del sitio web › Cámara › Permitir. O sigue contando a mano." : "No se pudo abrir la cámara. Sigue contando a mano.");
+      setCamErr(e?.name === "NotAllowedError" ? noCamText() : "No se pudo abrir la cámara. Sigue contando a mano.");
     } finally { startingRef.current = false; }
   };
 
