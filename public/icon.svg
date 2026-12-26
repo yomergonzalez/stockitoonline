@@ -1,6 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#5E2750"/>
-  <g transform="translate(128 136) scale(8)" stroke-width="3.2" stroke-linecap="round" fill="none">
+  <defs>
+    <radialGradient id="p" cx=".5" cy=".28" r=".85"><stop offset="0" stop-color="#7A3A69"/><stop offset="1" stop-color="#54214A"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#p)"/>
+  <path d="M102 164V122Q102 102 122 102H164M348 102H390Q410 102 410 122V164M410 348V390Q410 410 390 410H348M164 410H122Q102 410 102 390V348" fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round"/>
+  <g transform="translate(148.8 151) scale(7)" stroke-width="3.2" stroke-linecap="round" fill="none">
     <path d="M5 4v22M12 4v22M19 4v22M26 4v22" stroke="#FFFFFF"/>
     <path d="M2 22 30 8" stroke="#E2B9D4" stroke-width="3.4"/>
   </g>
