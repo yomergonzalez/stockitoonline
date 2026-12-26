@@ -2,6 +2,7 @@
 /* Stockito · escáner de cajas (prototipo). Vive en /demo/. Lo escaneado se guarda aparte
    (scan-demo-*) hasta que se pulsa «Sumar al conteo», que lo suma a la zona elegida del conteo
    de la app (conteo-actual) y abre la app. */
+import { SheetHead } from "../cristal";
 import { useEffect, useRef, useState } from "react";
 import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
@@ -1553,7 +1554,7 @@ function AssignSheet({ code, onPick, onSkip }) {
   return (
     <BottomSheet onClose={poke} label="Código nuevo">
       <div key={nudge} className={nudge ? "sd-shake" : ""}>
-      <div className="flex items-center" style={{ gap: 10 }}>
+      <SheetHead><div className="flex items-center" style={{ gap: 10 }}>
         {model && (
           <button onClick={() => setModel(null)} aria-label="Volver a modelos" className="flex items-center justify-center flex-shrink-0"
             style={{ width: 36, height: 36, borderRadius: 999, color: C.ink, ...WHITE_GLASS }}><CaretLeft size={18} weight="bold" /></button>
@@ -1570,7 +1571,7 @@ function AssignSheet({ code, onPick, onSkip }) {
             {model ? <>{model.model} <span style={{ fontSize: 15, fontFamily: "inherit", fontWeight: 500, color: C.muted }}>· {catName}</span></> : "¿Qué modelo es?"}
           </h2>
         </div>
-      </div>
+      </div></SheetHead>
       <p style={{ fontSize: 13, color: C.muted, marginTop: 6, fontVariantNumeric: "tabular-nums" }}>
         {model ? "Toca la marca y el color de la caja." : <>Código {code}. Se recordará en todos los móviles.</>}
       </p>
