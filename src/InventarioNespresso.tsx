@@ -6,6 +6,7 @@ import { Home, HistoryPage, Registered, AgainSheet, ManualBar } from "./flujoNue
 import { BACK_TO_SCAN, addTo } from "./stock";
 import { allBoxes, boxSum, bumpBox, catalogOf, fitZones, sameBoxes } from "./boxColors";
 import { targetKey } from "./demo/scanLogic";
+import { SheetScroll } from "./cristal";
 import { Ayuda, Avisos } from "./ayuda/Ayuda";
 import { closeProblem, listProblems, sendProblem } from "./ayuda/avisos";
 import { becomeHome, goHome, nav, useBack, useBackLayer } from "./atras";
@@ -548,7 +549,7 @@ function Sheet({ onClose, children, label, full = false, z = 40 }) {
       <div role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()}
         className="st-sheet w-full max-w-md flex flex-col overflow-hidden"
         style={{ background: PAPER, color: INK, borderRadius: "24px 24px 0 0", maxHeight: full ? "94dvh" : "90dvh", height: full ? "94dvh" : "auto", boxShadow: "0 -8px 30px rgba(0,0,0,.18)" }}>
-        <div aria-hidden="true" className="flex-shrink-0 self-center rounded-full" style={{ width: 40, height: 5, background: LINE, marginTop: 8 }} />
+        <div aria-hidden="true" className="flex-shrink-0 self-center rounded-full" style={{ width: 40, height: 5, background: LINE, marginTop: 8, position: "relative", zIndex: 20 }} />
         {children}
       </div>
     </div>
@@ -1979,6 +1980,7 @@ export default function InventarioNespresso() {
     .app-shell { height: 100vh; height: 100dvh; }
     /* con una hoja grande abierta, el cristal de detrás no se ve (queda bajo el velo): sin desenfoque, Safari pinta mucho menos */
     .st-covered .st-under, .st-covered .st-under * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+    .st-covered .st-under .st-veil { background: ${PAPER} !important; }
     .st-num { font-family: ${NUM}; font-variant-numeric: tabular-nums; }
     .st-up { color: var(--st-up); background: var(--st-up-bg); }
     .st-down { color: var(--st-down); background: var(--st-down-bg); }
@@ -2686,10 +2688,7 @@ export default function InventarioNespresso() {
       {/* Menú «Más»: accesos (guardados, revisión, nombre) y ajustes del móvil en una sola pantalla */}
       {showMenu && (
         <Sheet label="Más opciones" full={!flow} onClose={() => setShowMenu(false)}>
-          <div className="flex-shrink-0" style={{ padding: "14px 20px 6px" }}>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes</h2>
-          </div>
-          <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
+          <SheetScroll title="Ajustes" footer={<button onClick={() => setShowMenu(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>}>
             {/* flujo nuevo (Yomer, 26 dic): sin «Forma de contar» ni «Revisión» (son del conteo a mano) ni el Historial (ya está en la barra) */}
             {!flow && <><span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>CÓMO CUENTAS</span>
             <div role="radiogroup" aria-label="Forma de contar" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", padding: "18px 8px 14px" }}>
@@ -2764,33 +2763,24 @@ export default function InventarioNespresso() {
                 {flow ? <Trash2 size={22} /> : <RotateCcw size={22} />}<span style={{ fontSize: 16, fontWeight: 600 }}>{flow ? "Descartar conteo sin registrar" : "Reiniciar conteo"}</span>
               </button>
             </div>}
-          </div>
-          <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
-            <button onClick={() => setShowMenu(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>
-          </div>
+          </SheetScroll>
         </Sheet>
       )}
 
       {showHelp && (
         <Sheet label="Ayuda" full z={50} onClose={() => setShowHelp(false)}>
-          <h2 className="flex-shrink-0" style={{ margin: 0, padding: "14px 20px 6px", fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ayuda</h2>
-          <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}><Ayuda zones={zonesOn} info={deviceInfo()} nick={nick} onSend={(text) => { ensureDevice(); return sendProblem(deviceRef.current, nick, text, deviceInfo()); }} /></div>
-          <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
-            {/* no «Listo» en ciruela: con un problema a medio escribir parecería que lo envía */}
-            <button onClick={() => setShowHelp(false)} className="linkbtn w-full" style={ghostBtn}>Cerrar</button>
-          </div>
+          {/* «Cerrar» en blanco, no «Listo» en ciruela: con un problema a medio escribir parecería que lo envía */}
+          <SheetScroll title="Ayuda" footer={<button onClick={() => setShowHelp(false)} className="linkbtn w-full" style={ghostBtn}>Cerrar</button>}>
+            <Ayuda zones={zonesOn} info={deviceInfo()} nick={nick} onSend={(text) => { ensureDevice(); return sendProblem(deviceRef.current, nick, text, deviceInfo()); }} />
+          </SheetScroll>
         </Sheet>
       )}
 
       {showProblems && (
         <Sheet label="Problemas recibidos" full z={50} onClose={() => setShowProblems(false)}>
-          <h2 className="flex-shrink-0" style={{ margin: 0, padding: "14px 20px 6px", fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Problemas recibidos</h2>
-          <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
+          <SheetScroll title="Problemas recibidos" footer={<button onClick={() => setShowProblems(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>}>
             <Avisos items={problems || []} onClose={async (id) => { try { await closeProblem(deviceRef.current, id); setProblems((l) => l.filter((a) => a.id !== id)); } catch (e) {} }} />
-          </div>
-          <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
-            <button onClick={() => setShowProblems(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>
-          </div>
+          </SheetScroll>
         </Sheet>
       )}
 
