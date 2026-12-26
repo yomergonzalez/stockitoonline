@@ -7,6 +7,11 @@
    principio de esta página (0 = esta página es la portada, -1 = no se sabe). Con eso «Registrar» vuelve a la portada de
    verdad y no deja detrás el escáner ni el resumen ya registrado.
 
+   Portada y escáner son una sola página del navegador (startShell, shell.tsx; Yomer, 26 dic 2026): si cada una se cargara
+   aparte, iOS olvidaría el permiso de cámara al volver (ver demo/camara.ts). Cada visita a una de las dos es una «página» con
+   su id, guardada en history.state.pg, que se monta de cero igual que si se cargara. La URL no cambia. Sin startShell (/demo/
+   abierto directamente, o la pantalla anterior) nav() carga la otra página de verdad.
+
    iOS y Chrome se saltan las entradas creadas sin que nadie toque la pantalla: por eso nunca se añaden al cargar. */
 import { useEffect, useRef } from "react";
 
@@ -20,6 +25,51 @@ let on = false;
 let leaving = false; // saliendo a otra página: no tocar el historial
 let moving = false; // hay un history.go() propio en camino
 let timer: ReturnType<typeof setTimeout> | undefined;
+
+export type Page = { id: string; to: "app" | "scan"; q: string | null }; // q = lo que iría detrás de «?»; null = lo dice la URL
+let show: ((p: Page) => void) | null = null;
+let page: Page | null = null;
+const FIRST: Page = { id: "", to: "app", q: null };
+const pageNow = (): Page => (window.history.state && window.history.state.pg) || FIRST;
+
+/** Enciende el paso de portada a escáner sin cargar otra página. Devuelve la que toca enseñar ahora. */
+export function startShell(onPage: (p: Page) => void): Page {
+  if (!show) window.addEventListener("popstate", turned); // antes que `landed`: así puede pararlo
+  show = onPage;
+  return (page = pageNow());
+}
+
+function turned(e: PopStateEvent) {
+  const p = pageNow();
+  if (!page || p.id === page.id) return;
+  e.stopImmediatePropagation();
+  turnTo(p);
+}
+
+function turnTo(p: Page) {
+  clearTimeout(timer);
+  moving = false;
+  leaving = true; // hasta que se monte la otra (useBack)
+  page = p;
+  show!(p);
+}
+
+/** Lo que va detrás de «?» en esta página. */
+export const query = () => new URLSearchParams(page && page.q !== null ? page.q : window.location.search);
+
+/** Quita algo de «?»: solo vale al entrar, no si la página se recarga. */
+export function dropQuery(key: string) {
+  const q = query();
+  if (!q.has(key)) return;
+  q.delete(key);
+  if (page && page.q !== null) {
+    page = { ...page, q: q.toString() };
+    window.history.replaceState({ ...(window.history.state || {}), pg: page }, "");
+  } else window.history.replaceState(window.history.state, "", window.location.pathname + (q.toString() ? `?${q}` : "") + window.location.hash);
+}
+
+/** ¿Pasar al escáner deja viva esta página? Solo entonces sirve pedir la cámara antes de llegar. */
+export const staysAlive = () => on && !!show;
 
 const state = () => (window.history.state && window.history.state.st) || null;
 const mark = () => ({ ...(window.history.state || {}), st: { d: depth, up } });
@@ -101,6 +151,13 @@ export function nav(url: string, { replace = false } = {}) {
   if (!on) { window.location.href = url; return; }
   const swap = replace || depth > 0, home = toHome();
   try { sessionStorage.setItem(NEXT_UP, String(swap ? (home > 0 ? home : -1) : home < 0 ? -1 : home + 1)); } catch {}
+  const to = show && url.match(/^(\.\/demo\/|\.\.\/)(?:\?(.*))?$/);
+  if (to) {
+    const p: Page = { id: Math.random().toString(36).slice(2, 10), to: to[1] === "../" ? "app" : "scan", q: to[2] || "" };
+    if (swap) window.history.replaceState({ pg: p }, ""); else window.history.pushState({ pg: p }, "");
+    turnTo(p);
+    return;
+  }
   leave(() => (swap ? window.location.replace(url) : window.location.assign(url)));
 }
 

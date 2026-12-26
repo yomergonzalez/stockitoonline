@@ -26,7 +26,8 @@ import { AddSheet } from "../flujoNuevo";
 import { BACK_TO_SCAN, backToScan, openZone } from "../stock";
 import { boxesToCount, bumpBox, catalogOf, fitBoxes, sameBoxes, splitBoxes } from "../boxColors";
 import { assignRest, bumpZone, fitScan, moveZone, noZones, otherZone, restOf, zonesToCount } from "./zonas";
-import { goHome, nav, useBack, useBackLayer } from "../atras";
+import { dropQuery, goHome, nav, query, useBack, useBackLayer } from "../atras";
+import { CAM_SIZE, camClosed, closeCam, openCam, opensAlone } from "./camara";
 import { Lens, ScanList, ZONES, setScreen, useCamLayout, useNewScreen } from "./pantallaNueva";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
@@ -45,7 +46,8 @@ const CODES_KEY = "scan-demo-codigos"; // aprendidos en este móvil
 const SHARED_KEY = "scan-demo-compartidos"; // copia de la lista de todos (Cloudflare; sirve sin red)
 const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
 const REMOVED_KEY = "scan-demo-borrados"; // códigos borrados en este móvil (también los de serie)
-const SES = Math.random().toString(36).slice(2, 10); // una visita al escáner (carga de página)
+const newSes = () => Math.random().toString(36).slice(2, 10);
+let SES = newSes(), sesUsed = false; // una visita al escáner (cada vez que se monta)
 const LENS_KEY = "scan-demo-lente"; // "auto" (lo que elija iOS) | "principal" (solo la cámara trasera normal), prueba 22 dic
 /* De cerca, iOS 17+ cambia sola a la gran angular y recorta (WebKit 262416): la imagen pierde nitidez y los códigos de
    barras finas (55N de De'Longhi) dejan de leerse. «Principal» abre la cámara trasera simple, sin ese cambio. */
@@ -227,6 +229,7 @@ const takeBack = () => {
 };
 
 export default function ScanDemo() {
+  useState(() => { if (sesUsed) { SES = newSes(); reports = 0; } sesUsed = true; });
   const [nueva, canSwitch] = useNewScreen(); // pantalla nueva (26 dic): para todos, ver FOR_ALL
   const camBox = useCamLayout();
   const box = nueva ? camBox.box : BOX, boxRef = useRef(box);
@@ -276,15 +279,14 @@ export default function ScanDemo() {
   const [leaving, setLeaving] = useState(false); // «Volver» con cajas sin sumar: preguntar antes de salir (Yomer, 22 dic)
   // «Registrar modelo»: escanear una caja (p. ej. al venderla) solo para enseñar su código, sin sumarla
   const [mode, setMode] = useState(() => {
-    const q = new URLSearchParams(window.location.search).get("modo");
+    const q = query().get("modo");
     if (q === "registrar" || q === "contar") return q;
     return localStorage.getItem(MODE_KEY) === "registrar" ? "registrar" : "contar";
   });
   // ?modo= vale solo al entrar: se quita de la URL para que una recarga (iOS recarga la página si le falta memoria)
   // no devuelva a «Registrar» a quien estaba contando (Carlos, 21 dic)
   useEffect(() => {
-    const u = new URL(window.location.href);
-    if (u.searchParams.has("modo")) { u.searchParams.delete("modo"); history.replaceState(history.state, "", u.pathname + u.search + u.hash); }
+    dropQuery("modo");
   }, []);
   // «Registrar modelo» solo en los móviles de Carlos y Yomer (o los activados con la clave); el resto solo cuenta (22 dic)
   const [canRegister, setCanRegister] = useState(() => localStorage.getItem(REGISTRAR_KEY) === "1");
@@ -349,29 +351,29 @@ export default function ScanDemo() {
   };
   // salir del escáner justo después de un fallo (volver a la app, cerrar, cambiar de app): se apunta una vez
   useEffect(() => {
-    const leave = () => {
-      if (document.visibilityState === "visible" || !failOpenRef.current) return;
+    const leave = (e) => { // sin evento: se pasó a la portada sin cargar otra página
+      if ((e && document.visibilityState === "visible") || !failOpenRef.current) return;
       const { device } = who();
       failOpenRef.current = false;
       if (device) sendTimingLeaving({ device, mode: modeRef.current, outcome: "salida", ms: 0, ses: SES });
     };
     document.addEventListener("visibilitychange", leave);
     window.addEventListener("pagehide", leave);
-    return () => { document.removeEventListener("visibilitychange", leave); window.removeEventListener("pagehide", leave); };
+    return () => { document.removeEventListener("visibilitychange", leave); window.removeEventListener("pagehide", leave); leave(); };
   }, []);
   // salir del escáner con cajas sin sumar al conteo: se apunta cuántas (una vez por cada total distinto)
   const leftRef = useRef(0), leftSentRef = useRef(0);
   useEffect(() => {
-    const leave = () => {
+    const leave = (e) => {
       const n = leftRef.current;
-      if (document.visibilityState === "visible" || !n || n === leftSentRef.current) return;
+      if ((e && document.visibilityState === "visible") || !n || n === leftSentRef.current) return;
       const { device } = who();
       leftSentRef.current = n;
       if (device) sendTimingLeaving({ device, mode: "contar", outcome: "pendiente", ms: n, ses: SES });
     };
     document.addEventListener("visibilitychange", leave);
     window.addEventListener("pagehide", leave);
-    return () => { document.removeEventListener("visibilitychange", leave); window.removeEventListener("pagehide", leave); };
+    return () => { document.removeEventListener("visibilitychange", leave); window.removeEventListener("pagehide", leave); leave(); };
   }, []);
   const logHard = (outcome, ms, img, code = "", extra = {}) => {
     const { device, nick } = who();
@@ -493,7 +495,7 @@ export default function ScanDemo() {
   handleRef.current = handleCode;
 
   const stopCam = () => {
-    streamRef.current?.getTracks().forEach((t) => t.stop());
+    closeCam(streamRef.current);
     streamRef.current = null;
     torchRef.current.on = false;
     setHasTorch(false);
@@ -509,17 +511,20 @@ export default function ScanDemo() {
     const next = lens === "auto" ? "principal" : "auto";
     lensRef.current = next; setLens(next);
     localStorage.setItem(LENS_KEY, JSON.stringify(next));
-    streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null;
+    closeCam(streamRef.current); streamRef.current = null;
     setCam("off"); setTimeout(startCam, 50);
   };
+  const goneRef = useRef(false); // se salió del escáner con la cámara aún abriéndose
+  useEffect(() => { goneRef.current = false; return () => { goneRef.current = true; }; }, []);
+  // sin un toque de por medio: solo si iOS no va a preguntar por eso (ver camara.ts)
+  const startAlone = () => { if (opensAlone() && !goneRef.current) startCam(); };
   const startCam = async () => {
     if (startingRef.current || streamRef.current) return; // nunca dos cámaras a la vez
     startingRef.current = true;
     unlockAudio();
     setCam("starting"); setCamErr("");
     try {
-      const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
-      let stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, ...size } });
+      let stream = await openCam();
       // con permiso ya hay nombres de cámaras: ¿hay más de una trasera? entonces se puede elegir la principal
       try {
         const devs = await navigator.mediaDevices.enumerateDevices();
@@ -527,15 +532,16 @@ export default function ScanDemo() {
         setLensChoice(backs > 1 && main ? true : false);
         const cur = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
         if (lensRef.current === "principal" && main && main.deviceId !== cur) {
-          stream.getTracks().forEach((t) => t.stop());
-          stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: { exact: main.deviceId }, ...size } });
+          closeCam(stream);
+          stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: { exact: main.deviceId }, ...CAM_SIZE } });
         }
       } catch {}
+      if (goneRef.current) { closeCam(stream); return; }
       streamRef.current = stream;
       const track = stream.getVideoTracks()[0];
       try { const st = track.getSettings?.() || {}; camInfoRef.current = `${track.label || "?"} ${st.width || "?"}x${st.height || "?"}${st.zoom ? ` zoom ${st.zoom}` : ""}`; } catch {}
       // si iOS corta la cámara (llamada, bloqueo, otra app), se vuelve a abrir sola en vez de quedarse congelada
-      track.addEventListener("ended", () => { if (streamRef.current === stream) { report("error", "camara ended"); streamRef.current = null; setCam("off"); setTimeout(startCam, 300); } });
+      track.addEventListener("ended", () => { if (streamRef.current === stream) { report("error", "camara ended"); camClosed(); streamRef.current = null; setCam("off"); setTimeout(startAlone, 300); } });
       try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch {}
       try { if (track.getCapabilities?.().torch) setHasTorch(true); } catch {}
       const v = videoRef.current;
@@ -655,7 +661,7 @@ export default function ScanDemo() {
       restarts.push(now);
       const tr = streamRef.current?.getVideoTracks()[0];
       report("error", `camara parada${tr?.muted ? " muted" : ""}${v.paused ? " pausa" : ""} ${tr?.readyState || "?"}`);
-      streamRef.current?.getTracks().forEach((x) => x.stop()); streamRef.current = null;
+      closeCam(streamRef.current); streamRef.current = null;
       setCam("off"); setTimeout(startCam, 300);
     }, 1000);
     return () => { alive = false; clearTimeout(timer); clearInterval(dog); helper.close(); };
@@ -676,16 +682,16 @@ export default function ScanDemo() {
     window.addEventListener("error", onErr); window.addEventListener("unhandledrejection", onErr);
     flushTimings();
     window.addEventListener("online", flushTimings);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); window.removeEventListener("pagehide", bye); window.removeEventListener("error", onErr); window.removeEventListener("unhandledrejection", onErr); window.removeEventListener("online", flushTimings); };
+    return () => { clearInterval(t); bye(); document.removeEventListener("visibilitychange", vis); window.removeEventListener("pagehide", bye); window.removeEventListener("error", onErr); window.removeEventListener("unhandledrejection", onErr); window.removeEventListener("online", flushTimings); };
   }, []);
 
-  useEffect(() => () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; }, []);
+  useEffect(() => () => { closeCam(streamRef.current); streamRef.current = null; }, []);
   // al volver a la página: si la cámara murió mientras tanto, reabrirla; si el vídeo se quedó en pausa, seguir
   useEffect(() => {
     const onVis = () => {
       if (document.visibilityState !== "visible") return;
       const track = streamRef.current?.getVideoTracks()[0];
-      if (streamRef.current && (!track || track.readyState === "ended")) { streamRef.current.getTracks().forEach((t) => t.stop()); streamRef.current = null; setCam("off"); startCam(); }
+      if (streamRef.current && (!track || track.readyState === "ended")) { closeCam(streamRef.current); streamRef.current = null; setCam("off"); startAlone(); }
       else if (streamRef.current && videoRef.current?.paused) videoRef.current.play().catch(() => {});
     };
     document.addEventListener("visibilitychange", onVis);
@@ -697,7 +703,7 @@ export default function ScanDemo() {
     listHardReads(device, showHard).then(({ items, stats }) => { setHard(items); setStats(stats); setHardOk(true); }).catch(() => {});
   }, [hard, showHard]);
   // la cámara se abre sola al entrar (Yomer, 21 dic); el botón queda de respaldo si falla o se cierra
-  useEffect(() => { if (navigator.mediaDevices?.getUserMedia) startCam(); }, []);
+  useEffect(() => { if (navigator.mediaDevices?.getUserMedia) startAlone(); }, []);
 
   /* borrar un código: de este móvil, de la lista de todos (si hay permiso) y, si es de serie, ocultarlo aquí */
   const forgotRef = useRef({}); // lo que decía la lista de todos de cada código borrado aquí
@@ -803,10 +809,8 @@ export default function ScanDemo() {
   };
   // desde el aviso de la app («Sumar»): abrir directamente la hoja de sumar
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    if (!q.has("sumar")) return;
-    q.delete("sumar");
-    window.history.replaceState(window.history.state, "", window.location.pathname + (q.toString() ? `?${q}` : "") + window.location.hash);
+    if (!query().has("sumar")) return;
+    dropQuery("sumar");
     if (total > 0 && !nueva) setSending(true);
   }, []);
   leftRef.current = total;
