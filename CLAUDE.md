@@ -205,6 +205,9 @@ To ship a change:
   - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin registrar») «· Seguir». «Seguir escaneando» in the summary moves the count back to the scanner's list (`backToScanner`), or it would look empty.
   - «Contar» with a count already registered today asks whether to add to it or start a new one (counting everything again would add on top).
   - The full list by hand is `?mano=1` («Contar a mano», shown in the scanner while empty); single machines go through the keyboard button, «Añadir a mano».
+  - **Ajustes in the flow** (Yomer, 26 Dec: «Forma de contar» is no longer relevant): only zones, «Ocultar modelos» and «Tu nombre». «Contar a mano» is always «Modelo a modelo» (`listView`;
+    the stored `view` is not changed). «Reiniciar» became «Descartar conteo sin registrar» (`dropLeft`): shown only when there is one, it also empties the scanner's list and, unlike `doReset`, saves nothing to
+    the Historial, since the home would show half a count as the stock. Phones without the flow keep the full Ajustes.
   - Zones are switched off once on each phone that gets the flow (`conteo-flujo`). **Before opening it to everyone, don't switch them off for phones that count in Depósito (Carlos).**
 - **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
   photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.

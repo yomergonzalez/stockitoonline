@@ -156,6 +156,55 @@ describe("flujo nuevo en la app", () => {
     expect(screen.getByRole("dialog", { name: "Ya hay un conteo de hoy" })).toBeTruthy();
   });
 
+  const menu = async () => { fireEvent.click(await screen.findByRole("button", { name: "Ajustes" })); return within(screen.getByRole("dialog", { name: "Más opciones" })); };
+
+  it("Ajustes: sin forma de contar, revisión ni Historial; a mano es siempre modelo a modelo", async () => {
+    render(<App />);
+    const m = await menu();
+    expect(m.getByRole("switch", { name: /Separar mostrador/ })).toBeTruthy();
+    expect(m.getByRole("button", { name: /Ocultar modelos/ })).toBeTruthy();
+    expect(m.getByRole("button", { name: /Tu nombre/ })).toBeTruthy();
+    for (const gone of [/Forma de contar/, /Revisión/, /Historial/, /Reiniciar/, /Descartar/]) expect(m.queryByText(gone)).toBeNull();
+    expect(m.queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("«Contar a mano» sale modelo a modelo aunque se hubiera elegido la lista, sin cambiar esa elección", async () => {
+    store.set("conteo-ajustes", JSON.stringify({ zones: false, hidden: {}, view: "lista" }));
+    window.history.replaceState(null, "", "/?mano=1");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Pixie: 0 máquinas.*Contar$/ }));
+    expect(screen.getByRole("dialog", { name: "Pixie" })).toBeTruthy();
+    expect(saved("conteo-ajustes").view).toBe("lista");
+  });
+
+  it("descartar lo escaneado sin registrar no toca el Historial y se puede deshacer", async () => {
+    const boxes = { "vertuo/Pop/delonghi/Mango": 43 };
+    store.set("scan-demo-conteo", JSON.stringify(boxes));
+    render(<App />);
+    await screen.findByText("Conteo sin registrar");
+    fireEvent.click((await menu()).getByRole("button", { name: "Descartar conteo sin registrar" }));
+    fireEvent.click(btn("Descartar"));
+    await waitFor(() => expect(screen.queryByText("Conteo sin registrar")).toBeNull());
+    expect(saved("scan-demo-conteo")).toEqual({});
+    expect(saved("conteo-historial")).toHaveLength(1);
+    fireEvent.click(btn("Deshacer"));
+    expect(await screen.findByText("Conteo sin registrar")).toBeTruthy();
+    expect(saved("scan-demo-conteo")).toEqual(boxes);
+  });
+
+  it("descartar lo contado en el contador deja la portada con el último registrado", async () => {
+    store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, 5), extras: [], reviewed: {}, entry: "" }));
+    render(<App />);
+    await screen.findByText("5 máquinas", { exact: false });
+    fireEvent.click((await menu()).getByRole("button", { name: "Descartar conteo sin registrar" }));
+    fireEvent.click(btn("Descartar"));
+    await waitFor(() => expect(saved("conteo-actual").counts.vertuo.Pop.delonghi.Mango).toBe(0));
+    expect(btn(/^34 máquinas\. Última actualización/)).toBeTruthy();
+    expect(saved("conteo-historial")).toHaveLength(1);
+    fireEvent.click(btn("Deshacer"));
+    await waitFor(() => expect(saved("conteo-actual").counts.vertuo.Pop.delonghi.Mango).toBe(5));
+  });
+
   it("quien no lo prueba no ve nada nuevo ni pierde las zonas", async () => {
     localStorage.clear();
     render(<App />);
