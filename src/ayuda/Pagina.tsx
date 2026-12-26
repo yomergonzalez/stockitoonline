@@ -1,7 +1,7 @@
 // @ts-nocheck
 /* Enlaces para mandar por WhatsApp (Yomer, 26 dic 2026): /ayuda/ e /instalar/. Son páginas aparte, como /demo/: abren
    directamente, sin pasar por el inicio, sin pedir la cámara y sin crear nada en el móvil. */
-import { Ayuda, Instalar } from "./Ayuda";
+import { Ayuda, Compartir, Instalar } from "./Ayuda";
 import { sendProblem } from "./avisos";
 import { deviceInfo, newDeviceId } from "../telefono";
 
@@ -28,6 +28,7 @@ export function Pagina({ page }) {
       {install ? <>
         <Instalar os={info.os} open />
         {info.os === "desktop" && <p style={{ margin: "0 8px", fontSize: 14.5, lineHeight: 1.45, color: "#625A60" }}>Abre este enlace en el móvil. En Android, los pasos son otros y salen allí.</p>}
+        <Compartir />
         <a href="../ayuda/" className="linkbtn flex items-center justify-center" style={{ minHeight: 52, borderRadius: 12, background: "#fff", boxShadow: "var(--st-shadow)", fontSize: 16, fontWeight: 650, color: "#5E2750", textDecoration: "none" }}>Ver cómo se cuenta</a>
       </> : <Ayuda info={info} nick={nick} onSend={(text) => sendProblem(deviceId(), nick, text, info)} />}
     </main>
