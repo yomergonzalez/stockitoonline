@@ -2,7 +2,7 @@
 /* Piezas de la pantalla nueva del escáner (Yomer, 26 dic 2026): lista arriba con filas de dos alturas, cámara abajo y
    botones redondos de cristal encima de la imagen. La ven todos los móviles desde el 26 dic (ver useNewScreen). */
 import { useEffect, useRef, useState } from "react";
-import { Minus, Plus } from "@phosphor-icons/react";
+import { ArrowRight, Minus, Package, Plus, Storefront } from "@phosphor-icons/react";
 import { BRANDS, swatchFor, shortHash } from "../InventarioNespresso";
 import { MachineIcon } from "../machines";
 import { targetKey, targetLabel } from "./scanLogic";
@@ -72,28 +72,49 @@ export function Lens({ size, plum = false, dark = false, pressed = false, classN
 const Dot = ({ name }) => <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 99, flexShrink: 0, background: swatchFor(name) || "#DCD6CF", boxShadow: "inset 0 0 0 1.5px rgba(0,0,0,.22)" }} />;
 const step = { width: 40, height: 40, borderRadius: 999, background: "#fff", border: "1px solid rgba(30,26,29,.12)", color: INK, flexShrink: 0 };
 
+export const ZONES = [["fuera", "Mostrador", "Fuera del POS", Storefront], ["dentro", "Depósito", "Dentro, almacén", Package]];
+/* zona que se está escaneando: se elige antes de leer y cada caja va a la que está puesta (Yomer, 26 dic) */
+const ZoneSwitch = ({ zone, n, onPick }) => (
+  <div role="group" aria-label="Zona que estás escaneando" className="flex" style={{ padding: 3, gap: 3, borderRadius: 999, background: "rgba(30,26,29,.07)" }}>
+    {ZONES.map(([id, name, , Icon]) => {
+      const on = id === zone;
+      return (
+        <button key={id} aria-pressed={on} aria-label={`${name}: ${n[id]} ${n[id] === 1 ? "caja" : "cajas"}`} onClick={() => onPick(id)} className="flex items-center justify-center"
+          style={{ flex: 1, minWidth: 0, height: 40, gap: 6, borderRadius: 999, fontSize: 15, whiteSpace: "nowrap", fontWeight: on ? 700 : 550, color: on ? ACCENT : MUTED, background: on ? "#fff" : "transparent", boxShadow: on ? "0 1px 5px rgba(30,26,29,.16)" : "none", transition: "background .15s" }}>
+          <Icon size={18} weight={on ? "fill" : "regular"} /> {name} <span style={{ fontVariantNumeric: "tabular-nums" }}>{n[id]}</span>
+        </button>
+      );
+    })}
+  </div>
+);
+const move = { height: 38, gap: 6, padding: "0 14px", borderRadius: 999, background: "#fff", border: "1px solid rgba(30,26,29,.12)", color: INK, fontSize: 14, fontWeight: 600, whiteSpace: "nowrap" };
+
 /* lo escaneado: modelo en grande, marca y color debajo, cantidad a la derecha. Tocar una fila abre − y + para corregirla */
-export function ScanList({ rows, total, cajas, note, hl, onChange, card }) {
+export function ScanList({ rows, total, cajas, note, hl, onChange, card, zones = null }) {
   const [edit, setEdit] = useState(null);
   const boxRef = useRef(null);
   const models = new Set(rows.map((r) => `${r.cat}/${r.model}`)).size;
   // la última leída va la primera: volver arriba para que se vea, y cerrar la corrección
   useEffect(() => { if (hl) { boxRef.current?.scrollTo({ top: 0 }); setEdit(null); } }, [hl]);
+  useEffect(() => { boxRef.current?.scrollTo?.({ top: 0 }); setEdit(null); }, [zones?.zone]);
   return (
     <section aria-label="Escaneado" className="flex flex-col" style={{ ...card, flex: 1, minHeight: 0, overflow: "hidden" }}>
-      <div style={{ padding: "10px 14px 8px", borderBottom: LINE }}>
-        <div className="flex items-baseline justify-between" style={{ gap: 8 }}>
+      <div style={{ padding: zones ? "7px 8px 7px" : "10px 14px 8px", borderBottom: LINE }}>
+        {zones ? <ZoneSwitch zone={zones.zone} n={zones.n} onPick={zones.onPick} /> : <div className="flex items-baseline justify-between" style={{ gap: 8 }}>
           <h2 style={{ fontSize: 15, fontWeight: 650, color: INK, fontVariantNumeric: "tabular-nums" }}>{total} {cajas(total)}</h2>
           {models > 0 && <span style={{ fontSize: 13.5, color: MUTED }}>{models} {models === 1 ? "modelo" : "modelos"}</span>}
-        </div>
-        {note && <p style={{ fontSize: 12.5, color: MUTED, marginTop: 2 }}>{note}</p>}
+        </div>}
+        {note && <p style={{ fontSize: 12.5, color: MUTED, margin: zones ? "5px 6px 0" : "2px 0 0" }}>{note}</p>}
       </div>
+      {zones?.rest > 0 && <button onClick={zones.onRest} className="flex items-center justify-between flex-shrink-0" style={{ gap: 8, minHeight: 46, padding: "0 14px", fontSize: 14.5, fontWeight: 600, textAlign: "left", color: ACCENT, background: "#F1E6EE" }}>
+        <span>{zones.rest} {cajas(zones.rest)} sin zona</span><span className="flex items-center" style={{ gap: 5 }}>Elegir zona <ArrowRight size={15} weight="bold" /></span></button>}
       <div ref={boxRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
-        {!rows.length && <p style={{ fontFamily: "'Fraunces Variable', Fraunces, Georgia, serif", fontVariationSettings: "'SOFT' 100", fontSize: 30, fontWeight: 500, letterSpacing: "-.02em", lineHeight: 1.1, color: INK, padding: "18px 16px" }}>Escanea la primera caja</p>}
+        {!rows.length && <p style={{ fontFamily: "'Fraunces Variable', Fraunces, Georgia, serif", fontVariationSettings: "'SOFT' 100", fontSize: 30, fontWeight: 500, letterSpacing: "-.02em", lineHeight: 1.1, color: INK, padding: "18px 16px" }}>Escanea la primera caja{zones && (zones.zone === "dentro" ? " del Depósito" : " del Mostrador")}</p>}
         {rows.map((r, i) => {
           const key = targetKey(r), lit = hl?.key === key, open = edit === key, brand = BRANDS.find((b) => b.id === r.brand)?.label || r.brand;
           return (
-            <div key={key} className={`flex items-center${lit ? " sd-hl" : ""}`} style={{ gap: 10, padding: "0 14px", minHeight: 57, borderTop: i ? LINE : "none", borderRadius: 0, "--hl": "rgba(94,39,80,.09)" }}>
+            <div key={key} style={{ borderTop: i ? LINE : "none" }}>
+            <div className={`flex items-center${lit ? " sd-hl" : ""}`} style={{ gap: 10, padding: "0 14px", minHeight: 57, borderRadius: 0, "--hl": "rgba(94,39,80,.09)" }}>
               <button onClick={() => setEdit(open ? null : key)} aria-expanded={open} aria-label={`${targetLabel(r)}: ${r.n}. Tocar para corregir`} className="flex items-center" style={{ flex: 1, minWidth: 0, gap: 12, textAlign: "left", padding: "6px 0" }}>
                 <span className="flex items-center justify-center flex-shrink-0" style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", border: LINE }}>
                   <MachineIcon model={r.model} color={r.color} tint={swatchFor(r.color) || "#E8E3DD"} size={38} />
@@ -115,6 +136,13 @@ export function ScanList({ rows, total, cajas, note, hl, onChange, card }) {
                   <button aria-label={`Añadir una ${targetLabel(r)}`} onClick={() => onChange(r, 1)} className="flex items-center justify-center" style={step}><Plus size={16} weight="bold" /></button>
                 </span>
               )}
+            </div>
+            {open && zones && (
+              <div className="sd-in flex items-center justify-end" style={{ gap: 6, padding: "0 14px 10px" }}>
+                <button onClick={() => { zones.onMove(r, 1); if (r.n === 1) setEdit(null); }} className="flex items-center" style={move}>Pasar {r.n > 1 ? "1 " : ""}a {zones.other}</button>
+                {r.n > 1 && <button onClick={() => { zones.onMove(r, r.n); setEdit(null); }} aria-label={`Pasar las ${r.n} a ${zones.other}`} className="flex items-center" style={move}>Las {r.n}</button>}
+              </div>
+            )}
             </div>
           );
         })}

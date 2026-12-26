@@ -231,6 +231,11 @@ To ship a change:
     White while swiping (Yomer, 26 Dec, installed app, now and then): `index.html` and `demo/index.html` set the background inline, so a page that loads again after the gesture is never white.
     The picture shown under the finger is iOS's own; WebKit draws plain white when it didn't take one and only the page colour when it dropped it to free memory (`ViewGestureControllerIOS.mm`). The page can't change that;
     the only way out would be our own edge gesture without browser history entries.
+  - **Zones while scanning** (Yomer, 26 Dec: with zones on, the scanner didn't show them until «Revisar» and sent every box to one zone): with zones on, the list header is a
+    Mostrador / Depósito switch chosen before reading; each box goes to the active zone, the list shows only that zone, the read card and the scan button name it, and «Revisar» no longer asks.
+    An open row can be passed to the other zone. Logic in [src/demo/zonas.ts](src/demo/zonas.ts): `scan-demo-conteo` stays the sum of everything (the home and the old screen read it) and `scan-demo-zonas` says
+    how many are in each zone. **The sum always wins**; boxes without a zone (scanned before the setting or this version) are never guessed: «N cajas sin zona · Elegir zona», and «Revisar» asks for those only.
+    A new count always starts in Mostrador.
   - Zones are switched off once on each phone that gets the flow (`conteo-flujo`; if the old, already saved count was just emptied on load, only the setting changes: merging would bring it back as «sin registrar»), except where Depósito is in use (current count or Historial) and on Carlos's phones (`ZONE_DEVICES`).
     With zones on, the summary shows «Mostrador N · Depósito N», and the counter stays open in the zone just scanned (`openZone`), so what is added by hand there goes to that zone.
 - **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
