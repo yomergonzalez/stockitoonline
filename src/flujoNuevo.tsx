@@ -2,7 +2,7 @@
 /* Flujo nuevo (Yomer, 26 dic 2026): portada con el último conteo para consultar, escanear como forma principal de contar y
    un resumen para revisar que acaba en «Registrar», el único guardado, y vuelve a la portada. Solo lo ven los móviles que tienen la pantalla nueva del escáner
    (useNewScreen en demo/pantallaNueva.tsx). Aquí solo hay pantallas: los datos y el guardado siguen en InventarioNespresso. */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCounterClockwise, Copy, DotsThree, GearSix, Image as ImageIcon, MagnifyingGlass, Minus, PencilSimple, Plus, Trash, User, WhatsappLogo, X } from "@phosphor-icons/react";
 import { CATEGORIES, isHiddenIn, swatchFor } from "./InventarioNespresso";
 import { MachineIcon } from "./machines";
@@ -241,11 +241,16 @@ function EntryPage({ entry, back, onBack, onFix, onDelete, asking, pending }) {
 }
 
 /* ───────── Portada: el último conteo, para consultar ───────── */
-export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, onEntry, onHistory, onMenu }) {
+const DONE_MS = 6000;
+export function Home({ entry, hidden, left, onLeft, onDrop, done, onDone, wa, onCount, onEntry, onHistory, onMenu }) {
   const [text, setText] = useState("");
   const [color, setColor] = useState("");
   const [view, setView] = useState("stock"); // «GESIMO»: el último conteo listo para copiar al formulario (Yomer, 26 dic)
   const gesimo = !!entry && view === "gesimo";
+  // el aviso de «registrado» se va solo (Yomer, 26 dic); enviarlo después: tocar el total → WhatsApp
+  const closeDone = useRef(onDone);
+  closeDone.current = onDone;
+  useEffect(() => { if (!done) return; const t = setTimeout(() => closeDone.current(), DONE_MS); return () => clearTimeout(t); }, [done]);
   const [pick, setPick] = useState(null); // clave de la máquina tocada en la lista
   const rows = entry ? stockRows(entry.counts, entry.extras, hidden) : [];
   const clear = () => { setText(""); setColor(""); setPick(null); };
@@ -280,7 +285,7 @@ export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, o
         {entry && <ViewTabs view={view} onView={(v) => { clear(); setView(v); }} />}
       </div>
       {done && !asking && (
-        <div className="toast flex items-center" style={{ ...CARD, gap: 8, padding: "10px 4px 10px 12px" }}>
+        <div className="toast done-note flex items-center" style={{ ...CARD, gap: 8, padding: "10px 4px 10px 12px", animationDelay: `0s, ${DONE_MS - 250}ms` }}>
           <CheckCircle size={26} weight="fill" color={C.green} className="saved-in" style={{ flexShrink: 0 }} />
           <span role="status" style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 650, whiteSpace: "nowrap" }}>{done}</span>
           <a href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" aria-label="Enviar por WhatsApp" className="linkbtn flex items-center" style={{ gap: 6, height: 40, padding: "0 12px 0 9px", borderRadius: 99, fontSize: 14, fontWeight: 600, textDecoration: "none", ...WHITE }}><WhatsappLogo size={20} />Enviar</a>
@@ -288,13 +293,19 @@ export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, o
         </div>
       )}
       {left && !done && !asking && (
-        <div role="status" className="flex items-center" style={{ ...CARD, gap: 12, padding: "10px 10px 10px 16px" }}>
-          <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 9, background: C.warn, flexShrink: 0 }} />
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: "block", fontSize: 16, fontWeight: 650 }}>{left.fix ? "Cambios sin registrar" : "Conteo sin registrar"}</span>
-            <span style={{ fontSize: 14, color: C.muted, ...num }}>{left.boxes ? `${left.n} ${left.n === 1 ? "caja" : "cajas"}` : nMachines(left.n)}{left.at ? `, ${whenLabel(left.at).replace(", ", " a las ")}` : ""}</span>
-          </span>
-          <button onClick={onLeft} className="linkbtn" style={{ height: 38, padding: "0 16px", borderRadius: 99, fontSize: 14.5, fontWeight: 600, ...DARK }}>Seguir</button>
+        <div className="flex flex-col" style={{ ...CARD, gap: 10, padding: "12px 12px 12px 16px" }}>
+          <div role="status" className="flex items-center" style={{ gap: 12 }}>
+            <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 9, background: C.warn, flexShrink: 0 }} />
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", fontSize: 16, fontWeight: 650 }}>{left.fix ? "Cambios sin registrar" : "Conteo sin registrar"}</span>
+              <span style={{ fontSize: 14, color: C.muted, ...num }}>{left.boxes ? `${left.n} ${left.n === 1 ? "caja" : "cajas"}` : nMachines(left.n)}{left.at ? `, ${whenLabel(left.at).replace(", ", " a las ")}` : ""}</span>
+            </span>
+          </div>
+          {/* el botón dice a dónde lleva: las cajas siguen en el escáner; lo ya sumado se registra en el resumen (Yomer, 26 dic) */}
+          <div className="flex" style={{ gap: 8 }}>
+            <button onClick={onDrop} className="linkbtn" style={{ flex: 1, height: 42, borderRadius: 99, fontSize: 14.5, fontWeight: 600, ...WHITE, color: "#A3402F" }}>Descartar</button>
+            <button onClick={onLeft} className="linkbtn" style={{ flex: 1.5, height: 42, borderRadius: 99, fontSize: 14.5, fontWeight: 600, whiteSpace: "nowrap", ...DARK }}>{left.boxes ? "Seguir escaneando" : "Revisar"}</button>
+          </div>
         </div>
       )}
       {entry && !asking && (

@@ -1497,9 +1497,14 @@ export default function InventarioNespresso() {
   };
 
   /* flujo nuevo: descartar lo contado sin registrar. No pasa al Historial: la portada enseña el último registrado, y un
-     conteo a medias diría que falta stock. Si es un cambio sobre el conteo de hoy, ese no se toca (se descarta en el resumen) */
+     conteo a medias diría que falta stock. Si son cambios sobre el conteo de hoy, vuelve a como se registró */
   const dropLeft = async () => {
     setShowReset(false);
+    if (left && left.fix) {
+      loadEntry(lastEntry);
+      setUndo((u) => (u ? { ...u, label: "Cambios descartados" } : u));
+      return;
+    }
     remember("Conteo descartado");
     const usage = usageRef.current;
     if (liveLeft && !unsaved) {
@@ -1606,6 +1611,8 @@ export default function InventarioNespresso() {
   /* lo contado que aún no está registrado: cajas en el escáner o, si no, lo que haya en el contador */
   const liveLeft = grandTotal + extrasTotal > 0 && !(lastEntry && matches(lastEntry) && (isSaved || entryIdRef.current !== ""));
   const left = scanLeft > 0 ? { boxes: true, n: scanLeft, at: scanLeftAt || null } : liveLeft ? { boxes: false, fix: unsaved, n: grandTotal || extrasTotal, at: savedAt } : null;
+  // con cajas en el escáner y además un conteo a medias en el contador, «Descartar» borra las dos cosas: la hoja lo dice
+  const alsoLeft = scanLeft > 0 && liveLeft && !unsaved ? grandTotal || extrasTotal : 0;
   const flowRef = useRef(false);
   useEffect(() => {
     if (loading || !flow || flowRef.current) return;
@@ -1906,6 +1913,9 @@ export default function InventarioNespresso() {
     .tapbtn:focus-visible, .linkbtn:focus-visible, .rowbtn:focus-visible, .inp:focus-visible { outline: 2px solid var(--st-ink); outline-offset: 2px; }
     .inp { outline: none; }
     .toast { animation: toastin .2s ease; }
+    /* el aviso de «registrado» se pliega al irse, para que el total no salte de golpe (10px = hueco de la cabecera) */
+    @keyframes noteout { from{max-height:70px} to{max-height:0;padding-top:0;padding-bottom:0;margin-bottom:-10px;opacity:0} }
+    .done-note { overflow: hidden; flex-shrink: 0; animation: toastin .2s ease, noteout .25s ease-in 1 forwards; }
     .st-sheet { animation: sheetin .22s cubic-bezier(.22,1,.36,1); }
     .chips::-webkit-scrollbar { display: none; }
     .app-shell { height: 100vh; height: 100dvh; }
@@ -2254,9 +2264,9 @@ export default function InventarioNespresso() {
           onDelete={(id) => askOrDelete(id, () => { setOpenEntry(null); if (entryDirect) setShowHistory(false); })} />
       )}
       {flow && !showHistory && page === "inicio" && (
-        <Home entry={lastEntry} hidden={prefs.hidden} left={left} onLeft={() => (scanLeft > 0 ? openScanner() : openPage("resumen"))} done={done} onDone={() => setDone("")} wa={wa} onCount={startCount}
-          onEntry={() => { if (isSaved) openPage("resumen"); else { setShowHistory(true); setEntryDirect(true); setOpenEntry(lastEntry.id); track("historyOpens"); } }}
-          onHistory={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} />
+        <Home entry={lastEntry} hidden={prefs.hidden} left={left} onLeft={() => (scanLeft > 0 ? openScanner() : openPage("resumen"))} onDrop={() => setShowReset(true)} done={done} onDone={() => setDone("")} wa={wa} onCount={startCount}
+          onEntry={() => { if (isSaved) openPage("resumen"); else { setDone(""); setShowHistory(true); setEntryDirect(true); setOpenEntry(lastEntry.id); track("historyOpens"); } }}
+          onHistory={() => { setUndo(null); setDone(""); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} />
       )}
       {flow && !showHistory && page === "resumen" && (
         <Registered counts={allCounts} extras={allExtras} hidden={prefs.hidden} total={grandTotal} savedAt={isSaved ? lastEntry.at : null} fixing={unsaved} byHand={by === "mano"}
@@ -3138,11 +3148,11 @@ export default function InventarioNespresso() {
 
       {/* Reiniciar */}
       {showReset && flow && left && (
-        <Sheet label="Descartar el conteo sin registrar" z={50} onClose={() => setShowReset(false)}>
+        <Sheet label={left.fix ? "Descartar los cambios" : "Descartar el conteo sin registrar"} z={50} onClose={() => setShowReset(false)}>
           <div className="flex flex-col gap-3.5" style={{ padding: "14px 20px", paddingBottom: `calc(24px + ${SAFE_BOTTOM})` }}>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>¿Descartar el conteo sin registrar?</h2>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{left.fix ? "¿Descartar los cambios?" : "¿Descartar el conteo sin registrar?"}</h2>
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: MUTED }}>
-              {left.n === 1 ? "Se borra" : "Se borran"} <b className="st-num" style={{ color: INK }}>{left.n}</b> {left.boxes ? (left.n === 1 ? "caja escaneada" : "cajas escaneadas") : (left.n === 1 ? "máquina" : "máquinas")}. Lo que ya está en el Historial no cambia.
+              {left.fix ? <>El conteo de hoy vuelve a <b className="st-num" style={{ color: INK }}>{lastEntry.total}</b> {lastEntry.total === 1 ? "máquina" : "máquinas"}, como lo registraste.</> : <>{left.n === 1 ? "Se borra" : "Se borran"} <b className="st-num" style={{ color: INK }}>{left.n}</b> {left.boxes ? (left.n === 1 ? "caja escaneada" : "cajas escaneadas") : (left.n === 1 ? "máquina" : "máquinas")}{alsoLeft > 0 && <> y <b className="st-num" style={{ color: INK }}>{alsoLeft}</b> {alsoLeft === 1 ? "máquina" : "máquinas"} que ya habías sumado</>}. Lo que ya está en el Historial no cambia.</>}
             </p>
             <div className="flex gap-2.5">
               <button onClick={() => setShowReset(false)} className="linkbtn flex-1" style={{ ...pillBtn, ...INK_GLASS, color: PAPER }}>Cancelar</button>
