@@ -231,6 +231,9 @@ To ship a change:
     «Ocultar modelos» left too (Yomer, 26 Dec: GESIMO needs every model, zeros included): in the flow no model is hidden, whatever was chosen before (`hiddenNow`; the stored `hidden` is kept for the old app).
     **«Ayuda»** (Yomer, 26 Dec 2026; [src/ayuda/Ayuda.tsx](src/ayuda/Ayuda.tsx), flow only): a row there opens the 20 s video (1.8 MB, downloaded only when tapped, not cached offline: `sw.js` skips it), the four steps and
     the usual problems. **Its texts name the buttons: when the flow changes, change them too.** No contact details (the repo is public).
+    **Install and links to share** (Yomer, 26 Dec 2026): `/ayuda/` and `/instalar/` are separate pages like `/demo/` ([src/ayuda/Pagina.tsx](src/ayuda/Pagina.tsx), entries in `vite.config.ts`): no home, no camera, nothing stored until a problem is sent,
+    and they must not import the app component (that is why `src/telefono.ts` and `CODES_API` in `codes.ts` exist). Installing from them opens the home (`start_url`). «Instala Stockito en el móvil» in Ayuda only shows in the browser.
+    On iPhone the installed app starts empty (storage apart from the browser), so the texts say to install before counting. Two videos, Safari and Chrome (a switch, starting on the browser in use), redrawn from Yomer's recordings with every tap marked: **never add the originals to the repo**, they show contacts.
     **«Cuéntanos un problema»** (same day, no AI; [src/ayuda/avisos.ts](src/ayuda/avisos.ts)): a sentence plus the phone data shown on screen, sent to the worker (`/avisos`, table `avisos`). What is sent and what is shown must stay the same.
     Only Yomer's phones (`OWNER_DEVICES`) get a dot on «Ajustes» and «Problemas recibidos»; «Ya está» hides one, nothing is deleted (they are the real questions for a possible help agent).
     Only «Añadir a mano» keeps the four `DEFAULT_HIDDEN` behind «Otro».
