@@ -89,10 +89,10 @@ const CLAIM_KEY = "conteo-reclamar"; // "1": este teléfono ya tenía nombre ant
    Se guarda el hash de su id, nunca el id (el id es la llave de sus conteos en Sheets).
    Otro teléfono se activa una vez abriendo stockito.online/?registrar=<clave> (también solo su hash aquí). */
 const REGISTRAR_KEY = "conteo-registrar";
-const REGISTRAR_DEVICES = ["ddd24851b9450561", "baf4313df3bd2c5a", "38ba2e4b1ff42cb1", "fb543fb0f549a783"];
+const REGISTRAR_DEVICES = ["ddd24851b9450561", "baf4313df3bd2c5a", "38ba2e4b1ff42cb1", "fb543fb0f549a783", "a0371f83c6622ab8"];
 const REGISTRAR_LINK = "55e31b99abc2b832";
-// los móviles de Yomer (OWNERS en el worker): ven los problemas que cuenta la gente en la Ayuda
-const OWNER_DEVICES = ["38ba2e4b1ff42cb1", "fb543fb0f549a783"];
+// los móviles de Yomer (OWNERS en el worker; al reinstalar la app cambia el id: hay que añadir el nuevo aquí, en TESTERS y en el worker): ven los problemas que cuenta la gente en la Ayuda
+const OWNER_DEVICES = ["38ba2e4b1ff42cb1", "fb543fb0f549a783", "a0371f83c6622ab8"];
 const shortHash = async (s) => {
   const b = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode("stockito:" + s));
   return Array.from(new Uint8Array(b).slice(0, 8), (x) => x.toString(16).padStart(2, "0")).join("");
