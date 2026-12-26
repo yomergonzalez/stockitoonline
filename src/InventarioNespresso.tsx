@@ -621,6 +621,8 @@ export default function InventarioNespresso() {
   /* flujo nuevo (Yomer, 26 dic): portada → escanear → «Registrar» → resumen. Solo en los móviles con la pantalla nueva del
      escáner; en los demás `flow` es false y nada cambia. «mano» = la lista de siempre */
   const [flow] = useNewScreen();
+  // en el flujo nuevo se dice siempre «registrar», y la lista de conteos es el «Historial» (Yomer, 26 dic: «guardados» y «registrado» chocaban)
+  const HIST = flow ? "Historial" : "Resúmenes guardados";
   const [entryQuery] = useState(() => { // cómo se llega desde el escáner: ?revisar=1 | ?mano=1
     try {
       const u = new URL(window.location.href), q = ["revisar", "mano"].find((k) => u.searchParams.has(k)) || "";
@@ -631,7 +633,7 @@ export default function InventarioNespresso() {
   const [page, setPage] = useState(entryQuery === "revisar" ? "resumen" : entryQuery === "mano" ? "mano" : "inicio");
   const [askAgain, setAskAgain] = useState(false);
   const [by, setBy] = useState(entryQuery === "mano" ? "mano" : "escaner"); // cómo se cuenta: a dónde vuelve «Seguir» desde el resumen
-  const [done, setDone] = useState(""); // aviso de la portada al registrar: "Conteo registrado" | "Cambios guardados"
+  const [done, setDone] = useState(""); // aviso de la portada al registrar: "Conteo registrado" | "Cambios registrados"
   const [scanTally, setScanTally] = useState({}); // { "cat/modelo/marca/color": n }, para «Ver escaneados» sin abrir la cámara
   const [scanOpen, setScanOpen] = useState(false);
   const [scanAsk, setScanAsk] = useState(null); // null | "confirm" | { undo: { tally, order }, n }
@@ -1397,7 +1399,7 @@ export default function InventarioNespresso() {
     setCollapsed({});
   };
   const registerAndGo = () => {
-    const text = unsaved ? "Cambios guardados" : "Conteo registrado";
+    const text = unsaved ? "Cambios registrados" : "Conteo registrado";
     register("registrar");
     openPage("inicio");
     setDone(text);
@@ -1466,7 +1468,7 @@ export default function InventarioNespresso() {
     if (after) after();
   };
   const removeHistoryEntry = (id) => {
-    remember("Borrado de Resúmenes guardados");
+    remember(flow ? "Borrado del Historial" : "Borrado de Resúmenes guardados");
     // si ya estaba en la hoja, se marca para borrarlo allí también
     persistHistory(historyRef.current.flatMap((h) => (h.id !== id ? [h] : h.synced ? [{ ...h, deleted: true, synced: false }] : [])));
     syncNow();
@@ -1594,7 +1596,7 @@ export default function InventarioNespresso() {
   const today = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "long", year: "numeric" });
   const shortToday = new Date().toLocaleDateString("es-ES", { day: "numeric", month: "short" });
   /* pastilla de la cabecera: «Guardado» solo si está en Resúmenes guardados tal cual (antes salía con cualquier cambio) */
-  const dateChip = isSaved ? `Guardado hoy, ${fmtTime(lastEntry.at)}`
+  const dateChip = isSaved ? `${flow ? "Registrado" : "Guardado"} hoy, ${fmtTime(lastEntry.at)}`
     : savedAt && dayKey(savedAt) !== todayKey && grandTotal + extrasTotal > 0
       ? `Último cambio, ${new Date(savedAt).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}`
       : shortToday;
@@ -2245,7 +2247,9 @@ export default function InventarioNespresso() {
           </div>
           {/* fecha y comparación: pastillas con borde fino (Yomer, 20 dic) */}
           <div className="flex flex-wrap gap-1.5 st-num" style={{ marginTop: 10 }}>
-            {unsaved ? (
+            {unsaved && flow ? (
+              <span className="rounded-full flex items-center gap-1.5" style={HEAD_CHIP}><span aria-hidden="true" className="rounded-full" style={{ width: 7, height: 7, background: "var(--st-warn)" }} />Cambios sin registrar</span>
+            ) : unsaved ? (
               <button onClick={saveChanges} aria-label="Cambios sin guardar. Guardar" className="linkbtn relative rounded-full flex items-center gap-1.5"
                 style={{ ...HEAD_CHIP, color: INK, background: "rgba(255,255,255,.75)" }}>
                 {/* zona de toque más alta que la pastilla */}
@@ -2341,7 +2345,7 @@ export default function InventarioNespresso() {
             <span className="rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 30, height: 30, background: "var(--st-band)", color: INK }}><RotateCcw size={15} /></span>
             <span className="flex-1 min-w-0 flex flex-col">
               <span style={{ fontSize: 14.5, fontWeight: 650 }}>Conteo nuevo, empieza en 0</span>
-              <span style={{ fontSize: 13, color: MUTED }}>El del {new Date(freshFrom.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} (<span className="st-num">{freshFrom.total}</span> máq.) está en Resúmenes guardados.</span>
+              <span style={{ fontSize: 13, color: MUTED }}>El del {new Date(freshFrom.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} (<span className="st-num">{freshFrom.total}</span> máq.) está en {flow ? "el Historial" : HIST}.</span>
             </span>
             <button onClick={() => { setShowHistory(true); setOpenEntry(freshFrom.id); setFreshFrom(null); }} className="linkbtn rounded-full flex-shrink-0"
               style={{ height: 34, padding: "0 12px", fontSize: 13, fontWeight: 600, border: `1px solid ${LINE}`, color: INK, background: "transparent" }}>Ver</button>
@@ -2578,11 +2582,11 @@ export default function InventarioNespresso() {
             <span style={{ padding: "0 8px", marginTop: 10, fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>TUS CONTEOS</span>
             <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               {[
-                { icon: <History size={22} />, title: "Resúmenes guardados", sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{lastEntry ? <>Último: {new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {lastEntry.total} máq.</> : "Aún no hay ninguno"}</>,
+                { icon: <History size={22} />, title: HIST, sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{lastEntry ? <>Último: {new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {lastEntry.total} máq.</> : "Aún no hay ninguno"}</>,
                   right: visibleHistory.length ? String(visibleHistory.length) : null,
                   onClick: () => { setShowMenu(false); setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); } },
                 { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${shownCount}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
-                { icon: <User size={22} />, title: "Tu nombre", sub: nick || "Se pide al guardar el primer conteo", right: nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
+                { icon: <User size={22} />, title: "Tu nombre", sub: nick || `Se pide al ${flow ? "registrar" : "guardar"} el primer conteo`, right: nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
               ].map((it, i) => (
                 <button key={it.title} onClick={it.onClick} className="linkbtn flex items-center gap-3.5 text-left"
                   style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
@@ -2898,12 +2902,12 @@ export default function InventarioNespresso() {
         const entry = idx >= 0 ? visibleHistory[idx] : null;
         const close = () => { setShowHistory(false); setOpenEntry(null); };
         return (
-          <Sheet label={entry ? "Conteo guardado" : "Resúmenes guardados"} full onClose={close}>
+          <Sheet label={entry ? (flow ? "Conteo registrado" : "Conteo guardado") : HIST} full onClose={close}>
             {entry ? (
               <>
                 <div className="flex-shrink-0 flex flex-col gap-3" style={{ padding: "8px 16px 14px" }}>
                   <div className="flex items-center gap-2.5">
-                    <button onClick={() => setOpenEntry(null)} aria-label="Volver a Resúmenes guardados" className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
+                    <button onClick={() => setOpenEntry(null)} aria-label={`Volver a ${HIST}`} className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
                       style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><ChevronLeft size={20} /></button>
                     <div className="flex-1 min-w-0 flex flex-col">
                       <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", color: MUTED }}>CONTEO GUARDADO</span>
@@ -2944,7 +2948,7 @@ export default function InventarioNespresso() {
               <>
                 <div className="flex-shrink-0 flex flex-col gap-2.5" style={{ padding: "8px 16px 14px", borderBottom: `1px solid ${LINE}` }}>
                   <div className="flex items-center gap-2.5">
-                    <h2 className="flex-1 truncate" style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: "-0.02em" }}>Resúmenes guardados</h2>
+                    <h2 className="flex-1 truncate" style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: "-0.02em" }}>{HIST}</h2>
                     <button onClick={close} aria-label="Cerrar" className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
                       style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><X size={20} /></button>
                   </div>
@@ -2957,14 +2961,14 @@ export default function InventarioNespresso() {
                     <button onClick={() => { setNickDraft(""); setShowNick(true); }} className="linkbtn w-full flex items-center gap-2.5 text-left"
                       style={{ padding: "10px 12px", borderRadius: 12, background: SURFACE, border: `1px solid ${LINE}`, color: INK }}>
                       <User size={18} />
-                      <span className="flex-1 min-w-0" style={{ fontSize: 13.5, lineHeight: 1.35 }}>Se guardaron sin nombre. Pon tu nombre y se firman con él y se suben a Sheets.</span>
+                      <span className="flex-1 min-w-0" style={{ fontSize: 13.5, lineHeight: 1.35 }}>Se {flow ? "registraron" : "guardaron"} sin nombre. Pon tu nombre y se firman con él y se suben a Sheets.</span>
                       <span style={{ fontSize: 14, fontWeight: 650 }}>Poner</span>
                     </button>
                   )}
                 </div>
                 <div className="flex-1 overflow-y-auto flex flex-col gap-2" style={{ padding: "14px 12px", paddingBottom: `calc(24px + ${SAFE_BOTTOM})` }}>
                   {visibleHistory.length === 0 && (
-                    <p className="text-sm text-center py-6" style={{ color: MUTED }}>Todavía no hay resúmenes guardados. Aparecen aquí al tocar «Guardar conteo» o al enviar el resumen.</p>
+                    <p className="text-sm text-center py-6" style={{ color: MUTED }}>{flow ? "Todavía no hay conteos. Aparecen aquí al registrarlos." : "Todavía no hay resúmenes guardados. Aparecen aquí al tocar «Guardar conteo» o al enviar el resumen."}</p>
                   )}
                   {visibleHistory.map((h, i) => {
                     const before = visibleHistory[i + 1];
@@ -3005,7 +3009,7 @@ export default function InventarioNespresso() {
                     );
                   })}
                   {visibleHistory.length > 0 && nick && (
-                    <p style={{ margin: "6px 8px 0", fontSize: 13, color: MUTED }}>Los conteos se guardan solos al guardar el resumen o al reiniciar. Esta lista es de este móvil: nadie más la ve, aunque use el mismo nombre.</p>
+                    <p style={{ margin: "6px 8px 0", fontSize: 13, color: MUTED }}>{flow ? "Aquí quedan los conteos que registras." : "Los conteos se guardan solos al guardar el resumen o al reiniciar."} Esta lista es de este móvil: nadie más la ve, aunque use el mismo nombre.</p>
                   )}
                 </div>
               </>
@@ -3065,7 +3069,7 @@ export default function InventarioNespresso() {
             <div className="flex flex-col gap-3.5" style={{ padding: "14px 20px", paddingBottom: `calc(24px + ${SAFE_BOTTOM})` }}>
               <h2 style={{ margin: 0, ...serif(26, 600), letterSpacing: "-0.01em" }}>{signing ? "¿Quién firma el conteo?" : "Tu nombre"}</h2>
               <label htmlFor="st-apodo" style={{ fontSize: 15, color: MUTED, lineHeight: 1.45 }}>
-                {signing ? "Sale en el resumen como «Contado por» y guarda tus conteos juntos. Solo se pregunta una vez." : "Sale en el resumen como «Contado por»."}
+                {signing ? `Sale en el resumen como «Contado por» y ${flow ? "junta tus conteos" : "guarda tus conteos juntos"}. Solo se pregunta una vez.` : "Sale en el resumen como «Contado por»."}
               </label>
               <input
                 id="st-apodo"
@@ -3083,7 +3087,7 @@ export default function InventarioNespresso() {
               <div className="flex gap-2.5">
                 <button onClick={signing ? skip : close} className="linkbtn flex-1" style={ghostBtn}>{signing ? "Ahora no" : "Cancelar"}</button>
                 <button onClick={applyNick} disabled={!ok} className="linkbtn flex-1" style={{ ...primaryBtn, opacity: ok ? 1 : 0.5 }}>
-                  {signing ? "Guardar" : "Listo"}
+                  {signing && !flow ? "Guardar" : "Listo"}
                 </button>
               </div>
             </div>
@@ -3097,7 +3101,7 @@ export default function InventarioNespresso() {
           <div className="flex flex-col gap-3.5" style={{ padding: "14px 20px", paddingBottom: `calc(24px + ${SAFE_BOTTOM})` }}>
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>¿Reiniciar el conteo?</h2>
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: MUTED }}>
-              El conteo actual (<b className="st-num" style={{ color: INK }}>{grandTotal}</b> máquinas) se guarda en Resúmenes guardados y todo vuelve a 0, también los modelos revisados.
+              El conteo actual (<b className="st-num" style={{ color: INK }}>{grandTotal}</b> máquinas) {flow ? "pasa al Historial" : "se guarda en Resúmenes guardados"} y todo vuelve a 0, también los modelos revisados.
             </p>
             <div className="flex gap-2.5">
               <button onClick={() => setShowReset(false)} className="linkbtn flex-1" style={{ ...pillBtn, ...INK_GLASS, color: PAPER }}>Cancelar</button>

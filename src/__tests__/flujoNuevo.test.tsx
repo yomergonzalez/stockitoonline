@@ -92,7 +92,7 @@ describe("flujo nuevo en la app", () => {
     expect(decodeURIComponent(screen.getByRole("link", { name: /WhatsApp/ }).getAttribute("href"))).toContain("*Total máquinas: 2*");
   });
 
-  it("corregir el conteo de hoy: «Guardar cambios» actualiza el mismo y «Descartar» lo deja como estaba", async () => {
+  it("corregir el conteo de hoy: «Registrar cambios» actualiza el mismo y «Descartar» lo deja como estaba", async () => {
     await review();
     fireEvent.click(btn("Registrar 3 máquinas"));
     await screen.findByText("Conteo registrado");
@@ -104,11 +104,15 @@ describe("flujo nuevo en la app", () => {
     fireEvent.click(btn("Inicio"));
     fix();
     fireEvent.click(btn("Inicio"));
-    expect(screen.getByText("Cambios sin guardar")).toBeTruthy();
+    expect(screen.getByText("Cambios sin registrar")).toBeTruthy();
     fireEvent.click(btn("Seguir"));
-    fireEvent.click(btn("Guardar cambios"));
-    expect(await screen.findByText("Cambios guardados")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/guardad|guardar/i);
+    fireEvent.click(btn("Registrar cambios"));
+    expect(await screen.findByText("Cambios registrados")).toBeTruthy();
     expect(saved("conteo-historial").map((h) => [h.id, h.total])).toEqual([[id, 4], ["1", 34]]);
+    expect(document.body.textContent).not.toMatch(/guardad|guardar/i);
+    fireEvent.click(btn("Historial"));
+    expect((await screen.findByRole("dialog", { name: "Historial" })).textContent).not.toMatch(/guardad|guardar/i);
   });
 
   it("un conteo nuevo igual al de la semana pasada no se borra ni se da por registrado", async () => {

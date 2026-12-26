@@ -118,7 +118,7 @@ export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, o
   const floor = (
     <div className="flex items-center justify-between" style={{ ...CLEAR, height: 68, padding: "0 6px" }}>
       <Rim />
-      {[["Guardados", ClockCounterClockwise, onHistory], ["Ajustes", GearSix, onMenu]].map(([label, Icon, run]) => (
+      {[["Historial", ClockCounterClockwise, onHistory], ["Ajustes", GearSix, onMenu]].map(([label, Icon, run]) => (
         <button key={label} onClick={run} className="linkbtn flex flex-col items-center justify-center" style={{ position: "relative", width: "32%", height: 60, gap: 2, fontSize: 12.5, fontWeight: 600, color: C.ink }}><Icon size={23} />{label}</button>
       ))}
       <span style={{ position: "absolute", left: "50%", top: -20, marginLeft: -46 }}>
@@ -134,7 +134,7 @@ export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, o
         <div className="toast flex items-center" style={{ ...CARD, gap: 8, padding: "10px 4px 10px 12px" }}>
           <CheckCircle size={26} weight="fill" color={C.green} className="saved-in" style={{ flexShrink: 0 }} />
           <span role="status" style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 650, whiteSpace: "nowrap" }}>{done}</span>
-          <a href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" aria-label="Enviar por WhatsApp" className="linkbtn flex items-center" style={{ gap: 6, height: 40, padding: "0 14px 0 11px", borderRadius: 99, fontSize: 14.5, fontWeight: 600, textDecoration: "none", ...WHITE }}><WhatsappLogo size={20} />Enviar</a>
+          <a href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" aria-label="Enviar por WhatsApp" className="linkbtn flex items-center" style={{ gap: 6, height: 40, padding: "0 12px 0 9px", borderRadius: 99, fontSize: 14, fontWeight: 600, textDecoration: "none", ...WHITE }}><WhatsappLogo size={20} />Enviar</a>
           <button onClick={onDone} aria-label="Cerrar aviso" className={`linkbtn ${mid}`} style={{ width: 36, height: 40, color: C.muted }}><X size={16} /></button>
         </div>
       )}
@@ -142,7 +142,7 @@ export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, o
         <div role="status" className="flex items-center" style={{ ...CARD, gap: 12, padding: "10px 10px 10px 16px" }}>
           <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 9, background: C.warn, flexShrink: 0 }} />
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: "block", fontSize: 16, fontWeight: 650 }}>{left.fix ? "Cambios sin guardar" : "Conteo sin registrar"}</span>
+            <span style={{ display: "block", fontSize: 16, fontWeight: 650 }}>{left.fix ? "Cambios sin registrar" : "Conteo sin registrar"}</span>
             <span style={{ fontSize: 14, color: C.muted, ...num }}>{left.boxes ? `${left.n} ${left.n === 1 ? "caja" : "cajas"}` : nMachines(left.n)}{left.at ? `, ${whenLabel(left.at).replace(", ", " a las ")}` : ""}</span>
           </span>
           <button onClick={onLeft} className="linkbtn" style={{ height: 38, padding: "0 16px", borderRadius: 99, fontSize: 14.5, fontWeight: 600, ...DARK }}>Seguir</button>
@@ -227,7 +227,7 @@ export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, o
 }
 
 /* ───────── Resumen: se revisa y se corrige antes de registrar. También enseña el conteo de hoy ya registrado (se abre
-   desde la portada); al corregirlo, el botón pasa a «Guardar cambios» ───────── */
+   desde la portada); al corregirlo, el botón pasa a «Registrar cambios» ───────── */
 export function Registered({ counts, extras, hidden, total, savedAt, fixing, byHand, onChange, onHome, onGoOn, onDiscard, onRegister, wa, onCopy, copied, onImage, imaged, unnamed, onName }) {
   const [edit, setEdit] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -274,7 +274,7 @@ export function Registered({ counts, extras, hidden, total, savedAt, fixing, byH
           <Glass onClick={onImage} style={share}>{imaged ? <Check size={22} color={C.green} /> : <ImageIcon size={22} />}Imagen</Glass>
         </div>
       ) : (
-        <Glass plum onClick={onRegister} disabled={!total && !fixing} style={{ width: "100%", height: 62, gap: 8, fontSize: 17, fontWeight: 650 }}><Check size={20} weight="bold" />{fixing ? "Guardar cambios" : `Registrar ${nMachines(total)}`}</Glass>
+        <Glass plum onClick={onRegister} disabled={!total && !fixing} style={{ width: "100%", height: 62, gap: 8, fontSize: 17, fontWeight: 650 }}><Check size={20} weight="bold" />{fixing ? "Registrar cambios" : `Registrar ${nMachines(total)}`}</Glass>
       )}>
         <Models groups={groups} onChange={edit ? (r, d) => { setSeen((s) => ({ ...s, [r.key]: true })); onChange(r, d); } : null} />
       </Page>

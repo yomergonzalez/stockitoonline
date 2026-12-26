@@ -200,8 +200,9 @@ To ship a change:
     (in one flat list the models were hard to tell apart). Wording: «N disponibles», «Última actualización», never «contadas». Fraunces only for the big total. No count at all → straight to the scanner, once per session.
   - **«Registrar» is the only save, and it comes last** (Yomer, 26 Dec: a summary that is already saved left its buttons without a purpose). The scanner's «Revisar N máquinas» adds the boxes to
     `conteo-actual` and opens `../?revisar=1`: the summary, not saved yet, with «Corregir» and «Añadir». Its one main button, «Registrar N máquinas», saves and goes home, which shows «Conteo registrado»
-    with WhatsApp one tap away. Today's registered count opens from the home total: share buttons, and after any change «Guardar cambios» / «Descartar cambios».
-  - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin guardar») «· Seguir». «Seguir escaneando» in the summary moves the count back to the scanner's list (`backToScanner`), or it would look empty.
+    with WhatsApp one tap away. Today's registered count opens from the home total: share buttons, and after any change «Registrar cambios» / «Descartar cambios».
+  - **One word, «registrar»**, and the list of counts is «Historial» (`HIST`; Yomer, 26 Dec: «Guardados» clashed with «Conteo registrado»). Phones without the flow keep «guardar» / «Resúmenes guardados».
+  - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin registrar») «· Seguir». «Seguir escaneando» in the summary moves the count back to the scanner's list (`backToScanner`), or it would look empty.
   - «Contar» with a count already registered today asks whether to add to it or start a new one (counting everything again would add on top).
   - The full list by hand is `?mano=1` («Contar a mano», shown in the scanner while empty); single machines go through the keyboard button, «Añadir a mano».
   - Zones are switched off once on each phone that gets the flow (`conteo-flujo`). **Before opening it to everyone, don't switch them off for phones that count in Depósito (Carlos).**
