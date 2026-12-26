@@ -2,7 +2,7 @@
 /* Piezas de la pantalla nueva del escáner (Yomer, 26 dic 2026): lista arriba con filas de dos alturas, cámara abajo y
    botones redondos de cristal encima de la imagen. La ven todos los móviles desde el 26 dic (ver useNewScreen). */
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Minus, Package, Plus, Storefront } from "@phosphor-icons/react";
+import { ArrowRight, Minus, Package, Plus, Storefront } from "../icons";
 import { BRANDS, swatchFor, shortHash } from "../InventarioNespresso";
 import { GlassScroll } from "../cristal";
 import { MachineIcon } from "../machines";
@@ -82,7 +82,7 @@ const ZoneSwitch = ({ zone, n, onPick }) => (
       return (
         <button key={id} aria-pressed={on} aria-label={`${name}: ${n[id]} ${n[id] === 1 ? "caja" : "cajas"}`} onClick={() => onPick(id)} className="flex items-center justify-center"
           style={{ flex: 1, minWidth: 0, height: 40, gap: 6, borderRadius: 999, fontSize: 15, whiteSpace: "nowrap", fontWeight: on ? 700 : 550, color: on ? ACCENT : MUTED, background: on ? "#fff" : "transparent", boxShadow: on ? "0 1px 5px rgba(30,26,29,.16)" : "none", transition: "background .15s" }}>
-          <Icon size={18} weight={on ? "fill" : "regular"} /> {name} <span style={{ fontVariantNumeric: "tabular-nums" }}>{n[id]}</span>
+          <Icon size={18} /> {name} <span style={{ fontVariantNumeric: "tabular-nums" }}>{n[id]}</span>
         </button>
       );
     })}

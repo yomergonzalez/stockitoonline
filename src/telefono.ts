@@ -2,7 +2,7 @@
 /* Lo que se sabe del teléfono. Aparte de la app para que las páginas de ayuda (/ayuda/, /instalar/) lo usen sin cargarla */
 
 /* versión que viaja en los datos de uso y en los avisos de «Cuéntanos un problema» (subirla si cambia algo que se quiera distinguir) */
-export const APP_VERSION = "2026-12-26-bienvenida";
+export const APP_VERSION = "2026-12-26-palitos";
 export const newDeviceId = () => {
   try {
     const a = new Uint8Array(12);

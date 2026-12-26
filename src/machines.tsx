@@ -20,7 +20,7 @@ export const machineImage = (model, color) =>
    el service worker las guarda para cuando no hay cobertura */
 export const preloadMachines = () => { for (const url of Object.values(IMAGES)) new Image().src = url as string; };
 
-/* Siluetas (Yomer, 20 dic 2026): dibujos propios y simples, trazo redondeado tipo Phosphor.
+/* Siluetas (Yomer, 20 dic 2026): dibujos propios y simples, trazo redondeado.
    No son calcos de fotos ni llevan logos. Cuerpo «b» relleno con el color de la máquina (tint), líneas «l» en tinta.
    viewBox 64×64. `draw` anima el trazo y luego el relleno (al leer una caja en el escáner). */
 
