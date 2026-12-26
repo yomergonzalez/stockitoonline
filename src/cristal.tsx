@@ -3,15 +3,35 @@
    bajo el título). La cabecera va ENCIMA de lo que se desliza, no dentro: con la cabecera dentro (PR 118) el iPhone lavaba
    «STOCKITO» y el selector. Causa probable, sin confirmar: iOS 26 difumina el borde de lo que se desliza pegado al de la pantalla.
    El desenfoque va en una capa aparte, no en la cabecera: si no, los botones de cristal de dentro se quedarían sin el suyo */
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 const FILTER = "blur(14px) saturate(180%)";
+/* el velo solo está mientras hay algo debajo (Yomer, 26 dic: en reposo borraba «Diciembre» y el alto de las primeras tarjetas):
+   aparece en los primeros FADE px de desplazamiento y se va al volver al principio (o al final, el de abajo) */
+const FADE = 16;
+const scrollerOf = (el) => { while ((el = el?.parentElement)) if (/auto|scroll/.test(getComputedStyle(el).overflowY)) return el; return null; };
+const useFade = (veil, up, list) => useEffect(() => { // no useLayoutEffect: la lista va después en el árbol y su ref aún no estaría
+  const box = list ? list.current : scrollerOf(veil.current);
+  if (!box) return;
+  const fit = () => {
+    const under = up ? box.scrollHeight - box.clientHeight - box.scrollTop : box.scrollTop;
+    if (veil.current) veil.current.style.opacity = Math.max(0, Math.min(1, under / FADE));
+  };
+  fit();
+  box.addEventListener("scroll", fit, { passive: true });
+  const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit); // al abrirse un desplegable cambia lo que queda debajo
+  for (const el of [box, ...box.children]) ro?.observe(el);
+  return () => { box.removeEventListener("scroll", fit); ro?.disconnect(); };
+}, []);
+
 /* cerca de su borde el desenfoque pierde fuerza y dejaba ver las letras de debajo: la capa sigue EDGE px más y la máscara esconde lo que sobra */
 const EDGE = 28;
 /* `drop`: cuánto asoma por debajo de la cabecera; corto donde la primera fila va pegada a ella, para no velarla en reposo */
-export const Veil = ({ up = false, drop = 18, tint = "rgba(236,232,227,.66)" }) => {
+export const Veil = ({ up = false, drop = 18, tint = "rgba(236,232,227,.66)", list = null }) => {
+  const ref = useRef(null);
+  useFade(ref, up, list);
   const fade = `linear-gradient(to ${up ? "top" : "bottom"}, #000 calc(100% - ${EDGE + drop + 4}px), transparent calc(100% - ${EDGE}px))`; // el borde se deshace, sin línea
-  return <span aria-hidden="true" className="st-veil" style={{ position: "absolute", left: 0, right: 0, [up ? "bottom" : "top"]: 0, [up ? "top" : "bottom"]: -drop - EDGE, zIndex: -1, pointerEvents: "none",
+  return <span ref={ref} aria-hidden="true" className="st-veil" style={{ position: "absolute", left: 0, right: 0, [up ? "bottom" : "top"]: 0, [up ? "top" : "bottom"]: -drop - EDGE, zIndex: -1, pointerEvents: "none", opacity: 0,
     background: tint, WebkitBackdropFilter: FILTER, backdropFilter: FILTER, WebkitMaskImage: fade, maskImage: fade }} />;
 };
 
@@ -33,10 +53,10 @@ export const GlassScroll = ({ top, bottom, topStyle, bottomStyle, drop, tint, sc
   }, [!!bottom]);
   return (
     <div className="st-under flex flex-col" style={{ position: "relative", flex: "1 1 auto", minHeight: 0 }}>
-      <div ref={head} style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 10, ...topStyle }}><Veil drop={drop} tint={tint} />{top}</div>
+      <div ref={head} style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 10, ...topStyle }}><Veil drop={drop} tint={tint} list={list} />{top}</div>
       <div ref={list} className={className} {...rest} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch",
         paddingTop: "var(--top)", paddingBottom: "var(--bottom)", scrollPadding: "var(--top) 0 var(--bottom)", ...style }}>{children}</div>
-      {bottom && <div ref={foot} style={{ position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 10, ...bottomStyle }}><Veil up drop={drop} tint={tint} />{bottom}</div>}
+      {bottom && <div ref={foot} style={{ position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 10, ...bottomStyle }}><Veil up drop={drop} tint={tint} list={list} />{bottom}</div>}
     </div>
   );
 };

@@ -1,0 +1,32 @@
+// @ts-nocheck
+import { expect, test } from "vitest";
+import { fireEvent, render } from "@testing-library/react";
+import { GlassScroll, SheetHead } from "../cristal";
+
+/* jsdom no calcula alturas: se las ponemos a mano */
+const size = (el, scrollHeight, clientHeight) => {
+  Object.defineProperty(el, "scrollHeight", { value: scrollHeight, configurable: true });
+  Object.defineProperty(el, "clientHeight", { value: clientHeight, configurable: true });
+};
+const scrollTo = (el, y) => { el.scrollTop = y; fireEvent.scroll(el); };
+
+test("el velo de arriba solo está al deslizar, y el de abajo hasta llegar al final", () => {
+  const { container } = render(<GlassScroll top="Historial" bottom="Cerrar" className="lista"><p>Diciembre</p></GlassScroll>);
+  const [up, down] = [...container.querySelectorAll(".st-veil")], list = container.querySelector(".lista");
+  size(list, 500, 300);
+  expect(up.style.opacity).toBe("0");
+  scrollTo(list, 60);
+  expect([up.style.opacity, down.style.opacity]).toEqual(["1", "1"]);
+  scrollTo(list, 200);
+  expect(down.style.opacity).toBe("0");
+  scrollTo(list, 0);
+  expect(up.style.opacity).toBe("0");
+});
+
+test("el título de una hoja sigue al contenedor que se desliza", () => {
+  const { container } = render(<div className="hoja" style={{ overflowY: "auto" }}><SheetHead>Pop</SheetHead><p>Mango</p></div>);
+  const veil = container.querySelector(".st-veil"), box = container.querySelector(".hoja");
+  expect(veil.style.opacity).toBe("0");
+  scrollTo(box, 40);
+  expect(veil.style.opacity).toBe("1");
+});
