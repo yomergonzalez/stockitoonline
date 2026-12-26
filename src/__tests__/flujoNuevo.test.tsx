@@ -2,9 +2,9 @@
 // Flujo nuevo (26 dic): portada → «Registrar» → resumen, y que quien no lo prueba siga igual
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import App, { buildCounts } from "../InventarioNespresso";
+import App, { CATEGORIES, buildCounts } from "../InventarioNespresso";
 import { AddSheet } from "../flujoNuevo";
-import { addTo, byModel, findStock, stockRows, tallyOf, whenLabel } from "../stock";
+import { addTo, allRows, byModel, changesBetween, findStock, sameStock, stockRows, tallyOf, whenLabel } from "../stock";
 import { applyToCount } from "../demo/scanLogic";
 import { store } from "./setup";
 
@@ -34,6 +34,18 @@ describe("consultar el último conteo", () => {
   });
   it("lo contado vuelve a la lista del escáner sin perder lo que hubiera", () => {
     expect(tallyOf(counts, { "vertuo/Pop/delonghi/Mango": 2 })).toEqual({ "vertuo/Pop/delonghi/Mango": 18, "vertuo/Pop/krups/Roja": 8, "vertuo/Vertuo Up/nespresso/BLK": 4, "original/Pixie/krups/": 6 });
+  });
+  it("la vista GESIMO lleva todas las casillas, también las ocultas y las que están a 0", () => {
+    const g = byModel(allRows(buildCounts()));
+    expect(g.map((x) => x.model)).toEqual(CATEGORIES.flatMap((c) => c.models.map((m) => m.name)));
+  });
+  it("qué cambió entre dos conteos: lo que más cambió primero, también otros productos que ya no están", () => {
+    const now = { counts: addTo(addTo(counts, MANGO, 2), T("original", "Pixie", "krups", ""), -5), extras: [] };
+    expect(changesBetween(now, { counts, extras: [{ name: "Tazas", qty: 3 }] })).toEqual([{ model: "Pixie", d: -5 }, { model: "Tazas", d: -3 }, { model: "Pop", d: 2 }]);
+    expect(changesBetween({ counts }, { counts })).toEqual([]);
+    const swapped = { counts: addTo(addTo(counts, MANGO, -1), T("vertuo", "Pop", "krups", "Roja"), 1) };
+    expect(changesBetween(swapped, { counts })).toEqual([]);
+    expect([sameStock(swapped, { counts }), sameStock({ counts }, { counts })]).toEqual([false, true]);
   });
   it("dice hoy, ayer o el día", () => {
     const now = new Date(2026, 11, 26, 12, 0).getTime();
@@ -69,6 +81,18 @@ describe("flujo nuevo en la app", () => {
     expect(screen.getByText("disponibles")).toBeTruthy();
     expect(screen.getByText("Pop en otros colores")).toBeTruthy();
     await waitFor(() => expect(saved("conteo-ajustes").zones).toBe(false));
+  });
+
+  it("la portada enseña el último conteo en GESIMO, sin buscador, y vuelve a «En stock»", async () => {
+    render(<App />);
+    await screen.findByLabelText("Portada");
+    fireEvent.click(btn("Amarilla"));
+    fireEvent.click(btn("GESIMO"));
+    expect(screen.getByText("CitiZ")).toBeTruthy();
+    expect(screen.queryByLabelText("Busca un modelo o un color")).toBeNull();
+    fireEvent.click(btn("En stock"));
+    expect(screen.queryByText("CitiZ")).toBeNull();
+    expect(btn("Amarilla").getAttribute("aria-pressed")).toBe("false");
   });
 
   const review = async (n = 3) => {
@@ -112,7 +136,49 @@ describe("flujo nuevo en la app", () => {
     expect(saved("conteo-historial").map((h) => [h.id, h.total])).toEqual([[id, 4], ["1", 34]]);
     expect(document.body.textContent).not.toMatch(/guardad|guardar/i);
     fireEvent.click(btn("Historial"));
-    expect((await screen.findByRole("dialog", { name: "Historial" })).textContent).not.toMatch(/guardad|guardar/i);
+    expect((await screen.findByRole("main", { name: "Historial" })).textContent).not.toMatch(/guardad|guardar/i);
+  });
+
+  it("historial: qué cambió, el conteo en stock y en GESIMO, y borrar con dos toques", async () => {
+    const day = (d) => new Date(Date.now() - d * 864e5).toISOString();
+    store.set("conteo-historial", JSON.stringify([
+      { id: "2", at: day(1), nick: "Yomer", synced: true, counts: addTo(counts, MANGO, 3), extras: [], total: 37 },
+      { id: "1", at: day(8), nick: "Yomer", synced: true, counts, extras: [], total: 34 }]));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Historial" }));
+    const last = btn(/^Ayer, .*37 máquinas/);
+    expect(last.textContent).toContain("Pop +3");
+    fireEvent.click(last);
+    expect(screen.getByRole("region", { name: "Pop" })).toBeTruthy();
+    expect(screen.queryByText("CitiZ")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Corregir" })).toBeNull(); // solo el de hoy
+    fireEvent.click(btn("GESIMO"));
+    expect(screen.getByText("CitiZ")).toBeTruthy();
+    expect(screen.getByText("Lattissima Touch")).toBeTruthy();
+    fireEvent.click(btn("Eliminar este conteo"));
+    expect(saved("conteo-historial")).toHaveLength(2);
+    fireEvent.click(btn("Confirmar: eliminar este conteo"));
+    expect(await screen.findByRole("main", { name: "Historial" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /37 máquinas/ })).toBeNull();
+    fireEvent.click(btn("Inicio"));
+    // desde el total de la portada se vuelve a la portada, no a la lista
+    fireEvent.click(btn(/^34 máquinas\. Última/));
+    fireEvent.click(btn("Inicio"));
+    expect(screen.getByLabelText("Portada")).toBeTruthy();
+  });
+
+  it("la vista GESIMO del conteo de hoy está en el historial, no en el resumen; desde ahí se puede corregir", async () => {
+    await review();
+    expect(screen.queryByRole("button", { name: "GESIMO" })).toBeNull();
+    fireEvent.click(btn("Registrar 3 máquinas"));
+    await screen.findByText("Conteo registrado");
+    fireEvent.click(btn("Historial"));
+    fireEvent.click(btn(/^Hoy, .*3 máquinas/));
+    fireEvent.click(btn("GESIMO"));
+    expect(screen.getByText("CitiZ")).toBeTruthy();
+    fireEvent.click(btn("Corregir"));
+    expect(screen.getByLabelText("Resumen")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "GESIMO" })).toBeNull();
   });
 
   it("un conteo nuevo igual al de la semana pasada no se borra ni se da por registrado", async () => {
