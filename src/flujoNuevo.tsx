@@ -10,6 +10,7 @@ import { COLOR_GROUPS, allRows, brandLabel, byModel, byStock, changesBetween, fi
 import { targetKey } from "./demo/scanLogic";
 import { allBoxes, splitBoxes } from "./boxColors";
 import { useBackLayer } from "./atras";
+import { Veil, stuck } from "./cristal";
 
 const C = { bg: "#ECE8E3", ink: "#1E1A1D", muted: "#625A60", faint: "#8C8389", accent: "#5E2750", green: "#2E6B3C", warn: "#B7791F" };
 const LINE = "1px solid rgba(30,26,29,.07)";
@@ -39,15 +40,18 @@ const Pic = ({ r, size = 44 }) => (
 // Pixie: r.box = color de la caja; "" = las que no lo tienen apuntado, junto a otras que sí (ver boxColors.ts)
 const fullName = (r) => [r.model, brandLabel(r.brand), r.color || (r.box === "" ? "Sin color" : "")].filter(Boolean).join(" · ");
 
-/* página con cabecera fija arriba, lista que se desliza y lo flotante abajo (si hay). `keep`: ref con el scroll, para volver al mismo sitio */
+/* página con cabecera fija arriba, lista que se desliza por debajo y lo flotante abajo (si hay). `keep`: ref con el scroll, para volver al mismo sitio */
 const Page = ({ label, top, floor, keep, view, children }) => {
   const list = useRef(null);
   useLayoutEffect(() => { if (keep && list.current) list.current.scrollTop = keep.current; }, []);
   useLayoutEffect(() => { if (view && list.current) list.current.scrollTop = 0; }, [view]); // al cambiar de vista, desde arriba
   return (
   <main aria-label={label} className="flex flex-col" style={{ position: "relative", zIndex: 1, flex: 1, minHeight: 0, width: "100%", maxWidth: 480, margin: "0 auto", color: C.ink }}>
-    <div className="flex flex-col flex-shrink-0" style={{ padding: "calc(8px + env(safe-area-inset-top, 0px)) 14px 0", gap: 10 }}>{top}</div>
-    <div ref={list} onScroll={keep ? (e) => { keep.current = e.currentTarget.scrollTop; } : undefined} className="st-under" style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: `10px 14px calc(${floor ? 124 : 32}px + ${SAFE})` }}>{children}</div>
+    <div ref={list} onScroll={keep ? (e) => { keep.current = e.currentTarget.scrollTop; } : undefined} className="st-under" style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: `0 14px calc(${floor ? 124 : 32}px + ${SAFE})` }}>
+      {/* la lista pasa por debajo de la cabecera, con cristal (ver cristal.tsx) */}
+      <div className="flex flex-col" style={{ ...stuck(), margin: "0 -14px", padding: "calc(8px + env(safe-area-inset-top, 0px)) 14px 10px", gap: 10 }}><Veil />{top}</div>
+      {children}
+    </div>
     {floor && <div className="st-under" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: `40px 14px calc(14px + ${SAFE})`, pointerEvents: "none", background: "linear-gradient(rgba(236,232,227,0), rgba(236,232,227,.8) 60%, #ECE8E3 92%)" }}>
       <div style={{ pointerEvents: "auto" }}>{floor}</div>
     </div>}

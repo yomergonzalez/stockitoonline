@@ -42,6 +42,8 @@ Live at **https://stockito.online**.
   painted behind the scroll area (radial gradients, **never `filter: blur()`** on big elements: in Safari/Chrome tabs on iPhone it made opening a sheet take ~2.3 s to paint vs 0.12 s; measured 20 Dec 2026). Numbers and colour dots stay solid for legibility. Former solid-ink buttons (filled +,
   Cancelar) use `INK_GLASS` (ink 88% + blur). Done vs to-do must differ: reviewed models show a small green check (`DONE_DOT`, not a «Revisado» label: 12 labels were noise)
   (soft green), «Revisado · siguiente» uses `TODO_GLASS` (white glass). Yomer 20 Dec.
+- **Glass while scrolling** (Yomer, 26 Dec 2026, new flow): the list passes under the fixed header instead of being cut below it. Header inside the scroller, `sticky`, with a `Veil` behind
+  ([src/cristal.tsx](src/cristal.tsx)); `Page` does it for every screen of the flow and `SheetScroll` for Ajustes, Ayuda and Problemas recibidos. The blur lives in the `Veil`, never on the header itself.
 - Header (Yomer, 20 Dec, from his reference image; compacted the same day: wordmark and «N/M revisados» share the top row, total 46 px, 26 px chips, shorter sticky bar when zones are off): «N/M revisados» is a pill (green with ✓ when all done), date/saved time and
   «vs. <día>» are thin-bordered chips (`HEAD_CHIP`, Phosphor calendar/arrows icons), and the review strip fills in plum (`ACCENT`).
 - Reviewed models collapse into one line with their total; tap to reopen.
