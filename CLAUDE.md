@@ -34,7 +34,7 @@ Live at **https://stockito.online**.
 - On launch a 1.3 s plum splash (`Splash` + `sp-*` keyframes in `SHELL_CSS`; Yomer, 26 Dec 2026): a barcode is read by a line of light,
   its bars merge into the four tally strokes and the light itself stays as the slash; then the plum shrinks into the count button, whichever element has
   `data-splash-target` (without one it closes at the bottom). It sits on top of the app, only animates transform/opacity, and leaves when the app is loaded and
-  0.9 s have passed. Skipped with prefers-reduced-motion and on reloads in the same session. On the very first use the scanner opens at once and it is hardly seen.
+  0.9 s have passed. Skipped with prefers-reduced-motion and on reloads in the same session. On the very first use it closes into «Contar» on the welcome.
 - App icon: the plain tally on flat plum stays (Yomer, 26 Dec 2026, after seeing two alternatives). iPhones only change the icon if the app is removed and added again, which deletes its data.
 - **Cristal** (20 Dec 2026, Yomer): bottom bar is a floating glass capsule (list scrolls under it) with a big raised plum scan button in the centre,
   the bar's only plum (Yomer, 22 Dec 2026; «Resumen» is white glass there, `BAR_GLASS`; both sides are equal width so it stays centred), zone switch is a
@@ -206,7 +206,8 @@ To ship a change:
   «Volver a la pantalla anterior» in the scanner's «…» menu only shows on phones that have the choice stored (Yomer, Carlos). Screens in [src/flujoNuevo.tsx](src/flujoNuevo.tsx),
   pure logic in [src/stock.ts](src/stock.ts); saving stays in the component (`register`, `adjust`).
   - **Home** shows the last saved count to answer «do we have the yellow one?»: search + colour chips, **one card per model** with its total and its colours inside
-    (in one flat list the models were hard to tell apart). Wording: «N disponibles», «Última actualización», never «contadas». Fraunces only for the big total. No count at all → straight to the scanner, once per session.
+    (in one flat list the models were hard to tell apart). Wording: «N disponibles», «Última actualización», never «contadas». Fraunces only for the big total. No registered count → a welcome (`Welcome`): what «Contar» does, why the camera is needed and
+    «Ver cómo funciona» (opens «Ayuda»). **The app never opens the scanner by itself** (Yomer, 26 Dec, evening: it used to, and the first thing a new person got was the camera permission).
     Tapping a machine opens its card (`Ficha`) in a sheet over the home (Yomer, 26 Dec: it used to fill the search box and replace the list, and it wasn't clear how to leave). The search box is only for searching;
     a search with a single result still shows the card in place, as the answer. The sheet reports itself with `onSheet` (`homeSheet` in `updBusy`).
   - **«Registrar» is the only save, and it comes last** (Yomer, 26 Dec: a summary that is already saved left its buttons without a purpose). The scanner's «Revisar N máquinas» adds the boxes to
@@ -238,7 +239,7 @@ To ship a change:
     **A new screen or sheet in the flow needs its `useBackLayer(open, close)`**, and moving between the app and the scanner goes through `nav()` / `goHome()`, never `location.href`. Entries hold `{ d, up }`
     (layers open here, entries back to the home). «Registrar» goes back to the home already in the history, so the registered summary is not behind it; the notice travels in `st-aviso`.
     Back from an unregistered scanned summary returns its machines to the scanner list (mark `st-vuelta`, `backToScan` in `stock.ts`), same as «Seguir escaneando». «¿Qué modelo es?» doesn't close with back.
-    For everyone: a page restored by back whose stored count changed meanwhile reloads, or the next tap would save the old one over it. On the very first use (straight to the scanner) there is no home behind, so back from the home opens the scanner.
+    For everyone: a page restored by back whose stored count changed meanwhile reloads, or the next tap would save the old one over it.
     White while swiping (Yomer, 26 Dec, installed app, now and then): `index.html` and `demo/index.html` set the background inline, so a page that loads again after the gesture is never white.
     The picture shown under the finger is iOS's own; WebKit draws plain white when it didn't take one and only the page colour when it dropped it to free memory (`ViewGestureControllerIOS.mm`). The page can't change that;
     the only way out would be our own edge gesture without browser history entries.

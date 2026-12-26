@@ -90,6 +90,30 @@ describe("flujo nuevo en la app", () => {
     await waitFor(() => expect(saved("conteo-ajustes").zones).toBe(false));
   });
 
+  it("sin ningún conteo, la portada da la bienvenida y no abre el escáner; «Ver cómo funciona» abre la Ayuda", async () => {
+    store.clear();
+    const len = window.history.length;
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Aún no hay ningún conteo" })).toBeTruthy();
+    await waitFor(() => expect(store.get("conteo-flujo")).toBeTruthy());
+    expect(sessionStorage.getItem("st-casa")).toBeNull(); // nav() la deja al salir hacia el escáner
+    expect(window.history.length).toBe(len);
+    expect(btn("Contar")).toBeTruthy();
+    fireEvent.click(btn("Ver cómo funciona"));
+    expect(screen.getByRole("dialog", { name: "Ayuda" })).toBeTruthy();
+    fireEvent.click(btn("Cerrar"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ayuda" })).toBeNull());
+  });
+
+  it("sin ningún conteo registrado pero con cajas en el escáner, la portada enseña las dos cosas", async () => {
+    store.clear();
+    store.set("scan-demo-conteo", JSON.stringify({ "vertuo/Pop/delonghi/Mango": 3 }));
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Aún no hay ningún conteo registrado" })).toBeTruthy();
+    expect(await screen.findByText("Conteo sin registrar")).toBeTruthy();
+    expect(btn("Seguir escaneando")).toBeTruthy();
+  });
+
   it("la portada enseña el último conteo en GESIMO, sin buscador, y vuelve a «En stock»", async () => {
     render(<App />);
     await screen.findByLabelText("Portada");
