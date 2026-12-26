@@ -2,7 +2,7 @@
 /* Ayuda (Yomer, 26 dic 2026): se abre desde Ajustes, solo en el flujo nuevo. El vídeo, los cuatro pasos y las dudas habituales.
    Si cambia un botón o un paso del flujo, hay que cambiar también lo que se dice aquí. */
 import { useState } from "react";
-import { CaretDown, ChatCircleText, CheckCircle, DeviceMobile, Play } from "@phosphor-icons/react";
+import { CaretDown, ChatCircleText, CheckCircle, DeviceMobile, Play, ShareNetwork } from "@phosphor-icons/react";
 import { MAX_TEXT, infoLine } from "./avisos";
 import video from "./como-se-cuenta.mp4";
 import poster from "./portada.webp";
@@ -85,20 +85,52 @@ const installAndroid = [
   ["Toca «Añadir a pantalla de inicio»", "Si te da a elegir, toca «Instalar»."],
   ["Abre Stockito desde el icono", "La primera vez, deja usar la cámara."],
 ];
-const inChrome = () => /CriOS/.test(navigator.userAgent || "");
-export function Instalar({ os, open: start = false }) {
-  const [safari, setSafari] = useState(!inChrome()); // el navegador en que se está leyendo
-  const [open, setOpen] = useState(start);
-  if (!open) return (
-    <button onClick={() => setOpen(true)} className="linkbtn w-full flex items-center text-left" style={{ ...CARD, gap: 14, padding: "13px 16px", color: INK }}>
-      <DeviceMobile size={26} style={{ color: ACCENT, flexShrink: 0 }} />
+/* Con la barra final: sin ella GitHub Pages redirige (ver sw.js). El enlace enseña a cada uno los pasos de su móvil */
+export const INSTALL_URL = "https://stockito.online/instalar/";
+const SHARE_TEXT = "Stockito: cuenta las máquinas escaneando las cajas. Así se instala en el móvil:";
+/* la hoja de compartir del móvil; si no la hay, se copia el enlace */
+export function Compartir({ row = false }) {
+  const [state, setState] = useState(""); // "" | copied | failed
+  const share = async () => {
+    setState("");
+    if (navigator.share) {
+      try { await navigator.share({ title: "Stockito", text: SHARE_TEXT, url: INSTALL_URL }); return; }
+      catch (e) { if (e?.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(INSTALL_URL); setState("copied"); } catch (e) { setState("failed"); }
+  };
+  return (
+    <button onClick={share} className="linkbtn w-full flex items-center text-left" style={{ ...(row ? { background: "transparent", borderTop: LINE } : CARD), gap: 14, padding: "13px 16px", color: INK }}>
+      <ShareNetwork size={26} style={{ color: ACCENT, flexShrink: 0 }} />
       <span className="flex flex-col flex-1 min-w-0" style={{ gap: 2 }}>
-        <span style={{ fontSize: 16, fontWeight: 650 }}>Instala Stockito en el móvil</span>
-        <span style={{ fontSize: 14, lineHeight: 1.4, color: MUTED }}>{os === "ios" ? "Mejor antes de contar" : "Se abre desde su icono, como una app"}</span>
+        <span style={{ fontSize: 16, fontWeight: 650 }}>Comparte Stockito</span>
+        <span role={state ? "status" : undefined} style={{ fontSize: 14, lineHeight: 1.4, color: MUTED, overflowWrap: "anywhere", userSelect: "text", WebkitUserSelect: "text" }}>{state === "copied" ? "Enlace copiado. Pégalo donde quieras." : state === "failed" ? INSTALL_URL : "Envía el enlace para instalarla"}</span>
       </span>
-      <CaretDown size={16} weight="bold" style={{ flexShrink: 0, color: MUTED }} />
     </button>
   );
+}
+const inChrome = () => /CriOS/.test(navigator.userAgent || "");
+/* para todos, también con la app ya instalada (Yomer, 26 dic 2026): ahí sirve para enseñársela a otra persona */
+export function Instalar({ os, installed = false, open: start = false }) {
+  const [safari, setSafari] = useState(!inChrome()); // el navegador en que se está leyendo
+  const [open, setOpen] = useState(start);
+  if (start) return <Pasos {...{ os, safari, setSafari }} />;
+  return <>
+    <div style={CARD}>
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="linkbtn w-full flex items-center text-left" style={{ gap: 14, padding: "13px 16px", color: INK, background: "transparent" }}>
+        <DeviceMobile size={26} style={{ color: ACCENT, flexShrink: 0 }} />
+        <span className="flex flex-col flex-1 min-w-0" style={{ gap: 2 }}>
+          <span style={{ fontSize: 16, fontWeight: 650 }}>Instala Stockito en el móvil</span>
+          <span style={{ fontSize: 14, lineHeight: 1.4, color: MUTED }}>{installed ? "Los pasos, para otro móvil" : os === "ios" ? "Mejor antes de contar" : "Se abre desde su icono, como una app"}</span>
+        </span>
+        <CaretDown size={16} weight="bold" style={{ flexShrink: 0, color: MUTED, transform: open ? "rotate(180deg)" : "none", transition: "transform .15s ease" }} />
+      </button>
+      <Compartir row />
+    </div>
+    {open && <Pasos {...{ os, safari, setSafari }} />}
+  </>;
+}
+function Pasos({ os, safari, setSafari }) {
   if (os === "android") return <Steps label="Cómo se instala en Android" items={installAndroid} />;
   return <>
     <p style={{ margin: "0 8px", fontSize: 15, lineHeight: 1.45, color: INK }}>{EMPTY}</p>
@@ -158,7 +190,7 @@ export function Avisos({ items, onClose }) {
 export function Ayuda({ zones = false, info, nick, onSend }) {
   const [open, setOpen] = useState(-1);
   return <>
-    {!info?.installed && info?.os !== "desktop" && <Instalar os={info?.os} />}
+    <Instalar os={info?.os} installed={info?.installed} />
     <Video src={video} poster={poster} title="Míralo en vídeo" sub="Un conteo entero en 20 segundos" label="Vídeo: cómo se cuenta" />
     <Steps label="Cómo se cuenta" items={steps(zones)} />
     <h3 style={{ margin: "8px 8px 0", fontSize: 16, fontWeight: 650 }}>Si algo no va</h3>

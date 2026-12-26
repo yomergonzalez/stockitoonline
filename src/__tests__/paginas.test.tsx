@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Pagina } from "../ayuda/Pagina";
+import { Ayuda } from "../ayuda/Ayuda";
 
 const as = (ua) => vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
 beforeEach(() => localStorage.clear());
@@ -56,4 +57,21 @@ it("al instalar desde los enlaces, el icono abre el inicio", () => {
     for (const base of ["https://stockito.online/", "https://yomergonzalez.github.io/stockitoonline/"])
       expect(new URL(start, new URL(href, `${base}${p}/`)).href).toBe(base);
   }
+});
+
+it("instalada también salen los pasos y compartir: hoja del móvil o, si no la hay, copiar", async () => {
+  const share = vi.fn(async () => {}), writeText = vi.fn(async () => {}), url = "https://stockito.online/instalar/";
+  vi.stubGlobal("navigator", { userAgent: "iPhone", share, clipboard: { writeText } });
+  const { unmount } = render(<Ayuda info={{ os: "ios", installed: true }} />);
+  fireEvent.click(screen.getByRole("button", { name: /Instala Stockito en el móvil/ }));
+  expect(screen.getByRole("list", { name: "Cómo se instala en el iPhone" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Comparte Stockito/ }));
+  await waitFor(() => expect(share).toHaveBeenCalledWith(expect.objectContaining({ url })));
+  expect(writeText).not.toHaveBeenCalled();
+  unmount();
+  vi.stubGlobal("navigator", { userAgent: "iPhone", clipboard: { writeText } });
+  render(<Ayuda info={{ os: "ios", installed: true }} />);
+  fireEvent.click(screen.getByRole("button", { name: /Comparte Stockito/ }));
+  await waitFor(() => expect(screen.getByText(/Enlace copiado/)).toBeTruthy());
+  expect(writeText).toHaveBeenCalledWith(url);
 });
