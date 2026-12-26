@@ -1,5 +1,6 @@
 // La app entera en un navegador simulado: lo que hace quien cuenta un sábado.
-import { describe, expect, test, vi } from "vitest";
+// Es la app de antes del flujo nuevo: se conserva como vuelta atrás (FOR_ALL en demo/pantallaNueva.tsx).
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import App, { CATEGORIES } from "../InventarioNespresso";
 import { store } from "./setup";
@@ -8,6 +9,9 @@ import { store } from "./setup";
 const NOW = new Date(2026, 10, 28, 10, 0);
 const LAST_WEEK = new Date(2026, 10, 21, 10, 0).toISOString();
 const freezeClock = () => vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+
+beforeEach(() => localStorage.setItem("scan-demo-pantalla", "antigua"));
+afterEach(() => localStorage.clear());
 
 const start = async () => {
   render(<App />);

@@ -3,7 +3,9 @@
 // si no hay red, se sirve lo último guardado en caché.
 const CACHE = "stockito-v3";
 
-self.addEventListener("install", () => self.skipWaiting());
+// Sin skipWaiting (26 dic 2026): relevar al service worker anterior con la app abierta podía dejar colgada en Chrome la
+// navegación que coincidiera con el relevo (tocar «Contar» 1 o 2 s después de abrir, visto con el v2). Así el nuevo entra
+// cuando se cierra la app; mientras, el anterior también va a la red primero. En la primera instalación entra ya.
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
