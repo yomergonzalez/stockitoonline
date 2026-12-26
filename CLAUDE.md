@@ -60,6 +60,9 @@ Live at **https://stockito.online**.
   before, any edit made it say so. Once something changes after saving (`unsaved`) it becomes the button «Cambios sin guardar **Guardar**» (`saveChanges`, no summary needed) and
   «Resumen» gets an amber dot, visible when the header scrolls away. `conteo-actual.entry` holds the id of the saved entry the counter came from: saving again the same day
   updates that entry at any time, and after «Reiniciar» (`""`) a new count is a new entry. Data without `entry` keeps the old rule (update within 15 min).
+- **«+5»** (Yomer, 22 Dec 2026): a small «+5» pill appears between the number and «+» only after 3 quick taps in a row (`FAST_TAPS`, max `FAST_GAP` 800 ms apart)
+  on «+» or on the row itself, and leaves after 6 s idle, on another row, or on zone change (`noteTap`). «+» must never move when it appears; the number and «−» shift left, so
+  when tapping the row it does not appear if «−» would land under the finger (`clearOfMinus`). Usage logs `fives` (v7). Quantities can also be typed by tapping the number.
 - **Siluetas** (Yomer, 20 Dec 2026): [src/machines.tsx](src/machines.tsx) has one simple line drawing per model (`MachineIcon`,
   viewBox 64, own drawings, no logos; unknown models fall back to a generic machine, `"?"` = unknown code). Shown in the
   «Modelo a modelo» sheet header (stone fill) and in the scanner: a read box draws the machine and fills it with the colour
@@ -174,7 +177,7 @@ To ship a change:
   from → to), `ups` (scroll-ups over half a screen, not counting quick-nav), `screens`, `dead`/`deadAt` (taps on
   non-buttons in the list, by model), `sheetOpens`; since v6 also the rhythm of «+» taps, to decide on a «+5» button: `plus` (total «+» taps),
   `gaps` (pauses between consecutive taps on the same row, buckets ≤300, ≤500, ≤800, ≤1200, ≤2000, >2000 ms) and `runs`
-  (`[row, taps, ms]` for 3+ taps with ≤2 s between them). Read these from **Datos**: Eventos cuts its detail at 2000 characters; bump `USAGE_V` and `APP_VERSION` when it changes).
+  (`[row, taps, ms]` for 3+ taps with ≤2 s between them). Read these from **Datos**: Eventos cuts its detail at 2000 characters; since v7 `fives` («+5» taps, which are not in `plus` and end a run); bump `USAGE_V` and `APP_VERSION` when it changes).
   The app also sends one `event`/`open` per load, `leave` when the page is hidden with edits not yet saved
   (once per batch of edits, `keepalive`), and `error` (max 3 per load). Events go even without a name: every
   phone gets its device id on first open (counts still need a name to reach Sheets). `Code.gs` logs

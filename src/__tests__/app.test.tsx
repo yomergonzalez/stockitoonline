@@ -54,6 +54,49 @@ describe("contar", () => {
     expect(btn(/^Next: 0 máquinas/)).toBeTruthy();
   });
 
+  describe("«+5» al sumar seguido", () => {
+    const POP = "Pop · De'Longhi Negra";
+    const five = (label: string) => screen.queryByRole("button", { name: `Sumar 5 a ${label}` });
+    const wait = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
+    test("sale al tercer toque seguido y 13 son 5 toques", async () => {
+      freezeClock();
+      await start();
+      plus(POP); wait(300); plus(POP);
+      expect(five(POP)).toBeNull();
+      wait(300); plus(POP);
+      fireEvent.click(five(POP)!);
+      fireEvent.click(five(POP)!);
+      expect(shown(POP)).toBe(13);
+      fireEvent.click(btn(/Deshacer/)); // deshace solo el último +5
+      expect(shown(POP)).toBe(8);
+    });
+
+    test("no sale con toques espaciados, y se va al tocar otra fila", async () => {
+      freezeClock();
+      await start();
+      for (let i = 0; i < 5; i++) { plus(POP); wait(1500); }
+      expect(five(POP)).toBeNull();
+      plus(POP, 3);
+      expect(five(POP)).toBeTruthy();
+      plus("Pixie · Krups");
+      expect(five(POP)).toBeNull();
+      expect(five("Pixie · Krups")).toBeNull();
+    });
+
+    test("tocando la fila también sale, salvo si el «−» fuera a quedar bajo el dedo", async () => {
+      freezeClock();
+      await start();
+      const row = btn(`Sumar 1 a ${POP}`);
+      row.getBoundingClientRect = () => ({ right: 200 }) as DOMRect;
+      for (let i = 0; i < 4; i++) fireEvent.click(row, { clientX: 180 });
+      expect(five(POP)).toBeNull();
+      fireEvent.click(row, { clientX: 90 });
+      expect(five(POP)).toBeTruthy();
+      expect(shown(POP)).toBe(5);
+    });
+  });
+
   test("no baja de 0", async () => {
     await start();
     expect(btn("Restar 1 a Pixie · Krups")).toHaveProperty("disabled", true);
@@ -598,6 +641,7 @@ describe("datos de uso: dónde cuesta", () => {
     await waitFor(() => expect(saved("conteo-historial")).toHaveLength(1));
     const u = saved("conteo-historial")[0].usage;
     expect(u.v).toBe(6);
+    expect(u.fives).toBe(0); // v7: toques en «+5»
     expect(u.scanned).toBe(0); // v5: cajas llegadas desde el escáner
     expect(u.mod["vertuo/Pop"]).toMatchObject({ n: 3, minus: 1 });
     expect(u.mod["original/Pixie"]).toMatchObject({ n: 1, minus: 0 });
