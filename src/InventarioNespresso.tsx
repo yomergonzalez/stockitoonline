@@ -10,7 +10,8 @@ import { GlassScroll, SheetScroll } from "./cristal";
 import { Ayuda, Avisos } from "./ayuda/Ayuda";
 import { APP_VERSION, deviceInfo, newDeviceId } from "./telefono";
 import { closeProblem, listProblems, sendProblem } from "./ayuda/avisos";
-import { becomeHome, goHome, nav, useBack, useBackLayer } from "./atras";
+import { becomeHome, dropQuery, goHome, nav, query, staysAlive, useBack, useBackLayer } from "./atras";
+import { warmCam } from "./demo/camara";
 import { Help, Inbox, Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode, Bookmark, WhatsApp, Copy, Picture } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
@@ -649,8 +650,8 @@ export default function InventarioNespresso() {
   const byModel = listView === "modelo";
   const [entryQuery] = useState(() => { // cómo se llega desde el escáner: ?revisar=1 | ?mano=1
     try {
-      const u = new URL(window.location.href), q = ["revisar", "mano"].find((k) => u.searchParams.has(k)) || "";
-      if (q) { u.searchParams.delete(q); window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash); }
+      const p = query(), q = ["revisar", "mano"].find((k) => p.has(k)) || "";
+      if (q) dropQuery(q);
       return q;
     } catch (e) { return ""; }
   });
@@ -820,14 +821,6 @@ export default function InventarioNespresso() {
         if (!ok && deviceRef.current) ok = REGISTRAR_DEVICES.includes(await shortHash(deviceRef.current));
         if (ok) {
           setCanRegister(true);
-          // precarga el escáner (html, js, css) para que abra al instante
-          setTimeout(async () => {
-            try {
-              const html = await (await fetch("./demo/")).text();
-              const urls = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((m) => new URL(m[1], new URL("./demo/", window.location.href)).href);
-              urls.forEach((u) => { const l = document.createElement("link"); l.rel = "prefetch"; l.href = u; document.head.appendChild(l); });
-            } catch (e) {}
-          }, 2500);
         }
       } catch (e) {}
     })();
@@ -980,7 +973,11 @@ export default function InventarioNespresso() {
     })();
   };
 
+  // al pasar al escáner esta pantalla se quita, pero lo que estuviera enviando a la hoja sigue: ya no debe escribir encima de lo nuevo
+  const goneRef = useRef(false);
+  useEffect(() => { goneRef.current = false; return () => { goneRef.current = true; }; }, []);
   const persistHistory = (next) => {
+    if (goneRef.current) return;
     historyRef.current = next;
     setHistory(next);
     (async () => {
@@ -1001,6 +998,7 @@ export default function InventarioNespresso() {
     try {
       const pending = historyRef.current.filter((h) => nickKey(h.nick) === key && !h.synced);
       for (const h of pending) {
+        if (goneRef.current) return;
         if (h.deleted) await sheets({ action: "delete", nick: forNick, id: h.id });
         else await sheets({ action: "save", nick: forNick, entry: { ...h, synced: undefined, boxes: undefined, lines: linesOf(h.counts, h.extras) } });
         // si mientras tanto cambió, se queda pendiente para la próxima vuelta
@@ -1472,10 +1470,12 @@ export default function InventarioNespresso() {
   };
   const setWay = (w) => { setBy(w); (async () => { try { await window.storage.set(FLOW_KEY, w); } catch (e) {} })(); };
   const openPage = (p, over = false) => { setOverManual(over); setDone(""); setUndo(null); setPage(p); if (p === "mano") setWay("mano"); if (p === "resumen") track("summaryOpens"); };
-  const openScanner = () => nav("./demo/");
+  /* la cámara se pide en el propio toque: iOS pregunta menos y abre antes (ver demo/camara.ts) */
+  const viaTap = (e) => { if (staysAlive()) { e.preventDefault(); openScanner(); } }; // enlaces de la pantalla anterior que también salen en «Contar a mano»
+  const openScanner = () => { if (staysAlive()) warmCam(); nav("./demo/"); };
   /* «Seguir escaneando» sin registrar: lo contado vuelve a la lista del escáner, que lo recoge al abrirse. Con zonas, o si se
      añade a un conteo ya registrado hoy, se queda aquí y el escáner dice a cuántas se suma */
-  const backToScanner = () => { if (base === "resumen" && window.history.length > 1) window.history.back(); else openScanner(); };
+  const backToScanner = () => { if (base === "resumen" && window.history.length > 1) { if (staysAlive()) warmCam(); window.history.back(); } else openScanner(); };
   const discardFix = () => { loadEntry(lastEntry); setUndo(null); };
   /* «Contar» en la portada. Si lo del contador ya está registrado hoy, se pregunta: contar todo otra vez sumaría encima */
   const startCount = () => { if (scanLeft === 0 && isSaved && grandTotal + extrasTotal > 0) setAskAgain(true); else openScanner(); };
@@ -2449,7 +2449,7 @@ export default function InventarioNespresso() {
                     <b style={{ fontWeight: 650, fontSize: 15, color: INK }}>{scanLeft} {scanLeft === 1 ? "caja escaneada" : "cajas escaneadas"} sin sumar</b><br />
                     <span style={{ fontSize: 13, color: MUTED }}>{scanAsk === "confirm" ? "Se borran del escáner. Tu conteo no cambia." : "Siguen en el escáner. No están en este conteo."}</span>
                   </span>
-                  {scanAsk !== "confirm" && <a href="./demo/?sumar=1" className="linkbtn rounded-full flex-shrink-0" style={{ padding: "9px 14px", background: ACCENT, color: "#fff", fontWeight: 650, fontSize: 14 }}>Sumar</a>}
+                  {scanAsk !== "confirm" && <a href="./demo/?sumar=1" onClick={viaTap} className="linkbtn rounded-full flex-shrink-0" style={{ padding: "9px 14px", background: ACCENT, color: "#fff", fontWeight: 650, fontSize: 14 }}>Sumar</a>}
                 </div>
                 {scanAsk === "confirm" ? (
                   <div className="flex" style={{ gap: 8, marginTop: 10 }}>
@@ -2472,7 +2472,7 @@ export default function InventarioNespresso() {
                             </div>
                           );
                         })}
-                        <a href="./demo/" className="linkbtn rounded-full flex items-center justify-center gap-1.5" style={{ marginTop: 10, padding: "10px 12px", fontSize: 14, fontWeight: 600, color: INK, background: "rgba(30,26,29,.06)" }}><Barcode size={15} /> Seguir escaneando</a>
+                        <a href="./demo/" onClick={viaTap} className="linkbtn rounded-full flex items-center justify-center gap-1.5" style={{ marginTop: 10, padding: "10px 12px", fontSize: 14, fontWeight: 600, color: INK, background: "rgba(30,26,29,.06)" }}><Barcode size={15} /> Seguir escaneando</a>
                       </div>
                     )}
                     <div className="flex items-center" style={{ gap: 16, marginTop: 8, marginLeft: 50 }}>

@@ -87,8 +87,9 @@ Live at **https://stockito.online**.
 - [src/InventarioNespresso.tsx](src/InventarioNespresso.tsx) — the entire app: data model
   (`CATEGORIES` → models → brands → color keys), counters, the GESIMO summary sheet, and the
   WhatsApp/clipboard/image export builders.
-- [src/main.tsx](src/main.tsx) — entry point. Mounts the component and installs the
+- [src/main.tsx](src/main.tsx) — entry point. Mounts the shell and installs the
   `window.storage` → `localStorage` shim (see Gotchas).
+- [src/shell.tsx](src/shell.tsx) — mounts the app or the scanner in the same document (see «Camera permission» in Gotchas).
 - [src/index.css](src/index.css) — Tailwind import + base styles.
 - [src/__tests__/](src/__tests__/) — Vitest + Testing Library (jsdom). `counting.test.ts` tests the pure helpers
   (exported at the bottom of the component); `app.test.tsx` renders the whole app with an in-memory
@@ -252,6 +253,13 @@ To ship a change:
     A new count always starts in Mostrador.
   - Zones are switched off once on each phone that gets the flow (`conteo-flujo`; if the old, already saved count was just emptied on load, only the setting changes: merging would bring it back as «sin registrar»), except where Depósito is in use (current count or Historial) and on Carlos's phones (`ZONE_DEVICES`).
     With zones on, the summary shows «Mostrador N · Depósito N», and the counter stays open in the zone just scanned (`openZone`), so what is added by hand there goes to that zone.
+- **Camera permission: ask as little as iOS allows** (Yomer, 26 Dec 2026: «siempre me pide el permiso»). An installed web app can't keep the permission: iOS asks once per launch (WebKit bug 327237, open).
+  Within a launch, per WebKit's source (`UserMediaPermissionRequestManagerProxy.cpp`, `WebPageProxy::didChangeMainDocument`), the grant is lost when the page the app was launched with loads again or is restored by back;
+  with the camera closed over 1 min it only counts if asked for from a tap; over 10 min it is gone. So in the new flow:
+  - **The app and the scanner are one document** ([src/shell.tsx](src/shell.tsx), `startShell` in `atras.ts`): each visit is a «page» in `history.state.pg`, mounted from scratch as if loaded, and the URL never changes.
+    Go through `nav()` / `goHome()`; never link to `./demo/` or load a page. Read and remove `?…` with `query()` / `dropQuery()`, not `location.search`. `/demo/` still works as a page of its own (old links, old screen).
+  - **Whatever opens the scanner asks for the camera in the tap itself** (`openScanner` → `warmCam` in [src/demo/camara.ts](src/demo/camara.ts)). Reopening without a tap (back gesture) after 1–10 min waits for «Abrir cámara» instead of prompting (`opensAlone`).
+  - Checked only with a model of those rules in Chromium, not with WebKit.
 - **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
   photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.
 - **De'Longhi labels print EAN bars ~1/3 too thin** (Pixie EN127, Pop ENV90; measured 23 Dec 2026). ZXing assumes bars and gaps
