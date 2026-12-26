@@ -24,3 +24,6 @@ export const acceptCode = (format, raw) => {
   if (sku) return sku[0].toUpperCase();
   return format === "code_39" ? null : gs1Gtin(v);
 };
+
+/* el worker de Stockito (carpeta worker/): lista de códigos, lecturas y avisos */
+export const CODES_API = "https://stockito-api.yomerg.workers.dev";

@@ -10,7 +10,8 @@ export default defineConfig({
   build: {
     rollupOptions: {
       // /demo/ = prototipo del escáner de cajas (sin enlace desde la app)
-      input: { main: resolve(__dirname, "index.html"), demo: resolve(__dirname, "demo/index.html") },
+      // /ayuda/ e /instalar/ = enlaces para compartir
+      input: Object.fromEntries(["", "demo", "ayuda", "instalar"].map((p) => [p || "main", resolve(__dirname, p, "index.html")])),
     },
   },
 });
