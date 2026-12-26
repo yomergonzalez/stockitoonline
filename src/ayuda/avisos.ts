@@ -1,6 +1,6 @@
 /* «Cuéntanos un problema» (Yomer, 26 dic 2026): lo que se escribe en la Ayuda va al worker (tabla avisos) con los datos
    justos del móvil, los mismos que se enseñan antes de enviar. Solo los móviles de Yomer (OWNERS en el worker) pueden leerlos. */
-import { CODES_API } from "../demo/scanLogic";
+import { CODES_API } from "../demo/codes";
 
 export const MAX_TEXT = 1000;
 export type Info = { app?: string; os?: string; installed?: boolean; width?: number };

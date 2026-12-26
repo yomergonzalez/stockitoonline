@@ -1,5 +1,6 @@
 // @ts-nocheck
 /* Lógica pura del escáner de prueba (/demo). Sin React ni cámara, para poder testearla. */
+import { CODES_API } from "./codes";
 import { CATEGORIES, BRANDS, keysFor, buildCounts, linesOf } from "../InventarioNespresso";
 
 export { FORMATS, acceptCode, gs1Gtin } from "./codes";
@@ -83,7 +84,7 @@ export const makeRepeatGuard = (gapMs = 1200) => {
 
 /* Lista compartida: Worker de Cloudflare + D1 (carpeta worker/). Vacío = cada móvil recuerda solo lo suyo.
    Desplegado el 19 dic 2026 (cuenta Cloudflare nueva, solo Stockito). */
-export const CODES_API = "https://stockito-api.yomerg.workers.dev";
+export { CODES_API };
 
 /* ¿Manda lo aprendido en este móvil? Solo si la lista de todos no tiene el código, si aún no se ha enviado (pending) o si
    aquí se corrigió justo lo que la lista sigue diciendo (`over`). En los demás casos manda la lista: antes ganaba siempre

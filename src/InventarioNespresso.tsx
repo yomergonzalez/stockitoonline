@@ -8,6 +8,7 @@ import { allBoxes, boxSum, bumpBox, catalogOf, fitZones, sameBoxes } from "./box
 import { targetKey } from "./demo/scanLogic";
 import { GlassScroll, SheetScroll } from "./cristal";
 import { Ayuda, Avisos } from "./ayuda/Ayuda";
+import { APP_VERSION, deviceInfo, newDeviceId } from "./telefono";
 import { closeProblem, listProblems, sendProblem } from "./ayuda/avisos";
 import { becomeHome, goHome, nav, useBack, useBackLayer } from "./atras";
 import { Help, Inbox, Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode, Bookmark, WhatsApp, Copy, Picture } from "./icons";
@@ -83,15 +84,6 @@ const NICK_KEY = "conteo-apodo";
    Así dos personas con el mismo nombre no ven ni pisan los conteos de la otra. */
 const DEVICE_KEY = "conteo-dispositivo";
 const CLAIM_KEY = "conteo-reclamar"; // "1": este teléfono ya tenía nombre antes del id; recoge sus conteos antiguos
-const newDeviceId = () => {
-  try {
-    const a = new Uint8Array(12);
-    window.crypto.getRandomValues(a);
-    return "d" + Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
-  } catch (e) {
-    return "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
-  }
-};
 /* «Registrar modelo» (escáner de cajas, prueba): solo en los teléfonos de Carlos y Yomer.
    Se guarda el hash de su id, nunca el id (el id es la llave de sus conteos en Sheets).
    Otro teléfono se activa una vez abriendo stockito.online/?registrar=<clave> (también solo su hash aquí). */
@@ -116,7 +108,6 @@ const FLOW_KEY = "conteo-flujo"; // "escaner" | "mano": cómo se cuenta; si exis
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
    JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
-const APP_VERSION = "2026-12-26-bienvenida";
 const USAGE_V = 6; // v5: scanned / scannedTimes (cajas que llegaron desde el escáner con «Sumar al conteo»); v6: plus / gaps / runs (ritmo de los toques en «+»)
 const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
   path: [], secs: {}, jumps: 0, maxScroll: 0,
@@ -173,15 +164,6 @@ const mergeMod = (a, b) => {
   }
   return out;
 };
-const deviceInfo = () => {
-  try {
-    const ua = navigator.userAgent || "";
-    const os = /iPhone|iPad|iPod/.test(ua) ? "ios" : /Android/.test(ua) ? "android" : /Mac|Windows|Linux/.test(ua) ? "desktop" : "other";
-    const installed = !!((window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone);
-    return { os, installed, width: window.innerWidth || 0, app: APP_VERSION };
-  } catch (e) { return { app: APP_VERSION }; }
-};
-
 // URL de la aplicación web de Google Apps Script (ver sheets/LEEME.md).
 // Vacía = el historial se queda solo en este teléfono.
 const SHEETS_URL = "https://script.google.com/macros/s/AKfycbwWqlXxU3NkUasuwF3z9CRB-zY-EDuY8i3KFkyrQTqaByrC6EeHXvXAlwjXVDUwvo0/exec";
