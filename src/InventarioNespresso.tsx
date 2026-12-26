@@ -313,6 +313,7 @@ const reviewKey = (catId, mName) => `${catId}/${mName}`;
 const DEFAULT_HIDDEN = ["original/Lattissima Touch", "vertuo/Plus", "vertuo/Lattissima", "vertuo/Bundle Pop + Travel Mug"];
 /* hidden[key] === true → oculto a mano; false → mostrado a mano; sin clave → lo que diga DEFAULT_HIDDEN */
 const isHiddenIn = (hidden, key) => (hidden && key in hidden ? hidden[key] === true : DEFAULT_HIDDEN.includes(key));
+const NONE_HIDDEN = Object.fromEntries(DEFAULT_HIDDEN.map((key) => [key, false]));
 
 /* muestra de color para cada nombre de color */
 const SWATCHES = {
@@ -1556,11 +1557,13 @@ export default function InventarioNespresso() {
   const vModel = (catId, model) => modelTotalIn(vC, catId, model);
   const vTotal = CATEGORIES.reduce((s, c) => s + vCat(c), 0);
   const vXTotal = vX.reduce((s, e) => s + (e.qty || 0), 0);
-  /* modelos que se cuentan en este teléfono: los ocultos no salen, salvo si tienen algo contado */
-  const shownModel = (catId, m) => !isHiddenIn(prefs.hidden, reviewKey(catId, m.name)) || modelTotalIn(counts, catId, m) > 0;
+  /* modelos que se cuentan en este teléfono: los ocultos no salen, salvo si tienen algo contado.
+     En el flujo nuevo no se oculta ninguno (Yomer, 26 dic): allí no hay dónde volver a mostrarlo. Lo elegido antes no se toca */
+  const hiddenNow = flow ? NONE_HIDDEN : prefs.hidden;
+  const shownModel = (catId, m) => !isHiddenIn(hiddenNow, reviewKey(catId, m.name)) || modelTotalIn(counts, catId, m) > 0;
   const shownModels = CATEGORIES.flatMap((c) => c.models.filter((m) => shownModel(c.id, m)).map((m) => ({ cat: c, m, key: reviewKey(c.id, m.name) })));
   const shownCount = shownModels.length;
-  const hiddenCount = CATEGORIES.reduce((n, c) => n + c.models.filter((m) => isHiddenIn(prefs.hidden, reviewKey(c.id, m.name))).length, 0);
+  const hiddenCount = CATEGORIES.reduce((n, c) => n + c.models.filter((m) => isHiddenIn(hiddenNow, reviewKey(c.id, m.name))).length, 0);
   const reviewedCount = shownModels.filter((x) => reviewed[x.key]).length;
   liveRef.current = { reviewed: reviewedCount, models: shownModels.length, units: grandTotal + extrasTotal, view: listView, zone: zonesOn ? zone : "todo" };
   /* cada apodo ve solo sus conteos (los antiguos sin apodo se ven siempre) */
@@ -2298,12 +2301,12 @@ export default function InventarioNespresso() {
           onDelete={(id) => askOrDelete(id, () => { setOpenEntry(null); if (entryDirect) setShowHistory(false); })} />
       )}
       {flow && !showHistory && page === "inicio" && (
-        <Home entry={lastEntry} hidden={prefs.hidden} left={left} onLeft={() => (scanLeft > 0 ? openScanner() : openPage("resumen"))} onDrop={() => setShowReset(true)} done={done} onDone={() => setDone("")} wa={wa} onCount={startCount}
+        <Home entry={lastEntry} left={left} onLeft={() => (scanLeft > 0 ? openScanner() : openPage("resumen"))} onDrop={() => setShowReset(true)} done={done} onDone={() => setDone("")} wa={wa} onCount={startCount}
           onEntry={() => { if (isSaved) openPage("resumen"); else { setDone(""); setShowHistory(true); setEntryDirect(true); setOpenEntry(lastEntry.id); track("historyOpens"); } }}
           onHistory={() => { setUndo(null); setDone(""); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} />
       )}
       {flow && !showHistory && page === "resumen" && (
-        <Registered counts={allCounts} extras={allExtras} hidden={prefs.hidden} total={grandTotal} zones={zonesOn ? ZONES.map(([z, n]) => [n, zoneSum(z)]).filter(([, n]) => n > 0) : []} savedAt={isSaved ? lastEntry.at : null} fixing={unsaved} byHand={by === "mano"}
+        <Registered counts={allCounts} extras={allExtras} total={grandTotal} zones={zonesOn ? ZONES.map(([z, n]) => [n, zoneSum(z)]).filter(([, n]) => n > 0) : []} savedAt={isSaved ? lastEntry.at : null} fixing={unsaved} byHand={by === "mano"}
           onChange={adjust} onHome={() => openPage("inicio")} onGoOn={() => (by === "mano" ? openPage("mano") : backToScanner())} onDiscard={discardFix}
           onRegister={withName(registerAndGo)} wa={wa} onCopy={withName(() => copySummary())} copied={copied} onImage={withName(() => shareImage())} imaged={imgDone}
           unnamed={!nick} onName={() => { setNickDraft(""); setShowNick(true); }} />
@@ -2653,7 +2656,7 @@ export default function InventarioNespresso() {
                 </span>
                 <Toggle on={zonesOn} />
               </button>
-              <button onClick={() => setShowHidden(true)} className="linkbtn flex items-center gap-3.5 text-left"
+              {!flow && <button onClick={() => setShowHidden(true)} className="linkbtn flex items-center gap-3.5 text-left"
                 style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: "1px solid var(--st-row-line)" }}>
                 <EyeOff size={22} />
                 <span className="flex-1 min-w-0 flex flex-col">
@@ -2661,9 +2664,9 @@ export default function InventarioNespresso() {
                   <span className="truncate" style={{ fontSize: 13, color: MUTED }}>{hiddenCount ? `${hiddenCount} ${hiddenCount === 1 ? "oculto" : "ocultos"} al contar` : "Los que no tienes en tu tienda"}</span>
                 </span>
                 <ChevronRight size={16} style={{ color: MUTED }} />
-              </button>
+              </button>}
             </div>
-            <p style={{ margin: "0 8px", fontSize: 13, color: MUTED }}>Se guardan en este móvil. El resumen de WhatsApp sale siempre con todos los modelos, como en GESIMO.</p>
+            {!flow && <p style={{ margin: "0 8px", fontSize: 13, color: MUTED }}>Se guardan en este móvil. El resumen de WhatsApp sale siempre con todos los modelos, como en GESIMO.</p>}
             {!flow && <span style={{ padding: "0 8px", marginTop: 10, fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>TUS CONTEOS</span>}
             <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               {[

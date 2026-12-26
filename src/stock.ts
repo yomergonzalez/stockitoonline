@@ -1,7 +1,7 @@
 // @ts-nocheck
 /* Lógica pura de la portada nueva (Yomer, 26 dic 2026): qué hay de cada máquina según el último conteo, y cómo se busca.
    Sin React, para poder probarla. */
-import { CATEGORIES, BRANDS, buildCounts, keysFor, isHiddenIn } from "./InventarioNespresso";
+import { CATEGORIES, BRANDS, buildCounts, keysFor } from "./InventarioNespresso";
 import { allTargets, targetKey } from "./demo/scanLogic";
 
 /* colores como los pide un cliente: «el amarillo» es la Pop Mango, «una negra» puede ser BLK o negro mate */
@@ -21,14 +21,12 @@ export const COLOR_GROUPS = [
 const EXTRA_CAT = "otros";
 export const brandLabel = (id) => (BRANDS.find((b) => b.id === id) || {}).label || "";
 
-/* todas las máquinas con su cantidad, también las ocultas y las que están a 0: la vista «GESIMO». Los «otros productos», al final */
+/* todas las máquinas con su cantidad, también las que están a 0. Aquí no se mira qué modelos hay ocultos: en el flujo nuevo no se
+   ocultan (Yomer, 26 dic: en GESIMO van todos, con ceros). Los «otros productos», al final */
 export const allRows = (counts, extras = []) => [
   ...allTargets().map((t) => ({ ...t, key: targetKey(t), n: Number(counts?.[t.cat]?.[t.model]?.[t.brand]?.[t.color]) || 0 })),
   ...(extras || []).filter((e) => e.name).map((e) => ({ cat: EXTRA_CAT, model: e.name, brand: "", color: "", key: `${EXTRA_CAT}/${e.name}`, n: Number(e.qty) || 0 })),
 ];
-/* lo mismo, pero los modelos ocultos solo salen si hay alguna */
-export const stockRows = (counts, extras = [], hidden = {}) =>
-  allRows(counts, extras).filter((r) => r.n > 0 || r.cat === EXTRA_CAT || !isHiddenIn(hidden, `${r.cat}/${r.model}`));
 
 /* un grupo por modelo, en el orden de GESIMO */
 export const byModel = (rows) => {
@@ -92,7 +90,7 @@ export const addTo = (counts, r, d) => {
 /* un conteo como lista del escáner ({ "cat/modelo/marca/color": n }), sumado a lo que ya tuviera */
 export const tallyOf = (counts, tally = {}) => {
   const out = { ...tally };
-  for (const r of stockRows(counts)) if (r.n) out[r.key] = (Number(out[r.key]) || 0) + r.n;
+  for (const r of allRows(counts)) if (r.n) out[r.key] = (Number(out[r.key]) || 0) + r.n;
   return out;
 };
 
@@ -101,7 +99,7 @@ export const tallyOf = (counts, tally = {}) => {
    vuelve con el botón o con el gesto */
 export const BACK_TO_SCAN = "st-vuelta";
 export const backToScan = (stored, tally, usage) => {
-  const n = stockRows(stored.counts).reduce((s, r) => s + r.n, 0);
+  const n = allRows(stored.counts).reduce((s, r) => s + r.n, 0);
   return {
     tally: tallyOf(stored.counts, tally || {}),
     stored: { ...stored, counts: buildCounts(), reviewed: {}, zone: "fuera", other: null },

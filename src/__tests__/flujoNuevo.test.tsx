@@ -5,7 +5,7 @@ import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App, { CATEGORIES, buildCounts } from "../InventarioNespresso";
 import { AddSheet, Registered } from "../flujoNuevo";
-import { addTo, allRows, backToScan, byModel, changesBetween, findStock, openZone, sameStock, stockRows, tallyOf, whenLabel } from "../stock";
+import { addTo, allRows, backToScan, byModel, changesBetween, findStock, openZone, sameStock, tallyOf, whenLabel } from "../stock";
 import { applyToCount } from "../demo/scanLogic";
 import { store } from "./setup";
 
@@ -18,7 +18,7 @@ const saved = (k) => JSON.parse(store.get(k));
 const btn = (name) => screen.getByRole("button", { name });
 
 describe("consultar el último conteo", () => {
-  const rows = stockRows(counts, [{ name: "Tazas", qty: 5 }]);
+  const rows = allRows(counts, [{ name: "Tazas", qty: 5 }]);
   const names = (q) => findStock(rows, q).filter((r) => r.n).map((r) => `${r.model} ${r.color}`.trim());
   it("encuentra por color como lo pide un cliente, sin mirar género, plural ni tildes", () => {
     for (const text of ["amarillo", "Amarilla", "amarillas", "mango", "pop amarilla"]) expect(names({ text })).toEqual(["Pop Mango"]);
@@ -28,10 +28,10 @@ describe("consultar el último conteo", () => {
     expect(names({ text: "tazas" })).toEqual(["Tazas"]);
     expect(names({ text: "nada" })).toEqual([]);
   });
-  it("agrupa por modelo y deja fuera los ocultos que están a 0", () => {
+  it("agrupa por modelo, también los que están a 0", () => {
     const g = byModel(rows);
     expect(g.find((x) => x.model === "Pop").n).toBe(24);
-    expect(g.some((x) => x.model === "Lattissima Touch")).toBe(false);
+    expect(g.find((x) => x.model === "Lattissima Touch").n).toBe(0);
   });
   it("lo contado vuelve a la lista del escáner sin perder lo que hubiera", () => {
     expect(tallyOf(counts, { "vertuo/Pop/delonghi/Mango": 2 })).toEqual({ "vertuo/Pop/delonghi/Mango": 18, "vertuo/Pop/krups/Roja": 8, "vertuo/Vertuo Up/nespresso/BLK": 4, "original/Pixie/krups/": 6 });
@@ -42,7 +42,7 @@ describe("consultar el último conteo", () => {
     expect(b.stored).toMatchObject({ counts: buildCounts(), extras: [{ name: "Tazas", qty: 2 }], entry: "" });
     expect(b.usage).toEqual({ scanned: 6, edits: 3 });
   });
-  it("la vista GESIMO lleva todas las casillas, también las ocultas y las que están a 0", () => {
+  it("la vista GESIMO lleva todas las casillas del catálogo en su orden, también las que están a 0", () => {
     const g = byModel(allRows(buildCounts()));
     expect(g.map((x) => x.model)).toEqual(CATEGORIES.flatMap((c) => c.models.map((m) => m.name)));
   });
@@ -275,10 +275,30 @@ describe("flujo nuevo en la app", () => {
     render(<App />);
     const m = await menu();
     expect(m.getByRole("switch", { name: /Separar mostrador/ })).toBeTruthy();
-    expect(m.getByRole("button", { name: /Ocultar modelos/ })).toBeTruthy();
     expect(m.getByRole("button", { name: /Tu nombre/ })).toBeTruthy();
-    for (const gone of [/Forma de contar/, /Revisión/, /Historial/, /Reiniciar/, /Descartar/]) expect(m.queryByText(gone)).toBeNull();
+    for (const gone of [/Forma de contar/, /Revisión/, /Historial/, /Reiniciar/, /Descartar/, /Ocultar/]) expect(m.queryByText(gone)).toBeNull();
     expect(m.queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("no hay modelos ocultos, tampoco los que se ocultaron antes: a mano, al buscar, en GESIMO y en WhatsApp", async () => {
+    const ALL = CATEGORIES.flatMap((c) => c.models.map((m) => m.name));
+    const prefs = { zones: false, hidden: { "original/Pixie": true, "vertuo/Next": true } };
+    store.set("conteo-ajustes", JSON.stringify(prefs));
+    window.history.replaceState(null, "", "/?mano=1");
+    const { unmount } = render(<App />);
+    await screen.findByRole("button", { name: /^Pixie: 0 máquinas/ });
+    expect(screen.getAllByRole("button", { name: /: 0 máquinas.*Contar$/ })).toHaveLength(ALL.length);
+    unmount();
+    window.history.replaceState(null, "", "/");
+    await review();
+    fireEvent.click(btn("Registrar 3 máquinas"));
+    const wa = decodeURIComponent((await screen.findByRole("link", { name: "Enviar por WhatsApp" })).getAttribute("href").split("?text=")[1]);
+    for (const name of ALL) expect(wa).toContain(name);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "lattissima touch" } });
+    expect(screen.getByRole("region", { name: "Lattissima Touch · De'Longhi" })).toBeTruthy();
+    fireEvent.click(btn("GESIMO"));
+    for (const name of ALL) expect(screen.getAllByText(name).length).toBeGreaterThan(0);
+    expect(saved("conteo-ajustes").hidden).toEqual(prefs.hidden);
   });
 
   it("«Contar a mano» sale modelo a modelo aunque se hubiera elegido la lista, sin cambiar esa elección", async () => {
@@ -349,9 +369,6 @@ describe("flujo nuevo en la app", () => {
   it("atrás cierra primero la hoja, y en la búsqueda vuelve a lo que se había buscado", async () => {
     render(<App />);
     await menu();
-    fireEvent.click(btn(/Ocultar modelos/));
-    await screen.findByRole("dialog", { name: "Ocultar modelos" });
-    await back(); await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ocultar modelos" })).toBeNull());
     expect(screen.getByRole("dialog", { name: "Más opciones" })).toBeTruthy();
     await back(); await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const box = screen.getByLabelText("Busca un modelo o un color");
@@ -421,7 +438,7 @@ describe("flujo nuevo en la app", () => {
 
 it("«Añadir a mano»: modelo, marca, color y cuántas", () => {
   const onAdd = vi.fn();
-  render(<AddSheet hidden={{}} onClose={() => {}} onAdd={onAdd} />);
+  render(<AddSheet onClose={() => {}} onAdd={onAdd} />);
   fireEvent.click(btn("Pop")); fireEvent.click(btn("De'Longhi")); fireEvent.click(btn("Mango")); fireEvent.click(btn("Una más"));
   fireEvent.click(btn("Añadir 2"));
   expect(onAdd).toHaveBeenCalledWith(MANGO, 2);

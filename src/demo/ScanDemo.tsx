@@ -1099,7 +1099,7 @@ export default function ScanDemo() {
       )}
       {unknown && <AssignSheet code={unknown} onPick={assign} onSkip={() => { report("desconocido", `${unknown} saltado`, modeRef.current); setUnknown(null); }} />}
       {typing && <TypeSheet onClose={() => setTyping(false)} onCode={(c) => { setTyping(false); logTiming("tecleado", 0, c); handleCode(c); }} />}
-      {adding && <AddSheet hidden={(load("conteo-ajustes", {}) || {}).hidden || {}} onClose={() => setAdding(false)} onCode={() => { setAdding(false); setTyping(true); }}
+      {adding && <AddSheet onClose={() => setAdding(false)} onCode={() => { setAdding(false); setTyping(true); }}
         onAdd={(t, n) => { setAdding(false); addOne(t, "", false, n); }} />}
       {sending && <SendSheet verb={verb} total={total} zonesOn={zonesOn} onClose={() => setSending(false)} onSend={sendToCount} />}
   </>);
