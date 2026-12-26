@@ -2,29 +2,7 @@
 /* Lógica pura del escáner de prueba (/demo). Sin React ni cámara, para poder testearla. */
 import { CATEGORIES, BRANDS, keysFor, buildCounts, linesOf } from "../InventarioNespresso";
 
-/* Qué lee: EAN-13 siempre; Code 128 / Code 39 / DataMatrix si empieza por 55N, o si es un GS1 con (01) GTIN
-   (p. ej. la Pixie De'Longhi EN 127.BL: «(01)07630751764932(10)6047T10801» → EAN 7630751764932). Nada más. */
-export const FORMATS = ["ean_13", "code_128", "code_39", "data_matrix"];
-const eanOk = (v) => {
-  const d = v.split("").map(Number);
-  const sum = d.slice(0, -1).reverse().reduce((a, x, i) => a + x * (i % 2 ? 1 : 3), 0);
-  return (10 - (sum % 10)) % 10 === d[d.length - 1];
-};
-/* GTIN dentro de un GS1-128 / GS1 DataMatrix: AI 01 + 14 dígitos. Si empieza por 0 es un EAN-13. */
-export const gs1Gtin = (raw) => {
-  const v = String(raw || "").replace(/^\][A-Za-z]\d/, "").replace(/^[\x1d\s]+/, "").replace(/\s/g, "");
-  const m = /^\(01\)(\d{14})/.exec(v) || /^01(\d{14})/.exec(v);
-  if (!m || !eanOk(m[1])) return null;
-  return m[1][0] === "0" ? m[1].slice(1) : m[1];
-};
-export const acceptCode = (format, raw) => {
-  const v = String(raw || "").trim();
-  if (format === "ean_13") return /^\d{13}$/.test(v) ? v : null;
-  // SKU de De'Longhi: «55N0000078», a veces con sufijo de lote («55N0000078-S660504», Carlos 22 dic): solo cuenta el SKU
-  const sku = /^55N\d+/i.exec(v);
-  if (sku) return sku[0].toUpperCase();
-  return format === "code_39" ? null : gs1Gtin(v);
-};
+export { FORMATS, acceptCode, gs1Gtin } from "./codes";
 
 /* Los códigos de serie (fichas de El Corte Inglés) viven en D1, no aquí: worker/seed-codes.sql.
    Así borrar uno desde el escáner lo borra para todos. */
@@ -35,6 +13,16 @@ export const targetLabel = (t) => {
   const brand = BRANDS.find((b) => b.id === t.brand)?.label || t.brand;
   return [t.model, brand, t.color].filter(Boolean).join(" · ");
 };
+
+/* La Pixie se cuenta sin color, como en el GESIMO, pero cada color tiene su código. El escáner lo enseña al leer; el conteo y el
+   resumen no cambian (Yomer, 24 dic 2026). Códigos vistos en cajas reales. */
+const BOX_COLORS = {
+  "8004399028760": "Azul", "55N0000291": "Azul", "7630751764932": "Azul",
+  "8004399028753": "Plata", "55N0000290": "Plata", "7630751764918": "Plata",
+  "8432322550406": "Verde", "8432322550390": "Titan",
+};
+/* el destino de un código, con el color de la caja para enseñarlo. No usar para sumar: ese color no está en el catálogo */
+export const withBoxColor = (code, t) => (t && t.model === "Pixie" && !t.color && BOX_COLORS[code] ? { ...t, color: BOX_COLORS[code] } : t);
 
 /* ¿existe ese modelo/marca/color en el catálogo de la app? */
 export const isValidTarget = (t) => {
@@ -96,15 +84,30 @@ export const makeRepeatGuard = (gapMs = 1200) => {
    Desplegado el 19 dic 2026 (cuenta Cloudflare nueva, solo Stockito). */
 export const CODES_API = "https://stockito-api.yomerg.workers.dev";
 
-/* Orden de prioridad Orden de prioridad en este móvil:
-   lo que se aprendió aquí > la lista de todos > los de serie. */
-export const mergeCodes = (seed, shared, local, removed = []) => {
+/* ¿Manda lo aprendido en este móvil? Solo si la lista de todos no tiene el código, si aún no se ha enviado (pending) o si
+   aquí se corrigió justo lo que la lista sigue diciendo (`over`). En los demás casos manda la lista: antes ganaba siempre
+   el móvil y las correcciones no le llegaban nunca (23 dic: una Next de Krups contada como De'Longhi). */
+const localWins = (code, t, shared, pending) => {
+  const s = (shared || {})[code];
+  return !isValidTarget(s) || (pending || []).includes(code) || (!!t.over && t.over === targetKey(s));
+};
+
+/* Orden de prioridad en este móvil: lo aprendido aquí si `localWins` > la lista de todos > los de serie. */
+export const mergeCodes = (seed, shared, local, removed = [], pending = []) => {
   const out = {};
-  for (const [src, list] of [["serie", seed], ["todos", shared], ["aqui", local]])
-    for (const [code, t] of Object.entries(list || {})) if (isValidTarget(t)) out[code] = { ...t, src };
+  const mine = Object.fromEntries(Object.entries(local || {}).filter(([code, t]) => localWins(code, t, shared, pending)));
+  for (const [src, list] of [["serie", seed], ["todos", shared], ["aqui", mine]])
+    for (const [code, t] of Object.entries(list || {}))
+      if (isValidTarget(t)) out[code] = { cat: t.cat, model: t.model, brand: t.brand, color: t.color, src };
   // borrados en este móvil (p. ej. uno de serie equivocado), salvo que se haya vuelto a registrar aquí
   for (const code of removed || []) if (!(local || {})[code]) delete out[code];
   return out;
+};
+
+/* quita lo aprendido aquí que la lista de todos ya tiene, para que no reaparezca si luego se borra de la lista */
+export const settleLocal = (local, shared, pending = []) => {
+  const keep = Object.entries(local).filter(([code, t]) => localWins(code, t, shared, pending));
+  return keep.length === Object.keys(local).length ? local : Object.fromEntries(keep);
 };
 
 const apiFull = async (init) => {
@@ -255,10 +258,12 @@ export const applyToCount = (stored, history, tally, zone, zonesOn, now = Date.n
   if (last && dayKey(last.at) < dayKey(now)) {
     const live = linesOf(sumCounts(s.counts, other?.counts), sumExtras(s.extras, other?.extras));
     if (live.length && JSON.stringify(live) === JSON.stringify(linesOf(last.counts, last.extras))) {
-      s = { counts: buildCounts(), extras: (s.extras || []).map((e) => ({ ...e, qty: 0 })), reviewed: {}, zone: "fuera", other: null };
+      s = { counts: buildCounts(), extras: (s.extras || []).map((e) => ({ ...e, qty: 0 })), reviewed: {}, zone: "fuera", other: null, entry: "" };
       resetFrom = last.id;
     }
   }
+  // contador vacío: lo que se suma es un conteo nuevo, no el guardado de antes (aunque dé las mismas cantidades)
+  if (!linesOf(sumCounts(s.counts, s.other?.counts), sumExtras(s.extras, s.other?.extras)).length) s = { ...s, entry: "" };
   const add = tallyToCounts(tally);
   const target = zonesOn ? zone : s.zone === "dentro" ? "dentro" : "fuera";
   const next = { ...s, counts: buildCounts(s.counts || {}), extras: Array.isArray(s.extras) ? s.extras : [], reviewed: s.reviewed || {}, zone: s.zone === "dentro" ? "dentro" : "fuera", savedAt: new Date(now).toISOString() };

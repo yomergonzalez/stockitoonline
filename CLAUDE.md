@@ -91,6 +91,9 @@ Live at **https://stockito.online**.
   (exported at the bottom of the component); `app.test.tsx` renders the whole app with an in-memory
   `window.storage` and offline `fetch`. CI: [.github/workflows/test.yml](.github/workflows/test.yml) runs on every PR.
   If you change the WhatsApp text on purpose, update the exact expected text in `app.test.tsx`.
+  `fotos.test.ts` / `fotosIntentos.test.ts` run the real scanner reader (own readers + ZBar + ZXing) on 62 photos of real boxes, by model
+  ([src/__tests__/fotos/LEEME.md](src/__tests__/fotos/LEEME.md)): a photo that reads today must keep reading, none may give another
+  box's code. The repo is public: mask serial numbers before adding a photo.
 - [src/global.d.ts](src/global.d.ts) — declares `window.storage` so editors don't flag it.
 - [index.html](index.html) — Vite HTML shell.
 - [sheets/](sheets/) — optional Google Sheets backend (`Code.gs`, an Apps Script web app) and its
@@ -105,7 +108,7 @@ npm install        # installs from the public npm registry (see Gotchas)
 npm run dev        # dev server -> http://localhost:5173
 npm run build      # production build -> dist/
 npm run preview    # serve the production build locally
-npm test           # Vitest: counting, WhatsApp summary, history, new count, diff (~6 s)
+npm test           # Vitest: counting, WhatsApp summary, history, new count, diff, scanner on real photos (~25 s)
 ```
 
 ## Deploy
@@ -182,5 +185,56 @@ To ship a change:
   unknown code while counting: it works at once on their phone, and the worker stores it in `propuestas` (not `codigos`) unless the device
   is in the worker's `ADMINS`; only `OWNERS` (Yomer's phones) see «Códigos por aprobar» in the scanner and approve or reject. Only hashes
   live in the code: device ids are access keys.
+- **Shared codes beat learned ones** (23 Dec 2026). In the scanner, a code learned on the phone (`scan-demo-codigos`) only applies while the
+  shared list lacks it, while it is unsent, or while the list still says exactly what was corrected here (`over`); see `localWins` in
+  `scanLogic.ts`. Before, the phone always won and corrections made in D1 never reached it.
+- **Pixie colours show only in the scanner** (Yomer, 24 Dec 2026): `BOX_COLORS` / `withBoxColor` in `scanLogic.ts` maps each Pixie code to Azul, Plata, Verde or
+  Titan for the read card. The catalogue, the count and the summary keep one Pixie per brand, as in the GESIMO form.
+- **New scan screen, on trial** (26 Dec 2026, Yomer): list on top (two-line rows, tap a row for − / +), camera below with round glass buttons over the image
+  (`Lens`, the scan one in translucent plum; the whole lower strip of the camera reads when held, for left and right thumbs), «Revisar N máquinas» at the bottom (see the new flow below) and a «…» menu for the rest. Pieces in
+  [src/demo/pantallaNueva.tsx](src/demo/pantallaNueva.tsx). Only on Yomer's phones (`TESTERS`) or after `/demo/?pantalla=nueva` (`antigua` goes back). Both screens share the
+  reader and read the same area of the image at the same size: the video is centred on the scan box (`useCamLayout`). Once approved for everyone, delete the old
+  screen and the flag.
+- **New flow, on trial** (26 Dec 2026, Yomer): home → scan → summary → «Registrar» → home. Same phones as the new scan screen (`useNewScreen`; «Volver a la pantalla anterior»
+  in the scanner's «…» menu, or `/demo/?pantalla=antigua`, turns both off); everyone else keeps the app as it was. Screens in [src/flujoNuevo.tsx](src/flujoNuevo.tsx),
+  pure logic in [src/stock.ts](src/stock.ts); saving stays in the component (`register`, `adjust`).
+  - **Home** shows the last saved count to answer «do we have the yellow one?»: search + colour chips, **one card per model** with its total and its colours inside
+    (in one flat list the models were hard to tell apart). Wording: «N disponibles», «Última actualización», never «contadas». Fraunces only for the big total. No count at all → straight to the scanner, once per session.
+  - **«Registrar» is the only save, and it comes last** (Yomer, 26 Dec: a summary that is already saved left its buttons without a purpose). The scanner's «Revisar N máquinas» adds the boxes to
+    `conteo-actual` and opens `../?revisar=1`: the summary, not saved yet, with «Corregir» and «Añadir». Its one main button, «Registrar N máquinas», saves and goes home, which shows «Conteo registrado»
+    with WhatsApp one tap away. Today's registered count opens from the home total: share buttons, and after any change «Registrar cambios» / «Descartar cambios».
+  - **One word, «registrar»**, and the list of counts is «Historial» (`HIST`; Yomer, 26 Dec: «Guardados» clashed with «Conteo registrado»). Phones without the flow keep «guardar» / «Resúmenes guardados».
+  - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin registrar») «· Seguir». «Seguir escaneando» in the summary moves the count back to the scanner's list (`backToScanner`), or it would look empty.
+  - «Contar» with a count already registered today asks whether to add to it or start a new one (counting everything again would add on top).
+  - The full list by hand is `?mano=1` («Contar a mano», shown in the scanner while empty); single machines go through the keyboard button, «Añadir a mano».
+  - Zones are switched off once on each phone that gets the flow (`conteo-flujo`). **Before opening it to everyone, don't switch them off for phones that count in Depósito (Carlos).**
+- **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
+  photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.
+- **De'Longhi labels print EAN bars ~1/3 too thin** (Pixie EN127, Pop ENV90; measured 23 Dec 2026). ZXing assumes bars and gaps
+  share one scale, so it rarely reads them and sometimes returns another number with a valid check digit (`8004399…` → `2023396…`).
+  [src/demo/eanFino.ts](src/demo/eanFino.ts) fits the two scales separately and runs before ZXing on the scan box and its rotated crops.
+- **Reader order** (24 Dec 2026, after comparing 8 libraries on the real photos: paid Scanbot/Dynamsoft 42 of 62, ours went 22 → 33): `eanFino` → ZBar
+  ([src/demo/zbar.ts](src/demo/zbar.ts), `@undecaf/zbar-wasm`, LGPL, unmodified and in its own wasm file) → ZXing, then the extra crops. **ZXing's EANs only count if
+  the code is already known**: it invents numbers with a valid check digit. [src/demo/eanBorroso.ts](src/demo/eanBorroso.ts) (the `"blur"` step, ~60 ms) reads
+  small or blurry EANs (1.2–2 px per module) by comparing each digit with how it would look blurred, not by measuring bars. Thin-bar labels need a
+  bigger lead there (`SUM.thinGap`): Pop Mango gave a repeatable false `7004396024049`. Thin, blurry `8004399…`
+  looks just like `7004396…` and `checkNewEan` agrees, so `vet` rejects that prefix (`MIRAGE`, no machine starts with it).
+  Second round the same day (33 → 51 of 62, 53 with the strap fix): [src/demo/eanConocido.ts](src/demo/eanConocido.ts) (step `"known"`) draws every EAN of the shared list as the
+  camera would see it and picks the one that matches, instead of decoding digits; each digit must also beat the other nine, so a new box is not taken for a
+  similar known one (tested by removing each photo's code from the list). [src/demo/code128Borroso.ts](src/demo/code128Borroso.ts) (step `"sku"`) reads small or
+  blurry `55N0000xxx` and `(01)…` Code 128; it only accepts `55N0000` + 3 digits (drawn labels gave invented 55N numbers without that rule).
+  **An unknown EAN is never trusted on one reader's word** (`vet` in `boxReader.ts`): with the strap over the label, Yomer's iPhone read `8004399327924` as
+  `8004399587984`. It must look like that code when drawn (`checkNewEan`) or be read the same by two readers.
+  `readKnownEan` accepts one digit fully hidden (strap) only if the other eleven are clear (`HIDDEN`): two valid EANs never differ in just one digit. The strap also adds or hides bar edges, so there
+  `findZones` gets `slack` 8; with the exact count it found the label only now and then.
+  **On for everyone since 24 Dec, with no way to switch** (Yomer): the old reader and its button are gone (last in PR #95; the saved `scan-demo-lector` is ignored).
+  ZBar is never awaited while it downloads: on a bad connection the scanner would freeze.
+- **Two threads** (24 Dec 2026, Yomer asked for speed): the slow own readers (`known`, `sku`, `blur`, in [src/demo/ownReaders.ts](src/demo/ownReaders.ts)) run in a Web Worker
+  ([src/demo/readerWorker.ts](src/demo/readerWorker.ts), page side in [src/demo/readerHelper.ts](src/demo/readerHelper.ts)) while the page tries the box and one crop per frame. The worker gets nothing until the
+  first frame fails, so easy labels don't pay for it. Its answer only counts for the same press and for a frame not used yet. If it fails or takes over 3 s, `readFrame` goes back to one thread
+  (that path is what the photo tests cover; `hilo.test.ts` covers the shared one). The worker must not import `scanLogic.ts` (it pulls in the whole app): what it needs is in `codes.ts`.
+  The pause between frames went from 120 to 35 ms; `fresh()` in `ScanDemo.tsx` makes sure each read uses a new camera image, or the double read would not protect.
+  Combining several frames (votes or averaging) was tested the same day and dropped: no gain for the same waiting time.
+- **The read card (2.2 s, covers the camera) goes away on the next press** (Yomer, 24 Dec 2026), so whoever scans fast can aim at once; it stays big so a wrong colour is easy to spot.
 - **Data is per-browser.** `localStorage` is not synced across devices; each phone/browser keeps
   its own counts.
