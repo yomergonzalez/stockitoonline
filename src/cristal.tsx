@@ -5,7 +5,7 @@
    El desenfoque va en una capa aparte, no en la cabecera: si no, los botones de cristal de dentro se quedarían sin el suyo */
 import { useEffect, useLayoutEffect, useRef } from "react";
 
-const FILTER = "blur(14px) saturate(180%)";
+const FILTER = "blur(8px) saturate(180%)";
 /* el velo solo está mientras hay algo debajo (Yomer, 26 dic: en reposo borraba «Diciembre» y el alto de las primeras tarjetas):
    aparece en los primeros FADE px de desplazamiento y se va al volver al principio (o al final, el de abajo) */
 const FADE = 16;
@@ -27,7 +27,7 @@ const useFade = (veil, up, list) => useEffect(() => { // no useLayoutEffect: la 
 /* cerca de su borde el desenfoque pierde fuerza y dejaba ver las letras de debajo: la capa sigue EDGE px más y la máscara esconde lo que sobra */
 const EDGE = 28;
 /* `drop`: cuánto asoma por debajo de la cabecera; corto donde la primera fila va pegada a ella, para no velarla en reposo */
-export const Veil = ({ up = false, drop = 18, tint = "rgba(236,232,227,.66)", list = null }) => {
+export const Veil = ({ up = false, drop = 6, tint = "rgba(236,232,227,.66)", list = null }) => {
   const ref = useRef(null);
   useFade(ref, up, list);
   const fade = `linear-gradient(to ${up ? "top" : "bottom"}, #000 calc(100% - ${EDGE + drop + 4}px), transparent calc(100% - ${EDGE}px))`; // el borde se deshace, sin línea
@@ -63,7 +63,7 @@ export const GlassScroll = ({ top, bottom, topStyle, bottomStyle, drop, tint, sc
 
 /* título de las hojas que se deslizan enteras (relleno lateral de 16 px): se queda arriba, con su botón de cerrar */
 export const stuck = () => ({ position: "sticky", top: 0, zIndex: 10, flexShrink: 0 });
-export const SheetHead = ({ children }) => <div style={{ ...stuck(), margin: "-8px -16px 0", padding: "8px 16px 0" }}><Veil drop={12} />{children}</div>;
+export const SheetHead = ({ children }) => <div style={{ ...stuck(), margin: "-8px -16px 0", padding: "8px 16px 0" }}><Veil drop={2} />{children}</div>;
 
 /* cuerpo de una hoja con título y botón fijos; empieza debajo del tirador de la hoja (13 px) */
 export const SheetScroll = ({ title, footer, children }) => (
