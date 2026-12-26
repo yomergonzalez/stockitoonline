@@ -22,6 +22,8 @@ import { makeBoxReader } from "./boxReader";
 import { makeHelper } from "./readerHelper";
 import { loadZbar, readZbar } from "./zbar";
 import { AddSheet } from "../flujoNuevo";
+import { BACK_TO_SCAN, backToScan } from "../stock";
+import { goHome, nav, useBack, useBackLayer } from "../atras";
 import { Lens, ScanList, setScreen, useCamLayout, useNewScreen } from "./pantallaNueva";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
@@ -194,6 +196,19 @@ function Dot({ name, size = 14 }) {
 
 const brandLabel = (id) => BRANDS.find((b) => b.id === id)?.label || id;
 
+/* al volver del resumen sin registrar, sus máquinas vuelven a esta lista (ver backToScan) */
+const takeBack = () => {
+  try {
+    const stored = sessionStorage.getItem(BACK_TO_SCAN) && load("conteo-actual", null);
+    sessionStorage.removeItem(BACK_TO_SCAN);
+    if (!stored?.counts) return;
+    const b = backToScan(stored, load(TALLY_KEY, {}), load("conteo-uso", {}));
+    localStorage.setItem(TALLY_KEY, JSON.stringify(b.tally));
+    localStorage.setItem("conteo-actual", JSON.stringify(b.stored));
+    localStorage.setItem("conteo-uso", JSON.stringify(b.usage));
+  } catch {}
+};
+
 export default function ScanDemo() {
   const [nueva, canSwitch] = useNewScreen(); // pantalla nueva (26 dic): de momento solo en los móviles de Yomer
   const camBox = useCamLayout();
@@ -207,7 +222,12 @@ export default function ScanDemo() {
   const [armDel, setArmDel] = useState(null);
   const [removed, setRemoved] = useState(() => load(REMOVED_KEY, []));
   const codes = mergeCodes({}, shared, local, removed, pending);
-  const [tally, setTally] = useState(() => load(TALLY_KEY, {}));
+  const [tally, setTally] = useState(() => { takeBack(); return load(TALLY_KEY, {}); });
+  useEffect(() => {
+    const f = (e) => { if (e.persisted) { takeBack(); setTally(load(TALLY_KEY, {})); setLast(null); } };
+    window.addEventListener("pageshow", f);
+    return () => window.removeEventListener("pageshow", f);
+  }, []);
   const [order, setOrder] = useState(() => load(ORDER_KEY, {}));
   const [hl, setHl] = useState(null); // { key, isNew, at, n } fila resaltada tras leer; n = cuántas se sumaron
   const hlRowRef = useRef(null);
@@ -702,7 +722,7 @@ export default function ScanDemo() {
     setTally({});
     stopCam();
     // pantalla nueva: la app enseña el resumen, y allí se corrige y se registra (Yomer, 26 dic)
-    window.location.href = nueva ? "../?revisar=1" : "../";
+    nav(nueva ? "../?revisar=1" : "../");
   };
 
   // la última sumada arriba (Yomer, 21 dic: abajo se perdía); las de antes de este cambio, en orden GESIMO detrás
@@ -713,9 +733,20 @@ export default function ScanDemo() {
   const onBack = (e) => {
     // con cajas sin sumar, primero preguntar (22 dic: Carlos no sabía si su conteo se había perdido)
     if (total > 0 && !leaveOkRef.current && !nueva) { e.preventDefault(); arm(false); setLeaving(true); return; }
+    if (nueva) { e.preventDefault(); if (!goHome()) nav("../", { replace: true }); return; }
     // venimos de la app: atrás del navegador la recupera al instante (sin recargar)
     try { if (window.history.length > 1 && document.referrer && new URL(document.referrer).origin === window.location.origin && !new URL(document.referrer).pathname.includes("/demo/")) { e.preventDefault(); window.history.back(); } } catch {}
   };
+  /* gesto de atrás (ver atras.ts): primero cierra la hoja abierta; sin hojas, vuelve a la portada. «¿Qué máquina es?» no se
+     cierra así, como al tocar fuera: la caja se quedaría sin contar sin que nadie lo decidiera */
+  useBack(nueva, false);
+  useBackLayer(menu, () => setMenu(false));
+  useBackLayer(adding, () => setAdding(false));
+  useBackLayer(typing, () => setTyping(false));
+  useBackLayer(sending, () => setSending(false));
+  useBackLayer(discarding, () => setDiscarding(null));
+  useBackLayer(unknown, () => {});
+  useBackLayer(bigImg, () => setBigImg(null), 20);
   const barOn = total > 0 && !sending && !leaving && !discarding && !unknown && !typing;
   /* «Descartar escaneos» (Yomer, 22 dic): borra solo las cajas del escáner, nunca el conteo de la app. Desde la lista se
      puede deshacer; al salir no (ya se confirmó con el número de cajas) */
@@ -730,7 +761,7 @@ export default function ScanDemo() {
     const q = new URLSearchParams(window.location.search);
     if (!q.has("sumar")) return;
     q.delete("sumar");
-    window.history.replaceState(null, "", window.location.pathname + (q.toString() ? `?${q}` : "") + window.location.hash);
+    window.history.replaceState(window.history.state, "", window.location.pathname + (q.toString() ? `?${q}` : "") + window.location.hash);
     if (total > 0 && !nueva) setSending(true);
   }, []);
   leftRef.current = total;
@@ -1147,7 +1178,7 @@ export default function ScanDemo() {
 
           {/* «Revisar» abre el resumen, que es donde se registra (Yomer, 26 dic). Sin cajas, el mismo sitio lleva a la lista de siempre,
               y así la cámara no se mueve al leer la primera */}
-          <button onClick={() => { arm(false); if (!total) { stopCam(); window.location.href = "../?mano=1"; } else if (zonesOn) setSending(true); else sendToCount("fuera"); }} className={`${round} flex-shrink-0`}
+          <button onClick={() => { arm(false); if (!total) { stopCam(); nav("../?mano=1", { replace: true }); } else if (zonesOn) setSending(true); else sendToCount("fuera"); }} className={`${round} flex-shrink-0`}
             style={{ gap: 8, height: 52, borderRadius: 999, fontSize: 17, fontWeight: 650, color: total ? C.accent : C.ink, ...WHITE_GLASS, background: "rgba(255,255,255,.8)" }}>
             {total ? <>Revisar {total} {total === 1 ? "máquina" : "máquinas"} <ArrowRight size={18} weight="bold" /></> : <><ListNumbers size={20} /> Contar a mano</>}
           </button>

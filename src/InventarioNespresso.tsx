@@ -3,7 +3,8 @@ import { MachineIcon } from "./machines";
 import { setUpdateBusy, updateWhenFree } from "./autoUpdate";
 import { useNewScreen } from "./demo/pantallaNueva";
 import { Home, HistoryPage, Registered, AgainSheet, ManualBar } from "./flujoNuevo";
-import { addTo, tallyOf } from "./stock";
+import { BACK_TO_SCAN, addTo } from "./stock";
+import { becomeHome, goHome, nav, useBack, useBackLayer } from "./atras";
 import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode, Bookmark, WhatsApp, Copy, Picture } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
@@ -102,6 +103,7 @@ const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver
    hidden: { "cat/modelo": true } → modelos que esta tienda no tiene (no salen para contar; el resumen los sigue poniendo a 0);
    "cat/modelo": false → uno de DEFAULT_HIDDEN que se volvió a mostrar a mano } */
 const PREFS_KEY = "conteo-ajustes";
+const DONE_KEY = "st-aviso"; // «Conteo registrado», para la portada a la que se vuelve al registrar (otra carga de página)
 const FLOW_KEY = "conteo-flujo"; // "escaner" | "mano": cómo se cuenta; si existe, este móvil ya estrenó el flujo nuevo (se le apagaron las zonas una vez)
 /* ── Datos de uso (para mejorar la app) ──────────────────────────────
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
@@ -635,9 +637,11 @@ export default function InventarioNespresso() {
     } catch (e) { return ""; }
   });
   const [page, setPage] = useState(entryQuery === "revisar" ? "resumen" : entryQuery === "mano" ? "mano" : "inicio");
+  const [base, setBase] = useState(page); // la pantalla con la que se abrió esta página: lo que hay antes en el navegador
+  const [overManual, setOverManual] = useState(entryQuery === "mano"); // el resumen se abrió desde «Contar a mano»: atrás vuelve allí
   const [askAgain, setAskAgain] = useState(false);
   const [by, setBy] = useState(entryQuery === "mano" ? "mano" : "escaner"); // cómo se cuenta: a dónde vuelve «Seguir» desde el resumen
-  const [done, setDone] = useState(""); // aviso de la portada al registrar: "Conteo registrado" | "Cambios registrados"
+  const [done, setDone] = useState(() => { try { return window.sessionStorage.getItem(DONE_KEY) || ""; } catch (e) { return ""; } }); // aviso de la portada al registrar: "Conteo registrado" | "Cambios registrados"
   const [scanTally, setScanTally] = useState({}); // { "cat/modelo/marca/color": n }, para «Ver escaneados» sin abrir la cámara
   const [scanOpen, setScanOpen] = useState(false);
   const [scanAsk, setScanAsk] = useState(null); // null | "confirm" | { undo: { tally, order }, n }
@@ -654,6 +658,14 @@ export default function InventarioNespresso() {
   };
   useEffect(() => {
     readScanLeft();
+    /* al volver con atrás, el navegador puede enseñar esta página tal como quedó, con el conteo de antes en memoria. Si
+       mientras tanto cambió (se escaneó o se registró en otra), se recarga: el siguiente toque guardaría encima lo viejo */
+    const rawNow = async () => { try { return JSON.stringify(await Promise.all([STORAGE_KEY, HISTORY_KEY].map((k) => window.storage.get(k)))); } catch (e) { return ""; } };
+    let rawLeft = null;
+    const gone = () => { rawNow().then((r) => { rawLeft = r; }); };
+    const back = (e) => { if (e.persisted && rawLeft !== null) rawNow().then((r) => { if (r !== rawLeft) window.location.reload(); }); };
+    window.addEventListener("pagehide", gone);
+    window.addEventListener("pageshow", back);
     const again = (e) => {
       if (document.visibilityState !== "visible") return;
       readScanLeft();
@@ -661,7 +673,7 @@ export default function InventarioNespresso() {
     };
     document.addEventListener("visibilitychange", again);
     window.addEventListener("pageshow", again);
-    return () => { document.removeEventListener("visibilitychange", again); window.removeEventListener("pageshow", again); };
+    return () => { document.removeEventListener("visibilitychange", again); window.removeEventListener("pageshow", again); window.removeEventListener("pagehide", gone); window.removeEventListener("pageshow", back); };
   }, []);
   useEffect(() => { if (!scanAsk || !scanAsk.undo) return; const t = setTimeout(() => setScanAsk(null), 8000); return () => clearTimeout(t); }, [scanAsk]);
   const discardScans = async () => {
@@ -784,7 +796,7 @@ export default function InventarioNespresso() {
           ok = true;
           await window.storage.set(REGISTRAR_KEY, "1");
         }
-        if (q) window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+        if (q) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.hash);
         if (!ok && deviceRef.current) ok = REGISTRAR_DEVICES.includes(await shortHash(deviceRef.current));
         if (ok) {
           setCanRegister(true);
@@ -1427,20 +1439,11 @@ export default function InventarioNespresso() {
     buzz();
   };
   const setWay = (w) => { setBy(w); (async () => { try { await window.storage.set(FLOW_KEY, w); } catch (e) {} })(); };
-  const openPage = (p) => { setDone(""); setUndo(null); setPage(p); if (p === "mano") setWay("mano"); if (p === "resumen") track("summaryOpens"); };
-  const openScanner = () => { window.location.href = "./demo/"; };
-  /* «Seguir escaneando» sin registrar: lo contado vuelve a la lista del escáner (si no, saldría vacía). Con zonas, o si se
+  const openPage = (p, over = false) => { setOverManual(over); setDone(""); setUndo(null); setPage(p); if (p === "mano") setWay("mano"); if (p === "resumen") track("summaryOpens"); };
+  const openScanner = () => nav("./demo/");
+  /* «Seguir escaneando» sin registrar: lo contado vuelve a la lista del escáner, que lo recoge al abrirse. Con zonas, o si se
      añade a un conteo ya registrado hoy, se queda aquí y el escáner dice a cuántas se suma */
-  const backToScanner = async () => {
-    if (!zonesOn && !unsaved && !isSaved) {
-      const old = await window.storage.get("scan-demo-conteo");
-      await window.storage.set("scan-demo-conteo", JSON.stringify(tallyOf(allCounts, (old && old.value && JSON.parse(old.value)) || {})));
-      usageRef.current = { ...usageRef.current, scanned: Math.max(0, (Number(usageRef.current.scanned) || 0) - grandTotal) };
-      await window.storage.set(USAGE_KEY, JSON.stringify(usageRef.current));
-      persist(buildCounts(), allExtras, {}, "fuera", null);
-    }
-    openScanner();
-  };
+  const backToScanner = () => { if (base === "resumen" && window.history.length > 1) window.history.back(); else openScanner(); };
   const discardFix = () => { loadEntry(lastEntry); setUndo(null); };
   /* «Contar» en la portada. Si lo del contador ya está registrado hoy, se pregunta: contar todo otra vez sumaría encima */
   const startCount = () => { if (scanLeft === 0 && isSaved && grandTotal + extrasTotal > 0) setAskAgain(true); else openScanner(); };
@@ -1629,7 +1632,7 @@ export default function InventarioNespresso() {
     if (entryQuery === "revisar") { if (grandTotal + extrasTotal === 0) setPage("inicio"); }
     // sin ningún conteo no hay nada que consultar: directo a escanear, una vez por sesión para que «Volver» funcione
     else if (!entryQuery && !lastEntry && !nick && !liveLeft) {
-      try { if (!window.sessionStorage.getItem("st-directo")) { window.sessionStorage.setItem("st-directo", "1"); openScanner(); } } catch (e) {}
+      try { if (!window.sessionStorage.getItem("st-directo")) { window.sessionStorage.setItem("st-directo", "1"); nav("./demo/", { replace: true }); } } catch (e) {}
     }
   }, [loading, flow]);
 
@@ -1956,6 +1959,32 @@ export default function InventarioNespresso() {
   const updBusy = !!(scanAsk || showSummary || showReset || showHistory || openEntry || removeExtraName || addingExtra
     || editing !== null || undo || showNick || offerLoad || showMenu || showReview || showHidden || openModel || loading
     || (flow && (askAgain || page === "resumen")));
+  /* gesto de atrás (ver atras.ts): cada pantalla y cada hoja, con lo mismo que hace su botón de volver */
+  useBack(flow, base === "inicio");
+  useBackLayer(base !== "mano" && (page === "mano" || (page === "resumen" && overManual)), () => openPage("inicio"), 1);
+  useBackLayer(base !== "resumen" && page === "resumen", () => openPage(overManual ? "mano" : "inicio"), 2);
+  useBackLayer(showHistory, () => { setShowHistory(false); setOpenEntry(null); }, 3);
+  useBackLayer(showHistory && openEntry && !entryDirect, () => setOpenEntry(null), 4);
+  useBackLayer(openModel, () => setOpenModel(null));
+  useBackLayer(showReview, () => setShowReview(false));
+  useBackLayer(showMenu, () => setShowMenu(false));
+  useBackLayer(showHidden, () => setShowHidden(false));
+  useBackLayer(showReset, () => setShowReset(false));
+  useBackLayer(askAgain, () => setAskAgain(false));
+  useBackLayer(removeExtraName, () => setRemoveExtraName(null));
+  useBackLayer(showNick, () => { pendingRef.current = null; setShowNick(false); });
+  useEffect(() => { try { window.sessionStorage.removeItem(DONE_KEY); } catch (e) {} }, []);
+  /* si se llegó aquí desde el escáner, la portada quedó atrás en el navegador: se vuelve a ella en vez de abrir otra encima,
+     y así atrás no lleva al resumen ya registrado */
+  useEffect(() => {
+    if (!flow || loading || page !== "inicio" || base === "inicio") return;
+    const stay = () => { becomeHome(); setBase("inicio"); };
+    try { if (done) window.sessionStorage.setItem(DONE_KEY, done); } catch (e) {}
+    if (!goHome(stay)) { stay(); try { window.sessionStorage.removeItem(DONE_KEY); } catch (e) {} }
+  }, [flow, loading, page, base]);
+  /* mientras se ve el resumen de lo escaneado sin registrar, la marca queda puesta por si se vuelve al escáner con el gesto (ver BACK_TO_SCAN) */
+  const canGoBack = flow && !loading && page === "resumen" && by !== "mano" && !zonesOn && !unsaved && !isSaved && grandTotal > 0;
+  useEffect(() => { try { if (canGoBack) window.sessionStorage.setItem(BACK_TO_SCAN, "1"); else window.sessionStorage.removeItem(BACK_TO_SCAN); } catch (e) {} }, [canGoBack]);
   const updBusyRef = useRef(updBusy);
   updBusyRef.current = updBusy;
   useEffect(() => { setUpdateBusy(() => updBusyRef.current); }, []);
@@ -2542,7 +2571,7 @@ export default function InventarioNespresso() {
       {/* Barra inferior */}
       {flow ? page === "mano" && !showHistory && (
         <div className="st-under absolute left-0 right-0 bottom-0 z-20" style={{ padding: "34px 12px 0", paddingBottom: `calc(12px + ${SAFE_BOTTOM})`, background: "linear-gradient(rgba(236,232,227,0), rgba(236,232,227,.85) 55%, #ECE8E3)", pointerEvents: "none" }}>
-          <div className="max-w-md mx-auto" style={{ pointerEvents: "auto" }}><ManualBar total={grandTotal + extrasTotal} onHome={() => openPage("inicio")} onReview={() => openPage("resumen")} /></div>
+          <div className="max-w-md mx-auto" style={{ pointerEvents: "auto" }}><ManualBar total={grandTotal + extrasTotal} onHome={() => openPage("inicio")} onReview={() => openPage("resumen", true)} /></div>
         </div>
       ) : <div className="st-under absolute left-0 right-0 bottom-0 z-20 pointer-events-none" style={{ padding: "0 12px", paddingBottom: `calc(10px + ${SAFE_BOTTOM})` }}>
         {/* Escanear, grande y centrado, es el único ciruela (Yomer, 22 dic); los dos lados miden lo mismo para que quede en el centro */}

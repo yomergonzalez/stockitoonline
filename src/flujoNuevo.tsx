@@ -8,6 +8,7 @@ import { CATEGORIES, isHiddenIn, swatchFor } from "./InventarioNespresso";
 import { MachineIcon } from "./machines";
 import { COLOR_GROUPS, allRows, brandLabel, byModel, byStock, changesBetween, findStock, sameStock, stockRows, variantsOf, whenLabel } from "./stock";
 import { targetKey } from "./demo/scanLogic";
+import { useBackLayer } from "./atras";
 
 const C = { bg: "#ECE8E3", ink: "#1E1A1D", muted: "#625A60", faint: "#8C8389", accent: "#5E2750", green: "#2E6B3C", warn: "#B7791F" };
 const LINE = "1px solid rgba(30,26,29,.07)";
@@ -263,7 +264,8 @@ export function Home({ entry, hidden, left, onLeft, onDrop, done, onDone, wa, on
   useEffect(() => { if (!done) return; const t = setTimeout(() => closeDone.current(), DONE_MS); return () => clearTimeout(t); }, [done]);
   const [pick, setPick] = useState(null); // clave de la máquina tocada en la lista
   const rows = entry ? stockRows(entry.counts, entry.extras, hidden) : [];
-  const clear = () => { setText(""); setColor(""); setPick(null); };
+  const [came, setCame] = useState(null); // la búsqueda desde la que se tocó una máquina: atrás vuelve a ella
+  const clear = () => { setText(""); setColor(""); setPick(null); setCame(null); };
   const picked = pick && rows.find((r) => r.key === pick);
   const asking = !!(picked || text.trim() || color);
   const hits = picked ? [picked] : asking ? findStock(rows, { text, color }) : [];
@@ -273,7 +275,9 @@ export function Home({ entry, hidden, left, onLeft, onDrop, done, onDone, wa, on
   const siblings = one ? rows.filter((r) => r.cat === one.cat && r.model === one.model && r.key !== one.key).sort((a, b) => b.n - a.n) : [];
   const when = entry ? whenLabel(entry.at) : "";
   const chips = COLOR_GROUPS.filter((g) => rows.some((r) => g.colors.includes(r.color))).sort((a, b) => (b.id === color) - (a.id === color));
-  const choose = (r) => { setPick(r.key); setText(""); setColor(""); };
+  const choose = (r) => { if (asking && !picked) setCame({ text, color }); setPick(r.key); setText(""); setColor(""); };
+  useBackLayer(asking, clear, 5);
+  useBackLayer(picked && came, () => { setText(came.text); setColor(came.color); setPick(null); setCame(null); }, 6);
   const foundTotal = found.reduce((s, r) => s + r.n, 0);
 
   const floor = (
@@ -329,15 +333,15 @@ export function Home({ entry, hidden, left, onLeft, onDrop, done, onDone, wa, on
       {entry && !gesimo && <>
         <div className="flex items-center" style={{ gap: 9, height: 48, padding: "0 6px 0 16px", borderRadius: 99, ...WHITE }}>
           <MagnifyingGlass size={20} color={C.muted} style={{ flexShrink: 0 }} />
-          <input value={picked ? [picked.model, picked.color || brandLabel(picked.brand)].filter(Boolean).join(" ") : text} onChange={(e) => { setPick(null); setText(e.target.value); }}
+          <input value={picked ? [picked.model, picked.color || brandLabel(picked.brand)].filter(Boolean).join(" ") : text} onChange={(e) => { setPick(null); setCame(null); setText(e.target.value); }}
             aria-label="Busca un modelo o un color" placeholder="Busca un modelo o un color" enterKeyHint="search" autoComplete="off" autoCorrect="off"
             onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
             style={{ flex: 1, minWidth: 0, height: 46, border: 0, outline: "none", background: "transparent", fontSize: 16.5, color: C.ink }} />
-          {(picked || text) && <button onClick={() => { setText(""); setPick(null); }} aria-label="Borrar la búsqueda" className={`linkbtn ${mid}`} style={{ width: 40, height: 40, color: C.muted }}><X size={18} /></button>}
+          {(picked || text) && <button onClick={() => { setText(""); setPick(null); setCame(null); }} aria-label="Borrar la búsqueda" className={`linkbtn ${mid}`} style={{ width: 40, height: 40, color: C.muted }}><X size={18} /></button>}
         </div>
         <div className="chips flex" style={{ gap: 7, margin: "0 -14px", padding: "2px 14px", overflowX: "auto", scrollbarWidth: "none" }}>
           {chips.map((g) => { const on = g.id === color; return (
-            <button key={g.id} aria-pressed={on} onClick={(e) => { setPick(null); setColor(on ? "" : g.id); e.currentTarget.parentElement?.scrollTo?.({ left: 0 }); }} className="linkbtn flex items-center flex-shrink-0"
+            <button key={g.id} aria-pressed={on} onClick={(e) => { setPick(null); setCame(null); setColor(on ? "" : g.id); e.currentTarget.parentElement?.scrollTo?.({ left: 0 }); }} className="linkbtn flex items-center flex-shrink-0"
               style={{ gap: 7, height: 38, padding: "0 13px 0 10px", borderRadius: 99, fontSize: 14.5, fontWeight: 600, ...WHITE, ...(on ? { color: C.accent, boxShadow: `inset 0 0 0 2.5px ${C.accent}` } : {}) }}>
               <Dot name={g.dot} size={16} />{g.label}{on && <X size={14} weight="bold" />}
             </button>); })}
@@ -402,6 +406,7 @@ export function Home({ entry, hidden, left, onLeft, onDrop, done, onDone, wa, on
 export function Registered({ counts, extras, hidden, total, savedAt, fixing, byHand, onChange, onHome, onGoOn, onDiscard, onRegister, wa, onCopy, copied, onImage, imaged, unnamed, onName }) {
   const [edit, setEdit] = useState(false);
   const [adding, setAdding] = useState(false);
+  useBackLayer(adding, () => setAdding(false));
   const [seen, setSeen] = useState({}); // lo que se baja a 0 corrigiendo sigue a la vista hasta «Listo»
   const [hit, setHit] = useState(null); // { key, n, at } lo último añadido a mano: se lleva a la vista y se marca con «+n»
   useEffect(() => { if (!hit) return; const t = setTimeout(() => setHit(null), 4000); return () => clearTimeout(t); }, [hit]);

@@ -215,6 +215,11 @@ To ship a change:
   - **Ajustes in the flow** (Yomer, 26 Dec: «Forma de contar» is no longer relevant): only zones, «Ocultar modelos» and «Tu nombre». «Contar a mano» is always «Modelo a modelo» (`listView`;
     the stored `view` is not changed). «Reiniciar» became «Descartar conteo sin registrar» (`dropLeft`): shown only when there is one, it also empties the scanner's list and, unlike `doReset`, saves nothing to
     the Historial, since the home would show half a count as the stock. Phones without the flow keep the full Ajustes.
+  - **Back gesture** (26 Dec, Yomer: swiping back in «Historial» did nothing): [src/atras.ts](src/atras.ts) keeps one browser history entry per open screen or sheet, so back closes the top one.
+    **A new screen or sheet in the flow needs its `useBackLayer(open, close)`**, and moving between the app and the scanner goes through `nav()` / `goHome()`, never `location.href`. Entries hold `{ d, up }`
+    (layers open here, entries back to the home). «Registrar» goes back to the home already in the history, so the registered summary is not behind it; the notice travels in `st-aviso`.
+    Back from an unregistered scanned summary returns its machines to the scanner list (mark `st-vuelta`, `backToScan` in `stock.ts`), same as «Seguir escaneando». «¿Qué modelo es?» doesn't close with back.
+    For everyone: a page restored by back whose stored count changed meanwhile reloads, or the next tap would save the old one over it. On the very first use (straight to the scanner) there is no home behind, so back from the home opens the scanner.
   - Zones are switched off once on each phone that gets the flow (`conteo-flujo`). **Before opening it to everyone, don't switch them off for phones that count in Depósito (Carlos).**
 - **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
   photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.
