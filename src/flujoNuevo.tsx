@@ -406,7 +406,7 @@ export function Home({ entry, share, left, onLeft, onDrop, done, onDone, wa, onC
           <div role="status" className="flex items-center" style={{ gap: 12 }}>
             <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 9, background: C.warn, flexShrink: 0 }} />
             <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: "block", fontSize: 16, fontWeight: 650 }}>{left.fix ? "Cambios sin registrar" : "Conteo sin registrar"}</span>
+              <span style={{ display: "block", fontSize: 16, fontWeight: 650 }}>{left.fix ? "Cambios sin guardar" : "Conteo sin registrar"}</span>
               <span style={{ fontSize: 14, color: C.muted, ...num }}>{left.boxes ? `${left.n} ${left.n === 1 ? "caja" : "cajas"}` : nMachines(left.n)}{left.at ? `, ${whenLabel(left.at).replace(", ", " a las ")}` : ""}</span>
             </span>
           </div>
@@ -474,7 +474,7 @@ export function Home({ entry, share, left, onLeft, onDrop, done, onDone, wa, onC
 }
 
 /* ───────── Resumen: se revisa y se corrige antes de registrar. También enseña el conteo de hoy ya registrado (se abre
-   desde la portada); al corregirlo, el botón pasa a «Registrar cambios» ───────── */
+   desde la portada); al corregirlo, el botón pasa a «Guardar cambios» ───────── */
 export function Registered({ counts, extras, boxes, total, zones = [], savedAt, fixing, byHand, onChange, onHome, onGoOn, onDiscard, onRegister, wa, onCopy, copied, onImage, imaged, unnamed, onName }) {
   const [edit, setEdit] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -520,7 +520,7 @@ export function Registered({ counts, extras, boxes, total, zones = [], savedAt, 
       </>} floor={savedAt ? (
         <ShareTiles wa={wa} onCopy={onCopy} copied={copied} onImage={onImage} imaged={imaged} />
       ) : (
-        <Glass plum onClick={onRegister} disabled={!total && !fixing} style={{ width: "100%", height: 62, gap: 8, fontSize: 17, fontWeight: 650 }}><Check size={20} weight="bold" />{fixing ? "Registrar cambios" : `Registrar ${nMachines(total)}`}</Glass>
+        <Glass plum onClick={onRegister} disabled={!total && !fixing} style={{ width: "100%", height: 62, gap: 8, fontSize: 17, fontWeight: 650 }}><Check size={20} weight="bold" />{fixing ? "Guardar cambios" : `Registrar ${nMachines(total)}`}</Glass>
       )}>
         <Models groups={groups} hit={hit} onChange={edit ? (r, d) => { setSeen((s) => ({ ...s, [r.key]: true })); onChange(r, d); } : null} />
       </Page>
@@ -584,19 +584,19 @@ export function AddSheet({ onClose, onAdd, onCode }) {
 }
 
 /* «Contar» cuando hoy ya hay un conteo registrado: sin preguntar, las cajas nuevas se sumarían encima al volver a contar todo */
-/* `kind`: "saved" = lo del contador ya está registrado hoy · "fix" = son cambios sin registrar sobre el conteo de hoy ·
+/* `kind`: "saved" = lo del contador ya está registrado hoy · "fix" = son cambios sin guardar sobre el conteo de hoy ·
    "left" = un conteo a medias. `n`, `at`: lo que hay en el contador y su último cambio */
 export const AgainSheet = ({ kind, entry, n, at, onClose, onAdd, onNew, onRegisterNew }) => {
   const white = { minHeight: 52, padding: "6px 14px", borderRadius: 999, fontSize: 16, fontWeight: 600, ...WHITE };
   const text = kind === "fix" ? <>Son del conteo de {whenLabel(entry.at)}. Registraste {nMachines(entry.total)} y ahora hay {n}.</>
     : kind === "left" ? <>{nMachines(n)}{at ? `, ${whenLabel(at)}` : ""}</> : null;
   return (
-    <Bottom label={kind === "fix" ? "Cambios sin registrar" : kind === "left" ? "Conteo sin registrar" : "Ya hay un conteo de hoy"} onClose={onClose}>
+    <Bottom label={kind === "fix" ? "Cambios sin guardar" : kind === "left" ? "Conteo sin registrar" : "Ya hay un conteo de hoy"} onClose={onClose}>
       <h2 style={{ margin: "4px 0 0", ...(kind === "saved" ? big(26) : { fontSize: 23, fontWeight: 700 }), lineHeight: 1.15, letterSpacing: "-.015em" }}>
-        {kind === "fix" ? "Tienes cambios sin registrar" : kind === "left" ? "Tienes un conteo sin registrar" : `Hoy ya registraste ${nMachines(entry.total)}`}</h2>
+        {kind === "fix" ? "Tienes cambios sin guardar" : kind === "left" ? "Tienes un conteo sin registrar" : `Hoy ya registraste ${nMachines(entry.total)}`}</h2>
       {text && <p style={{ margin: "-6px 0 2px", fontSize: 16, lineHeight: 1.4, ...num }}>{text}</p>}
       <button onClick={onAdd} className="linkbtn flex items-center justify-center flex-shrink-0" style={{ ...PLUM_BTN, gap: 8 }}>{kind === "left" ? "Seguir con ese conteo" : "Añadir más a ese conteo"} <ArrowRight size={18} weight="bold" /></button>
-      {kind === "fix" && n > 0 && <button onClick={onRegisterNew} className="linkbtn flex-shrink-0" style={white}>Registrar los cambios y empezar de cero</button>}
+      {kind === "fix" && n > 0 && <button onClick={onRegisterNew} className="linkbtn flex-shrink-0" style={white}>Guardar los cambios y empezar de cero</button>}
       <button onClick={onNew} className="linkbtn flex-shrink-0" style={{ ...white, ...(kind === "saved" ? {} : { color: "#A3402F" }) }}>
         {kind === "fix" ? "Descartar los cambios y empezar de cero" : kind === "left" ? "Descartarlo y empezar de cero" : "Empezar uno nuevo desde cero"}</button>
     </Bottom>

@@ -26,7 +26,7 @@ const steps = (zones) => [
 const questions = [
   ["Una caja no se lee", ["Acerca el móvil hasta que el código llene el recuadro.", "Si el código brilla, inclina un poco la caja. Si lo tapa una cinta, apártala.", "¿Sigue sin leerse? Toca el teclado, a la izquierda del botón morado, y añádela a mano."]],
   ["He escaneado una de más", ["Toca la flecha, a la derecha del botón morado: quita la última.", "Para quitar otra, tócala en la lista y usa el −."]],
-  ["He registrado y hay un error", ["En el inicio, toca el total de máquinas y luego «Corregir».", "Al acabar, toca «Registrar cambios». Solo se puede con el conteo de hoy."]],
+  ["He registrado y hay un error", ["En el inicio, toca el total de máquinas y luego «Corregir».", "Al acabar, toca «Guardar cambios». Solo se puede con el conteo de hoy."]],
   ["Quiero enviarlo por WhatsApp", ["En el inicio, toca el total de máquinas. Ahí está el botón de WhatsApp."]],
   ["¿Dónde están mis conteos?", ["En «Historial», en este móvil.", "Si borras la app o cambias de móvil, no pasan al nuevo."]],
 ];

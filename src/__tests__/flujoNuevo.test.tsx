@@ -147,7 +147,7 @@ describe("flujo nuevo en la app", () => {
     expect(decodeURIComponent(screen.getByRole("link", { name: /WhatsApp/ }).getAttribute("href"))).toContain("*Total máquinas: 2*");
   });
 
-  it("corregir el conteo de hoy: «Registrar cambios» actualiza el mismo y «Descartar» lo deja como estaba", async () => {
+  it("corregir el conteo de hoy: «Guardar cambios» actualiza el mismo y «Descartar» lo deja como estaba", async () => {
     await review();
     fireEvent.click(btn("Registrar 3 máquinas"));
     await screen.findByText("Conteo registrado");
@@ -159,15 +159,15 @@ describe("flujo nuevo en la app", () => {
     fireEvent.click(btn("Inicio"));
     fix();
     fireEvent.click(btn("Inicio"));
-    expect(screen.getByText("Cambios sin registrar")).toBeTruthy();
+    expect(screen.getByText("Cambios sin guardar")).toBeTruthy();
     fireEvent.click(btn("Revisar"));
-    expect(document.body.textContent).not.toMatch(/guardad|guardar/i);
-    fireEvent.click(btn("Registrar cambios"));
-    expect(await screen.findByText("Cambios registrados")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\bGuardados|resúmenes guardados|Guardado hoy/);
+    fireEvent.click(btn("Guardar cambios"));
+    expect(await screen.findByText("Cambios guardados")).toBeTruthy();
     expect(saved("conteo-historial").map((h) => [h.id, h.total])).toEqual([[id, 4], ["1", 34]]);
-    expect(document.body.textContent).not.toMatch(/guardad|guardar/i);
+    expect(document.body.textContent).not.toMatch(/\bGuardados|resúmenes guardados|Guardado hoy/);
     fireEvent.click(btn("Historial"));
-    expect((await screen.findByRole("main", { name: "Historial" })).textContent).not.toMatch(/guardad|guardar/i);
+    expect((await screen.findByRole("main", { name: "Historial" })).textContent).not.toMatch(/\bGuardados|resúmenes guardados|Guardado hoy/);
   });
 
   it("compartir desde la portada y desde un conteo del Historial: sale ese conteo, con su fecha y su nombre, y no se guarda nada", async () => {
@@ -300,7 +300,7 @@ describe("flujo nuevo en la app", () => {
     for (let i = 0; i < Math.abs(times); i++) fireEvent.click(btn(times > 0 ? "Añadir una Pop · De'Longhi · Mango" : "Quitar una Pop · De'Longhi · Mango"));
     fireEvent.click(btn("Inicio"));
     fireEvent.click(btn("Contar"));
-    return screen.getByRole("dialog", { name: "Cambios sin registrar" });
+    return screen.getByRole("dialog", { name: "Cambios sin guardar" });
   };
   const byHand = async () => { // «Contar a mano» desde el escáner: la app se monta de nuevo en ?mano=1
     cleanup();
@@ -309,7 +309,7 @@ describe("flujo nuevo en la app", () => {
     await screen.findByText(/revisados/);
   };
 
-  it("«Contar» con cambios sin registrar: empezar de cero sin los cambios no toca el conteo registrado", async () => {
+  it("«Contar» con cambios sin guardar: empezar de cero sin los cambios no toca el conteo registrado", async () => {
     const ask = await leaveFix();
     const before = saved("conteo-historial");
     fireEvent.click(within(ask).getByRole("button", { name: "Descartar los cambios y empezar de cero" }));
@@ -320,10 +320,10 @@ describe("flujo nuevo en la app", () => {
     expect(saved("conteo-historial")).toEqual(before);
   });
 
-  it("«Contar» con cambios sin registrar: se pueden registrar antes de empezar de cero, y el conteo nuevo va aparte", async () => {
+  it("«Contar» con cambios sin guardar: se pueden guardar antes de empezar de cero, y el conteo nuevo va aparte", async () => {
     const ask = await leaveFix();
     const id = saved("conteo-historial")[0].id;
-    fireEvent.click(within(ask).getByRole("button", { name: "Registrar los cambios y empezar de cero" }));
+    fireEvent.click(within(ask).getByRole("button", { name: "Guardar los cambios y empezar de cero" }));
     await waitFor(() => expect(total()).toBe(0));
     expect(saved("conteo-historial").map((h) => [h.id, h.total])).toEqual([[id, 4], ["1", 34]]);
     // lo contado después es otro conteo
@@ -334,7 +334,7 @@ describe("flujo nuevo en la app", () => {
     expect(saved("conteo-historial").map((h) => h.total)).toEqual([2, 4, 34]);
   });
 
-  it("«Contar» con cambios sin registrar: al seguir con ese conteo, la lista a mano dice cuál es", async () => {
+  it("«Contar» con cambios sin guardar: al seguir con ese conteo, la lista a mano dice cuál es", async () => {
     const ask = await leaveFix();
     fireEvent.click(within(ask).getByRole("button", { name: "Añadir más a ese conteo" }));
     expect(total()).toBe(4);
@@ -376,9 +376,9 @@ describe("flujo nuevo en la app", () => {
     // otra vez, sin tocar nada
     fireEvent.click(btn(/^3 máquinas\. Última/));
     fireEvent.click(btn("Corregir")); fireEvent.click(btn("Añadir una Pop · De'Longhi · Mango"));
-    fireEvent.click(btn("Registrar cambios"));
-    await screen.findByText("Cambios registrados");
-    await waitFor(() => expect(screen.queryByText("Cambios registrados")).toBeNull(), { timeout: 8000 });
+    fireEvent.click(btn("Guardar cambios"));
+    await screen.findByText("Cambios guardados");
+    await waitFor(() => expect(screen.queryByText("Cambios guardados")).toBeNull(), { timeout: 8000 });
     fireEvent.click(btn(/^4 máquinas\. Última/));
     expect(screen.getByRole("link", { name: /WhatsApp/ })).toBeTruthy();
   }, 15000);
@@ -398,10 +398,10 @@ describe("flujo nuevo en la app", () => {
     fireEvent.click(btn("Descartar"));
     expect(screen.getByRole("dialog", { name: "Descartar los cambios" }).textContent).toContain("vuelve a 3 máquinas");
     confirmDrop();
-    await waitFor(() => expect(screen.queryByText("Cambios sin registrar")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Cambios sin guardar")).toBeNull());
     expect(saved("conteo-actual").counts.vertuo.Pop.delonghi.Mango).toBe(3);
     fireEvent.click(btn("Deshacer"));
-    expect(await screen.findByText("Cambios sin registrar")).toBeTruthy();
+    expect(await screen.findByText("Cambios sin guardar")).toBeTruthy();
   });
 
   const menu = async () => { fireEvent.click(await screen.findByRole("button", { name: "Ajustes" })); return within(screen.getByRole("dialog", { name: "Más opciones" })); };

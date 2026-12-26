@@ -217,18 +217,19 @@ To ship a change:
     a search with a single result still shows the card in place, as the answer. The sheet reports itself with `onSheet` (`homeSheet` in `updBusy`).
   - **«Registrar» is the only save, and it comes last** (Yomer, 26 Dec: a summary that is already saved left its buttons without a purpose). The scanner's «Revisar N máquinas» adds the boxes to
     `conteo-actual` and opens `../?revisar=1`: the summary, not saved yet, with «Corregir» and «Añadir». Its one main button, «Registrar N máquinas», saves and goes home, which shows «Conteo registrado»
-    with WhatsApp one tap away. Today's registered count opens from the home total: share buttons, and after any change «Registrar cambios» / «Descartar cambios».
-  - **One word, «registrar»**, and the list of counts is «Historial» (`HIST`; Yomer, 26 Dec: «Guardados» clashed with «Conteo registrado»). Phones without the flow keep «guardar» / «Resúmenes guardados».
+    with WhatsApp one tap away. Today's registered count opens from the home total: share buttons, and after any change «Guardar cambios» / «Descartar cambios».
+  - **«Registrar» a new count, «Guardar cambios» when correcting today's registered one** (Yomer, 26 Dec, evening; before it was «registrar» for both): the button itself says which of the two you are in.
+    Notices match: «Conteo registrado» / «Cambios guardados», «Conteo sin registrar» / «Cambios sin guardar». The list of counts is «Historial» (`HIST`). Phones without the flow keep «guardar» / «Resúmenes guardados».
   - **«Historial» and a registered count** (26 Dec, Yomer; `HistoryPage` / `EntryPage`): full screens, not sheets. The list is grouped by month; each card says which models changed since the
     previous count (`changesBetween`). A registered count has two tabs: «En stock» (only what there is, model cards in GESIMO order) and «GESIMO» (`GesimoList`, every box of the form with its zeros,
     hidden models too, to copy by hand). The summary has no GESIMO tab, before or after registering (Yomer, 26 Dec): the point there is to confirm and register. **Home has the same small toggle** next to the wordmark: «GESIMO» shows the last count ready to copy into the form, without WhatsApp or «Historial». Deleting is only inside a count (two taps); «Corregir» only for today's.
     Phones without the flow keep the old sheet.
   - **Share from the home and from any count in «Historial»** (Yomer, 26 Dec): a small icon next to «En stock / GESIMO» (`ShareButton`) opens a sheet with WhatsApp, Copiar and Imagen.
     It sends that registered count (`entryDoc`: its data, date, name and zones), never the counter, and saves nothing. The text and image builders take what to send as `d`; without it, the counter (`liveDoc`).
-  - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin registrar») with «Descartar» (asks first, `dropLeft`) and a button that names where it goes:
+  - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin guardar») with «Descartar» (asks first, `dropLeft`) and a button that names where it goes:
     «Seguir escaneando» (boxes still in the scanner) or «Revisar» (the summary). The «Conteo registrado» notice goes away by itself after 6 s (`DONE_MS`) or on leaving the home; afterwards WhatsApp is behind the total. «Seguir escaneando» in the summary moves the count back to the scanner's list (`backToScanner`), or it would look empty.
-  - **«Contar» always asks when the counter holds something** (`startCount`, `AgainSheet`; counting again would add on top): today's registered count, unregistered changes to it, or a half-done count.
-    Yomer, 26 Dec, evening: after leaving a correction without registering, «Contar» → «Contar a mano» opened on those machines, and registering there would have replaced today's count. The changes can be registered or
+  - **«Contar» always asks when the counter holds something** (`startCount`, `AgainSheet`; counting again would add on top): today's registered count, unsaved changes to it, or a half-done count.
+    Yomer, 26 Dec, evening: after leaving a correction without registering, «Contar» → «Contar a mano» opened on those machines, and registering there would have replaced today's count. The changes can be saved or
     discarded before starting from zero. A correction down to 0 asks too. The hand list says «Corriges el conteo de hoy, HH:MM» and the scanner «Se añadirán a las N del conteo de hoy».
   - **What was added by hand must be seen** (Yomer, 26 Dec: only the total changed): after «Añadir a mano» the summary scrolls to the row (GESIMO order, often off screen) and marks it
     with «+N» for 4 s (`hit`, `.row-hit`). In the scanner the row says «+N» too, and ↺ removes all N (`last` = `{ t, n }`).

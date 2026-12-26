@@ -661,7 +661,7 @@ export default function InventarioNespresso() {
   const [askAgain, setAskAgain] = useState(""); // al tocar «Contar» con algo en el contador: "saved" | "fix" | "left" (ver AgainSheet)
   const [homeSheet, setHomeSheet] = useState(false); // la ficha de una máquina, abierta sobre la portada
   const [by, setBy] = useState(entryQuery === "mano" ? "mano" : "escaner"); // cómo se cuenta: a dónde vuelve «Seguir» desde el resumen
-  const [done, setDone] = useState(() => { try { return window.sessionStorage.getItem(DONE_KEY) || ""; } catch (e) { return ""; } }); // aviso de la portada al registrar: "Conteo registrado" | "Cambios registrados"
+  const [done, setDone] = useState(() => { try { return window.sessionStorage.getItem(DONE_KEY) || ""; } catch (e) { return ""; } }); // aviso de la portada al registrar: "Conteo registrado" | "Cambios guardados"
   const [scanTally, setScanTally] = useState({}); // { "cat/modelo/marca/color": n }, para «Ver escaneados» sin abrir la cámara
   const [scanOpen, setScanOpen] = useState(false);
   const [scanAsk, setScanAsk] = useState(null); // null | "confirm" | { undo: { tally, order }, n }
@@ -1446,7 +1446,7 @@ export default function InventarioNespresso() {
     setCollapsed({});
   };
   const registerAndGo = () => {
-    const text = unsaved ? "Cambios registrados" : "Conteo registrado";
+    const text = unsaved ? "Cambios guardados" : "Conteo registrado";
     register("registrar");
     openPage("inicio");
     setDone(text);
