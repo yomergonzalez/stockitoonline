@@ -28,6 +28,9 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     net
       .then((res) => {
+        // El navegador rechaza una página que llega ya redirigida (ERR_FAILED al abrir /instalar, que el servidor
+        // manda a /instalar/): se le da la redirección para que la siga él (26 dic 2026)
+        if (req.mode === "navigate" && res.redirected) return Response.redirect(res.url, 302);
         if (res.ok) {
           const copy = res.clone();
           caches.open(CACHE).then((cache) => cache.put(req, copy));
@@ -35,7 +38,7 @@ self.addEventListener("fetch", (event) => {
         return res;
       })
       .catch(() =>
-        caches.match(req).then((hit) => hit || (req.mode === "navigate" ? caches.match("./") : undefined))
+        caches.match(req).then((hit) => (hit && !(req.mode === "navigate" && hit.redirected) ? hit : 0) || (req.mode === "navigate" ? caches.match("./") : undefined))
       )
   );
 });
