@@ -23,6 +23,7 @@ import { makeHelper } from "./readerHelper";
 import { loadZbar, readZbar } from "./zbar";
 import { AddSheet } from "../flujoNuevo";
 import { BACK_TO_SCAN, backToScan, openZone } from "../stock";
+import { boxesToCount, bumpBox, catalogOf, fitBoxes, sameBoxes, splitBoxes } from "../boxColors";
 import { goHome, nav, useBack, useBackLayer } from "../atras";
 import { Lens, ScanList, setScreen, useCamLayout, useNewScreen } from "./pantallaNueva";
 
@@ -35,6 +36,7 @@ const warmReader = () => { try { prepareZXingModule({ overrides: ZX, fireImmedia
 setTimeout(warmReader, 300);
 
 const TALLY_KEY = "scan-demo-conteo";
+const BOXES_KEY = "scan-demo-colores"; // color de las cajas de Pixie escaneadas (ver boxColors.ts)
 const CODES_KEY = "scan-demo-codigos"; // aprendidos en este móvil
 const SHARED_KEY = "scan-demo-compartidos"; // copia de la lista de todos (Cloudflare; sirve sin red)
 const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
@@ -202,8 +204,9 @@ const takeBack = () => {
     const stored = sessionStorage.getItem(BACK_TO_SCAN) && load("conteo-actual", null);
     sessionStorage.removeItem(BACK_TO_SCAN);
     if (!stored?.counts) return;
-    const b = backToScan(stored, load(TALLY_KEY, {}), load("conteo-uso", {}));
+    const b = backToScan(stored, load(TALLY_KEY, {}), load("conteo-uso", {}), load(BOXES_KEY, {}));
     localStorage.setItem(TALLY_KEY, JSON.stringify(b.tally));
+    localStorage.setItem(BOXES_KEY, JSON.stringify(b.boxes));
     localStorage.setItem("conteo-actual", JSON.stringify(b.stored));
     localStorage.setItem("conteo-uso", JSON.stringify(b.usage));
   } catch {}
@@ -223,8 +226,9 @@ export default function ScanDemo() {
   const [removed, setRemoved] = useState(() => load(REMOVED_KEY, []));
   const codes = mergeCodes({}, shared, local, removed, pending);
   const [tally, setTally] = useState(() => { takeBack(); return load(TALLY_KEY, {}); });
+  const [boxes, setBoxes] = useState(() => load(BOXES_KEY, {}));
   useEffect(() => {
-    const f = (e) => { if (e.persisted) { takeBack(); setTally(load(TALLY_KEY, {})); setLast(null); } };
+    const f = (e) => { if (e.persisted) { takeBack(); setTally(load(TALLY_KEY, {})); setBoxes(load(BOXES_KEY, {})); setLast(null); } };
     window.addEventListener("pageshow", f);
     return () => window.removeEventListener("pageshow", f);
   }, []);
@@ -376,6 +380,8 @@ export default function ScanDemo() {
 
   useEffect(() => { const t = setTimeout(preloadMachines, 600); return () => clearTimeout(t); }, []);
   useEffect(() => { localStorage.setItem(TALLY_KEY, JSON.stringify(tally)); }, [tally]);
+  // las que se quitan sin decir el color, y lo descartado desde la app, dejan de contar también aquí
+  useEffect(() => { const fit = fitBoxes(boxes, (k) => tally[k] || 0); if (!sameBoxes(fit, boxes)) setBoxes(fit); else localStorage.setItem(BOXES_KEY, JSON.stringify(boxes)); }, [tally, boxes]);
   useEffect(() => { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); }, [order]);
   useEffect(() => { if (!Object.keys(tally).length && Object.keys(order).length) setOrder({}); }, [tally]);
   // la fila nueva o cambiada: si no se ve, llevarla a la vista (sin tapar el visor: solo lo justo)
@@ -416,13 +422,16 @@ export default function ScanDemo() {
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 2200); return () => clearTimeout(t); }, [flash]);
 
-  const undoLast = () => { if (!last) return; setTally((p) => bump(p, last.t, -last.n)); setLast(null); setHl(null); setToast(null); };
-  const addOne = (t, text, isNew = false, n = 1) => {
-    setTally((p) => bump(p, t, n));
-    const key = targetKey(t), at = Date.now();
-    setOrder((o) => ({ ...o, [key]: at }));
+  /* suma o resta en la lista; `box` = color de la caja (solo Pixie) */
+  const change = (t, box, d) => { setTally((p) => bump(p, catalogOf({ ...t, box }), d)); setBoxes((p) => bumpBox(p, t, box, d)); };
+  const boxOf = (code, t) => (t.color ? "" : withBoxColor(code, t).color);
+  const undoLast = () => { if (!last) return; change(last.t, last.box, -last.n); setLast(null); setHl(null); setToast(null); };
+  const addOne = (t, text, isNew = false, n = 1, box = "") => {
+    change(t, box, n);
+    const base = targetKey(t), key = nueva && box ? targetKey({ ...t, color: box }) : base, at = Date.now(); // la pantalla de antes tiene una sola fila de Pixie
+    setOrder((o) => ({ ...o, [base]: at, [key]: at }));
     setHl({ key, isNew, at, n });
-    setLast({ t, n });
+    setLast({ t, n, box });
     // sin aviso «+1 … · Deshacer» (Yomer, 22 dic: tapaba la fila nueva y hacía ruido): ya están la tarjeta, la fila
     // resaltada con +1 y el botón ↺ para deshacer la última
     setToast(null);
@@ -434,7 +443,7 @@ export default function ScanDemo() {
     if (dup && t && isValidTarget(t)) {
       // la misma caja leída dos veces seguidas: no se suma, pero se puede sumar con un toque si eran dos cajas
       buzz(20);
-      setToast({ text: "Esa ya se sumó", action: { label: "Sumar otra", icon: Plus, run: () => { buzz(); chime(true); setFlash({ ok: true, key: Date.now(), t: withBoxColor(code, t) }); addOne(t, `+1 ${targetLabel(t)}`); } } });
+      setToast({ text: "Esa ya se sumó", action: { label: "Sumar otra", icon: Plus, run: () => { buzz(); chime(true); setFlash({ ok: true, key: Date.now(), t: withBoxColor(code, t) }); addOne(t, `+1 ${targetLabel(t)}`, false, 1, boxOf(code, t)); } } });
       return;
     }
     if (modeRef.current === "registrar" && t && isValidTarget(t)) {
@@ -449,7 +458,7 @@ export default function ScanDemo() {
     if (t && isValidTarget(t)) {
       buzz(); chime(true);
       setFlash({ ok: true, key: Date.now(), t: withBoxColor(code, t) });
-      addOne(t, `+1 ${targetLabel(t)}`);
+      addOne(t, `+1 ${targetLabel(t)}`, false, 1, boxOf(code, t));
     } else {
       buzz(120); chime(false);
       setFlash({ ok: false, key: Date.now() });
@@ -699,14 +708,15 @@ export default function ScanDemo() {
       setKnown(null);
       setFlash({ ok: true, key: Date.now(), text: "Registrado", t, isNew: true });
       setToast({ text: `Registrado: ${targetLabel(t)}`, undo: () => forget(code, true) });
-    } else addOne(t, canRegister ? `Aprendido. +1 ${targetLabel(t)}` : `+1 ${targetLabel(t)} · solo en tu móvil hasta que se apruebe`, true);
+    } else addOne(t, canRegister ? `Aprendido. +1 ${targetLabel(t)}` : `+1 ${targetLabel(t)} · solo en tu móvil hasta que se apruebe`, true, 1, boxOf(code, target));
     setUnknown(null);
   };
 
   /* «Sumar al conteo»: suma a la zona elegida del conteo de la app y la abre */
   const zonesOn = (load("conteo-ajustes", {}) || {}).zones !== false;
   const sendToCount = (zone) => {
-    const { next, resetFrom } = applyToCount(load("conteo-actual", null), load("conteo-historial", []), tally, zone, zonesOn);
+    const { next: sum, resetFrom } = applyToCount(load("conteo-actual", null), load("conteo-historial", []), tally, zone, zonesOn);
+    const next = boxesToCount(sum, zonesOn ? zone : sum.zone, fitBoxes(boxes, (k) => tally[k] || 0));
     localStorage.setItem("conteo-actual", JSON.stringify(nueva && zonesOn ? openZone(next, zone) : next));
     // cuántas cajas del escáner llegan al conteo (Yomer, 22 dic: no se sabía si Carlos las sumó o las contó a mano).
     // Va en tiempos (sumado: ms = cajas, code = zona) y en el uso del conteo, que viaja con el conteo guardado
@@ -718,15 +728,15 @@ export default function ScanDemo() {
       localStorage.setItem("conteo-uso", JSON.stringify({ ...u, scanned: (Number(u.scanned) || 0) + n, scannedTimes: (Number(u.scannedTimes) || 0) + 1 }));
     } catch {}
     if (resetFrom) localStorage.setItem("conteo-oferta-vista", resetFrom); // la app no ofrece «¿Seguir con el último?»
-    localStorage.setItem(TALLY_KEY, "{}");
-    setTally({});
+    localStorage.setItem(TALLY_KEY, "{}"); localStorage.setItem(BOXES_KEY, "{}");
+    setTally({}); setBoxes({});
     stopCam();
     // pantalla nueva: la app enseña el resumen, y allí se corrige y se registra (Yomer, 26 dic)
     nav(nueva ? "../?revisar=1" : "../");
   };
 
   // la última sumada arriba (Yomer, 21 dic: abajo se perdía); las de antes de este cambio, en orden GESIMO detrás
-  const rows = tallyRows(tally).map((r, i) => ({ ...r, i, at: order[targetKey(r)] || 0 })).sort((a, b) => b.at - a.at || a.i - b.i);
+  const rows = (nueva ? splitBoxes(tallyRows(tally), boxes) : tallyRows(tally)).map((r, i) => ({ ...r, i, at: order[targetKey(r)] || 0 })).sort((a, b) => b.at - a.at || a.i - b.i);
   const total = tallyTotal(tally);
   const leaveOkRef = useRef(false);
   const goBack = () => { leaveOkRef.current = true; document.querySelector('a[href="../"]')?.click(); };
@@ -751,10 +761,10 @@ export default function ScanDemo() {
   /* «Descartar escaneos» (Yomer, 22 dic): borra solo las cajas del escáner, nunca el conteo de la app. Desde la lista se
      puede deshacer; al salir no (ya se confirmó con el número de cajas) */
   const discard = (then) => {
-    const keep = { tally, order, last }, n = total;
-    setTally({}); setOrder({}); setLast(null); setDiscarding(null);
+    const keep = { tally, boxes, order, last }, n = total;
+    setTally({}); setBoxes({}); setOrder({}); setLast(null); setDiscarding(null);
     if (then === "leave") { goBack(); return; }
-    setToast({ text: `${n} ${cajas(n)} descartada${n === 1 ? "" : "s"}`, undo: () => { setTally(keep.tally); setOrder(keep.order); setLast(keep.last); } });
+    setToast({ text: `${n} ${cajas(n)} descartada${n === 1 ? "" : "s"}`, undo: () => { setTally(keep.tally); setBoxes(keep.boxes); setOrder(keep.order); setLast(keep.last); } });
   };
   // desde el aviso de la app («Sumar»): abrir directamente la hoja de sumar
   useEffect(() => {
@@ -805,7 +815,9 @@ export default function ScanDemo() {
 
         {/* tarjeta de lectura: fuera del visor para poder ser más grande que él (Yomer, 21 dic: que se lean bien
             modelo, marca y color, cada uno en su sitio, para pillar de un vistazo un color o una marca equivocados) */}
-  const flashCount = flash?.t ? tally[targetKey({ ...flash.t, color: flash.t.model === "Pixie" ? "" : flash.t.color })] || 0 : 0; // Pixie: el color de la caja no está en el catálogo
+  // Pixie: el color de la caja no está en el catálogo. La pantalla nueva dice cuántas van de ese color, como su fila
+  const flashKey = flash?.t && targetKey(flash.t.model === "Pixie" ? { ...flash.t, color: "" } : flash.t);
+  const flashCount = !flash?.t ? 0 : (nueva && boxes[flashKey]?.[flash.t.color]) || tally[flashKey] || 0;
   const flashCard = (place) => {
           const sw = flash.ok ? swatchFor(flash.t?.color) : null;
           const light = !sw || /^#(f|e)/i.test(sw); // colores casi blancos: franja piedra para que se vea
@@ -1129,7 +1141,7 @@ export default function ScanDemo() {
               </div>
               <RegisterCard cov={cov} recent={recent} hl={hl} />
             </div>
-          ) : <ScanList rows={rows} total={total} cajas={cajas} note={prevText.replace("Se sumarán", "Se añadirán")} hl={hl} card={GLASS_CARD} onChange={(r, d) => setTally((p) => bump(p, r, d))} />}
+          ) : <ScanList rows={rows} total={total} cajas={cajas} note={prevText.replace("Se sumarán", "Se añadirán")} hl={hl} card={GLASS_CARD} onChange={(r, d) => change(r, r.box, d)} />}
 
           <div className="relative flex-shrink-0">
             <div className="relative overflow-hidden" style={{ height: camBox.h, borderRadius: 30, ...(cam === "on" ? { background: "#141114", boxShadow: "0 10px 30px rgba(30,26,29,.18)" } : { ...GLASS_CARD, borderRadius: 30 }) }}>

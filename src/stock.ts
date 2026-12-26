@@ -2,7 +2,8 @@
 /* Lógica pura de la portada nueva (Yomer, 26 dic 2026): qué hay de cada máquina según el último conteo, y cómo se busca.
    Sin React, para poder probarla. */
 import { CATEGORIES, BRANDS, buildCounts, keysFor } from "./InventarioNespresso";
-import { allTargets, targetKey } from "./demo/scanLogic";
+import { BOX_BY_BRAND, allTargets, targetKey } from "./demo/scanLogic";
+import { addBoxes, fitBoxes, inCounts } from "./boxColors";
 
 /* colores como los pide un cliente: «el amarillo» es la Pop Mango, «una negra» puede ser BLK o negro mate */
 export const COLOR_GROUPS = [
@@ -10,8 +11,9 @@ export const COLOR_GROUPS = [
   { id: "blanca", label: "Blanca", dot: "Blanca", colors: ["Blanca", "White"], words: "blanca white" },
   { id: "roja", label: "Roja", dot: "Roja", colors: ["Roja"], words: "roja red" },
   { id: "amarilla", label: "Amarilla", dot: "Mango", colors: ["Mango"], words: "amarilla naranja yellow" },
-  { id: "gris", label: "Gris", dot: "Gris", colors: ["Gris", "Gris claro", "Gris oscuro"], words: "gris grey" },
+  { id: "gris", label: "Gris", dot: "Gris", colors: ["Gris", "Gris claro", "Gris oscuro", "Plata", "Titan"], words: "gris grey" },
   { id: "mint", label: "Mint", dot: "Mint", colors: ["Mint"], words: "mint verde menta turquesa" },
+  { id: "verde", label: "Verde", dot: "Verde", colors: ["Verde"], words: "verde green" },
   { id: "azul", label: "Azul", dot: "Azul", colors: ["Azul", "Blue"], words: "azul blue" },
   { id: "crema", label: "Crema", dot: "Crema", colors: ["Crema"], words: "crema beige" },
   { id: "lima", label: "Lima", dot: "Lima", colors: ["Lima"], words: "lima verde" },
@@ -69,14 +71,18 @@ const wordsOf = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f'
 export const findStock = (rows, { text = "", color = "" } = {}) => {
   const group = COLOR_GROUPS.find((g) => g.id === color);
   const want = wordsOf(text).map(stem);
-  return rows.filter((r) => {
-    if (group && !group.colors.includes(r.color)) return false;
+  const fits = (r, color) => {
+    if (group && !group.colors.includes(color)) return false;
     if (!want.length) return true;
     const cat = CATEGORIES.find((c) => c.id === r.cat);
-    const own = COLOR_GROUPS.find((g) => g.colors.includes(r.color));
-    const have = wordsOf(`${cat ? cat.name : ""} ${r.model} ${brandLabel(r.brand)} ${r.color} ${own ? own.words : ""}`);
+    const own = COLOR_GROUPS.find((g) => g.colors.includes(color));
+    const have = wordsOf(`${cat ? cat.name : ""} ${r.model} ${brandLabel(r.brand)} ${color} ${own ? own.words : ""}`);
     return want.every((w) => have.some((h) => h.startsWith(w)));
-  });
+  };
+  const hits = rows.filter((r) => fits(r, r.color));
+  if (hits.length || !want.length) return hits;
+  // «pixie azul» y de las que hay no se sabe el color: se enseñan esas, en vez de decir que no hay
+  return rows.filter((r) => r.model === "Pixie" && !r.color && (BOX_BY_BRAND[r.brand] || []).some((c) => fits(r, c)));
 };
 
 /* suma o resta una máquina a un conteo (copia nueva) */
@@ -98,11 +104,12 @@ export const tallyOf = (counts, tally = {}) => {
    La app deja la marca BACK_TO_SCAN mientras ese resumen está a la vista y el escáner lo hace al abrirse: así da igual si se
    vuelve con el botón o con el gesto */
 export const BACK_TO_SCAN = "st-vuelta";
-export const backToScan = (stored, tally, usage) => {
+export const backToScan = (stored, tally, usage, boxes) => {
   const n = allRows(stored.counts).reduce((s, r) => s + r.n, 0);
   return {
     tally: tallyOf(stored.counts, tally || {}),
-    stored: { ...stored, counts: buildCounts(), reviewed: {}, zone: "fuera", other: null },
+    boxes: addBoxes(boxes, fitBoxes(stored.boxes?.[stored.zone === "dentro" ? "dentro" : "fuera"], inCounts(stored.counts))),
+    stored: { ...stored, boxes: undefined, counts: buildCounts(), reviewed: {}, zone: "fuera", other: null },
     usage: { ...usage, scanned: Math.max(0, (Number(usage?.scanned) || 0) - n) },
   };
 };

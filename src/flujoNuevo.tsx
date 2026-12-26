@@ -8,6 +8,7 @@ import { CATEGORIES, DEFAULT_HIDDEN, swatchFor } from "./InventarioNespresso";
 import { MachineIcon } from "./machines";
 import { COLOR_GROUPS, allRows, brandLabel, byModel, byStock, changesBetween, findStock, sameStock, variantsOf, whenLabel } from "./stock";
 import { targetKey } from "./demo/scanLogic";
+import { allBoxes, splitBoxes } from "./boxColors";
 import { useBackLayer } from "./atras";
 
 const C = { bg: "#ECE8E3", ink: "#1E1A1D", muted: "#625A60", faint: "#8C8389", accent: "#5E2750", green: "#2E6B3C", warn: "#B7791F" };
@@ -35,7 +36,8 @@ const Pic = ({ r, size = 44 }) => (
     <MachineIcon model={r.model} color={r.color} tint={swatchFor(r.color) || "#E8E3DD"} size={size - 6} />
   </span>
 );
-const fullName = (r) => [r.model, brandLabel(r.brand), r.color].filter(Boolean).join(" · ");
+// Pixie: r.box = color de la caja; "" = las que no lo tienen apuntado, junto a otras que sí (ver boxColors.ts)
+const fullName = (r) => [r.model, brandLabel(r.brand), r.color || (r.box === "" ? "Sin color" : "")].filter(Boolean).join(" · ");
 
 /* página con cabecera fija arriba, lista que se desliza y lo flotante abajo (si hay). `keep`: ref con el scroll, para volver al mismo sitio */
 const Page = ({ label, top, floor, keep, view, children }) => {
@@ -81,7 +83,7 @@ function ModelCard({ g, onPick, onChange, hit }) {
           <Pic r={lone} />
           <span style={{ flex: 1, minWidth: 0 }}>
             <span className="truncate" style={{ display: "block", fontSize: 19, fontWeight: 700, letterSpacing: "-.015em", lineHeight: 1.2 }}>{g.model}</span>
-            {lone.brand && <span style={{ fontSize: 14, color: C.muted }}>{brandLabel(lone.brand)}</span>}
+            {lone.brand && <span style={{ fontSize: 14, color: C.muted }}>{brandLabel(lone.brand)}{lone.box === "" && " · Sin color"}</span>}
           </span>
           <Plused r={lone} />
           {onChange ? <Step r={lone} /> : <span style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-.02em", ...num }}>{lone.n}</span>}
@@ -100,8 +102,8 @@ function ModelCard({ g, onPick, onChange, hit }) {
           <Pic r={r} size={40} />
           <span className="flex items-center" style={{ flex: 1, minWidth: 0, gap: 7, fontSize: 15.5, whiteSpace: "nowrap" }}>
             {r.color && <Dot name={r.color} size={13} />}
-            <span className="truncate" style={{ fontWeight: 550 }}>{r.color || brandLabel(r.brand)}</span>
-            {r.color && <span className="truncate" style={{ fontSize: 14, color: C.muted }}>{brandLabel(r.brand)}</span>}
+            <span className="truncate" style={{ fontWeight: 550 }}>{r.color || (r.box === "" ? "Sin color" : brandLabel(r.brand))}</span>
+            {(r.color || r.box === "") && <span className="truncate" style={{ fontSize: 14, color: C.muted }}>{brandLabel(r.brand)}</span>}
           </span>
           <Plused r={r} />
           {onChange ? <Step r={r} /> : <span style={{ fontSize: 17, fontWeight: 550, ...num }}>{r.n}</span>}
@@ -225,7 +227,7 @@ export function HistoryPage({ entries, openId, direct, home, pending, unnamed, o
 
 function EntryPage({ entry, back, onBack, onFix, onDelete, asking, pending }) {
   const [view, setView] = useState("stock");
-  const groups = byModel(allRows(entry.counts, entry.extras).filter((r) => r.n > 0));
+  const groups = byModel(splitBoxes(allRows(entry.counts, entry.extras), allBoxes(entry.boxes)).filter((r) => r.n > 0));
   const z = entry.zoneTotals;
   const [day, time] = dayOf(entry.at);
   return (
@@ -263,7 +265,8 @@ export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, o
   closeDone.current = onDone;
   useEffect(() => { if (!done) return; const t = setTimeout(() => closeDone.current(), DONE_MS); return () => clearTimeout(t); }, [done]);
   const [pick, setPick] = useState(null); // clave de la máquina tocada en la lista
-  const rows = entry ? allRows(entry.counts, entry.extras) : [];
+  // con todas las Pixie de una marca con color, el que falta sale a 0, como en los demás modelos
+  const rows = entry ? splitBoxes(allRows(entry.counts, entry.extras), allBoxes(entry.boxes), (r, { any, rest }) => !!r.box && any && !rest) : [];
   const [came, setCame] = useState(null); // la búsqueda desde la que se tocó una máquina: atrás vuelve a ella
   const clear = () => { setText(""); setColor(""); setPick(null); setCame(null); };
   const picked = pick && rows.find((r) => r.key === pick);
@@ -366,7 +369,7 @@ export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, o
             <Pic r={one} size={122} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <h2 style={{ margin: 0, fontSize: 23, fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1.15 }}>{one.model}</h2>
-              {one.brand && <div className="flex items-center" style={{ gap: 6, fontSize: 15.5, marginTop: 2 }}>{brandLabel(one.brand)}{one.color && <> · <Dot name={one.color} size={14} /><span className="truncate">{one.color}</span></>}</div>}
+              {one.brand && <div className="flex items-center" style={{ gap: 6, fontSize: 15.5, marginTop: 2 }}>{brandLabel(one.brand)}{one.color && <> · <Dot name={one.color} size={14} /><span className="truncate">{one.color}</span></>}{one.model === "Pixie" && !one.color && one.n > 0 && <span className="truncate" style={{ color: C.muted }}>· color sin apuntar</span>}</div>}
               <div className="flex items-baseline flex-wrap" style={{ gap: "4px 8px", marginTop: 12 }}>
                 <span style={{ fontSize: 50, fontWeight: 700, lineHeight: 0.85, letterSpacing: "-.045em", ...num }}>{one.n}</span>
                 <span style={{ fontSize: 17, fontWeight: 600 }}>{one.n === 1 ? "disponible" : "disponibles"}</span>
@@ -383,7 +386,7 @@ export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, o
             {siblings.map((r, i) => (
               <button key={r.key} onClick={() => choose(r)} aria-label={`${fullName(r)}: ${r.n}`} className="rowbtn flex items-center w-full" style={{ gap: 12, minHeight: 56, padding: "5px 16px 5px 12px", textAlign: "left", color: C.ink, borderTop: i ? LINE : "none" }}>
                 <Pic r={r} />
-                <span className="flex items-center" style={{ flex: 1, minWidth: 0, gap: 7, fontSize: 16 }}>{r.color && <Dot name={r.color} size={13} />}<span style={{ fontWeight: 600 }}>{r.color || brandLabel(r.brand)}</span>{r.color && <span style={{ fontSize: 14, color: C.muted }}>{brandLabel(r.brand)}</span>}</span>
+                <span className="flex items-center" style={{ flex: 1, minWidth: 0, gap: 7, fontSize: 16 }}>{r.color && <Dot name={r.color} size={13} />}<span style={{ fontWeight: 600 }}>{r.color || (r.box === "" ? "Sin color" : brandLabel(r.brand))}</span>{(r.color || r.box === "") && <span style={{ fontSize: 14, color: C.muted }}>{brandLabel(r.brand)}</span>}</span>
                 <span style={{ fontSize: 20, fontWeight: 650, ...num }}>{r.n}</span>
               </button>
             ))}
@@ -403,14 +406,14 @@ export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, o
 
 /* ───────── Resumen: se revisa y se corrige antes de registrar. También enseña el conteo de hoy ya registrado (se abre
    desde la portada); al corregirlo, el botón pasa a «Registrar cambios» ───────── */
-export function Registered({ counts, extras, total, zones = [], savedAt, fixing, byHand, onChange, onHome, onGoOn, onDiscard, onRegister, wa, onCopy, copied, onImage, imaged, unnamed, onName }) {
+export function Registered({ counts, extras, boxes, total, zones = [], savedAt, fixing, byHand, onChange, onHome, onGoOn, onDiscard, onRegister, wa, onCopy, copied, onImage, imaged, unnamed, onName }) {
   const [edit, setEdit] = useState(false);
   const [adding, setAdding] = useState(false);
   useBackLayer(adding, () => setAdding(false));
   const [seen, setSeen] = useState({}); // lo que se baja a 0 corrigiendo sigue a la vista hasta «Listo»
   const [hit, setHit] = useState(null); // { key, n, at } lo último añadido a mano: se lleva a la vista y se marca con «+n»
   useEffect(() => { if (!hit) return; const t = setTimeout(() => setHit(null), 4000); return () => clearTimeout(t); }, [hit]);
-  const rows = allRows(counts, extras).filter((r) => r.n > 0 || (edit && seen[r.key]));
+  const rows = splitBoxes(allRows(counts, extras), boxes, (r) => edit && seen[r.key]).filter((r) => r.n > 0 || (edit && seen[r.key]));
   const groups = byModel(rows);
   const share = { flex: 1, height: 62, flexDirection: "column", gap: 2, fontSize: 12.5, fontWeight: 600 };
   const pill = { gap: 6, height: 38, padding: "0 14px 0 11px", borderRadius: 99, fontSize: 14.5, fontWeight: 600 };
