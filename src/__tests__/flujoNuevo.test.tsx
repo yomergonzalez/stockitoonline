@@ -1,9 +1,10 @@
 // @ts-nocheck
 // Flujo nuevo (26 dic): portada → «Registrar» → resumen, y que quien no lo prueba siga igual
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App, { CATEGORIES, buildCounts } from "../InventarioNespresso";
-import { AddSheet } from "../flujoNuevo";
+import { AddSheet, Registered } from "../flujoNuevo";
 import { addTo, allRows, byModel, changesBetween, findStock, sameStock, stockRows, tallyOf, whenLabel } from "../stock";
 import { applyToCount } from "../demo/scanLogic";
 import { store } from "./setup";
@@ -327,4 +328,24 @@ it("«Añadir a mano»: modelo, marca, color y cuántas", () => {
   fireEvent.click(btn("Pop")); fireEvent.click(btn("De'Longhi")); fireEvent.click(btn("Mango")); fireEvent.click(btn("Una más"));
   fireEvent.click(btn("Añadir 2"));
   expect(onAdd).toHaveBeenCalledWith(MANGO, 2);
+});
+
+it("añadir 3 a mano en el resumen lleva a su fila y la marca con «+3»", () => {
+  const seen = [];
+  Element.prototype.scrollIntoView = function () { seen.push(this.textContent); };
+  const Screen = () => {
+    const [c, setC] = useState(counts);
+    return <Registered counts={c} extras={[]} hidden={{}} total={34} wa={{}} onChange={(t, n) => setC((p) => addTo(p, t, n))} />;
+  };
+  render(<Screen />);
+  fireEvent.click(btn("Añadir"));
+  const sheet = within(screen.getByRole("dialog", { name: "Añadir a mano" }));
+  fireEvent.click(sheet.getByText("Pixie")); fireEvent.click(sheet.getByText("Krups"));
+  fireEvent.click(sheet.getByLabelText("Una más")); fireEvent.click(sheet.getByLabelText("Una más"));
+  fireEvent.click(sheet.getByText("Añadir 3"));
+  const row = screen.getByText("+3").parentElement;
+  expect(row.className).toContain("row-hit");
+  expect(row.textContent).toBe("PixieKrups+39");
+  expect(seen).toEqual(["PixieKrups+39"]);
+  delete Element.prototype.scrollIntoView;
 });

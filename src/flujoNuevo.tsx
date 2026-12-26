@@ -7,6 +7,7 @@ import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCo
 import { CATEGORIES, isHiddenIn, swatchFor } from "./InventarioNespresso";
 import { MachineIcon } from "./machines";
 import { COLOR_GROUPS, allRows, brandLabel, byModel, byStock, changesBetween, findStock, sameStock, stockRows, variantsOf, whenLabel } from "./stock";
+import { targetKey } from "./demo/scanLogic";
 
 const C = { bg: "#ECE8E3", ink: "#1E1A1D", muted: "#625A60", faint: "#8C8389", accent: "#5E2750", green: "#2E6B3C", warn: "#B7791F" };
 const LINE = "1px solid rgba(30,26,29,.07)";
@@ -53,7 +54,16 @@ const Page = ({ label, top, floor, keep, view, children }) => {
 
 /* un bloque por modelo (Yomer, 26 dic: en una lista seguida los modelos no se distinguían). El nombre y el total del modelo
    mandan; dentro van sus colores. Con una sola variante sin color, todo cabe en la cabecera */
-function ModelCard({ g, onPick, onChange }) {
+const Line = ({ r, onPick, hit, children, style }) => {
+  const ref = useRef(null);
+  const lit = hit?.key === r.key;
+  // lo añadido a mano va a su sitio en el orden de GESIMO, que puede quedar fuera de la pantalla: se lleva a la vista
+  useEffect(() => { if (lit) ref.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [lit && hit.at]);
+  return onPick
+    ? <button onClick={() => onPick(r)} aria-label={`${fullName(r)}: ${r.n}`} className="rowbtn flex items-center w-full" style={{ gap: 12, textAlign: "left", color: C.ink, ...style }}>{children}</button>
+    : <div ref={ref} key={lit ? hit.at : "row"} className={`flex items-center${lit ? " row-hit" : ""}`} style={{ gap: 12, ...style }}>{children}</div>;
+};
+function ModelCard({ g, onPick, onChange, hit }) {
   const lone = g.rows.length === 1 && !g.rows[0].color ? g.rows[0] : null;
   const Step = ({ r }) => (
     <span className="flex items-center flex-shrink-0" style={{ gap: 2 }}>
@@ -62,18 +72,17 @@ function ModelCard({ g, onPick, onChange }) {
       <button aria-label={`Añadir una ${fullName(r)}`} onClick={() => onChange(r, 1)} className={`linkbtn ${mid}`} style={{ width: 40, height: 40, borderRadius: 99, ...DARK }}><Plus size={16} weight="bold" /></button>
     </span>
   );
-  const Line = ({ r, children, style }) => (onPick
-    ? <button onClick={() => onPick(r)} aria-label={`${fullName(r)}: ${r.n}`} className="rowbtn flex items-center w-full" style={{ gap: 12, textAlign: "left", color: C.ink, ...style }}>{children}</button>
-    : <div className="flex items-center" style={{ gap: 12, ...style }}>{children}</div>);
+  const Plused = ({ r }) => (hit?.key === r.key ? <b style={{ fontSize: 19, fontWeight: 700, color: C.accent, ...num }}>+{hit.n}</b> : null);
   if (lone) {
     return (
       <section aria-label={g.model} style={{ ...CARD, overflow: "hidden" }}>
-        <Line r={lone} style={{ minHeight: 64, padding: onChange ? "8px 8px 8px 12px" : "8px 16px 8px 12px" }}>
+        <Line r={lone} onPick={onPick} hit={hit} style={{ minHeight: 64, padding: onChange ? "8px 8px 8px 12px" : "8px 16px 8px 12px" }}>
           <Pic r={lone} />
           <span style={{ flex: 1, minWidth: 0 }}>
             <span className="truncate" style={{ display: "block", fontSize: 19, fontWeight: 700, letterSpacing: "-.015em", lineHeight: 1.2 }}>{g.model}</span>
             {lone.brand && <span style={{ fontSize: 14, color: C.muted }}>{brandLabel(lone.brand)}</span>}
           </span>
+          <Plused r={lone} />
           {onChange ? <Step r={lone} /> : <span style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-.02em", ...num }}>{lone.n}</span>}
         </Line>
       </section>
@@ -86,13 +95,14 @@ function ModelCard({ g, onPick, onChange }) {
         <span style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1, ...num }}>{g.n}</span>
       </div>
       {g.rows.map((r) => (
-        <Line key={r.key} r={r} style={{ minHeight: 50, padding: onChange ? "4px 8px 4px 12px" : "4px 16px 4px 12px", borderTop: LINE }}>
+        <Line key={r.key} r={r} onPick={onPick} hit={hit} style={{ minHeight: 50, padding: onChange ? "4px 8px 4px 12px" : "4px 16px 4px 12px", borderTop: LINE }}>
           <Pic r={r} size={40} />
           <span className="flex items-center" style={{ flex: 1, minWidth: 0, gap: 7, fontSize: 15.5, whiteSpace: "nowrap" }}>
             {r.color && <Dot name={r.color} size={13} />}
             <span className="truncate" style={{ fontWeight: 550 }}>{r.color || brandLabel(r.brand)}</span>
             {r.color && <span className="truncate" style={{ fontSize: 14, color: C.muted }}>{brandLabel(r.brand)}</span>}
           </span>
+          <Plused r={r} />
           {onChange ? <Step r={r} /> : <span style={{ fontSize: 17, fontWeight: 550, ...num }}>{r.n}</span>}
         </Line>
       ))}
@@ -393,6 +403,8 @@ export function Registered({ counts, extras, hidden, total, savedAt, fixing, byH
   const [edit, setEdit] = useState(false);
   const [adding, setAdding] = useState(false);
   const [seen, setSeen] = useState({}); // lo que se baja a 0 corrigiendo sigue a la vista hasta «Listo»
+  const [hit, setHit] = useState(null); // { key, n, at } lo último añadido a mano: se lleva a la vista y se marca con «+n»
+  useEffect(() => { if (!hit) return; const t = setTimeout(() => setHit(null), 4000); return () => clearTimeout(t); }, [hit]);
   const rows = stockRows(counts, extras, hidden).filter((r) => r.n > 0 || (edit && seen[r.key]));
   const groups = byModel(rows);
   const share = { flex: 1, height: 62, flexDirection: "column", gap: 2, fontSize: 12.5, fontWeight: 600 };
@@ -437,9 +449,9 @@ export function Registered({ counts, extras, hidden, total, savedAt, fixing, byH
       ) : (
         <Glass plum onClick={onRegister} disabled={!total && !fixing} style={{ width: "100%", height: 62, gap: 8, fontSize: 17, fontWeight: 650 }}><Check size={20} weight="bold" />{fixing ? "Registrar cambios" : `Registrar ${nMachines(total)}`}</Glass>
       )}>
-        <Models groups={groups} onChange={edit ? (r, d) => { setSeen((s) => ({ ...s, [r.key]: true })); onChange(r, d); } : null} />
+        <Models groups={groups} hit={hit} onChange={edit ? (r, d) => { setSeen((s) => ({ ...s, [r.key]: true })); onChange(r, d); } : null} />
       </Page>
-      {adding && <AddSheet hidden={hidden} onClose={() => setAdding(false)} onAdd={(t, n) => { setAdding(false); onChange(t, n); }} />}
+      {adding && <AddSheet hidden={hidden} onClose={() => setAdding(false)} onAdd={(t, n) => { setAdding(false); onChange(t, n); setHit({ key: targetKey(t), n, at: Date.now() }); }} />}
     </>
   );
 }

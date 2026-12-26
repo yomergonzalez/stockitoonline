@@ -1916,6 +1916,8 @@ export default function InventarioNespresso() {
     /* el aviso de «registrado» se pliega al irse, para que el total no salte de golpe (10px = hueco de la cabecera) */
     @keyframes noteout { from{max-height:70px} to{max-height:0;padding-top:0;padding-bottom:0;margin-bottom:-10px;opacity:0} }
     .done-note { overflow: hidden; flex-shrink: 0; animation: toastin .2s ease, noteout .25s ease-in 1 forwards; }
+    @keyframes rowhit { 0%, 60% { background: rgba(94,39,80,.12) } 100% { background: transparent } }
+    .row-hit { animation: rowhit 4s ease-out both; }
     .st-sheet { animation: sheetin .22s cubic-bezier(.22,1,.36,1); }
     .chips::-webkit-scrollbar { display: none; }
     .app-shell { height: 100vh; height: 100dvh; }

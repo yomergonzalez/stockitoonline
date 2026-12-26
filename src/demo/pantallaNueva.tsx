@@ -100,7 +100,7 @@ export function ScanList({ rows, total, cajas, note, hl, onChange, card }) {
                   </span>
                   <span className="flex items-center" style={{ gap: 6, fontSize: 14, color: MUTED, marginTop: 2, whiteSpace: "nowrap" }}>{brand}{r.color && <><span style={{ color: FAINT }}>·</span><Dot name={r.color} /><span style={{ color: INK, fontWeight: 550, overflow: "hidden", textOverflow: "ellipsis" }}>{r.color}</span></>}</span>
                 </span>
-                {lit && !hl.isNew && !open && <span key={hl.at} className="sd-in" style={{ fontSize: 19, fontWeight: 700, color: ACCENT }}>+1</span>}
+                {lit && !hl.isNew && !open && <span key={hl.at} className="sd-in" style={{ fontSize: 19, fontWeight: 700, color: ACCENT }}>+{hl.n}</span>}
                 {!open && <span style={{ fontSize: 22, fontWeight: 650, color: INK, fontVariantNumeric: "tabular-nums" }}>{r.n}</span>}
               </button>
               {open && (
