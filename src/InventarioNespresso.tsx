@@ -1906,6 +1906,8 @@ export default function InventarioNespresso() {
     .tapbtn:focus-visible, .linkbtn:focus-visible, .rowbtn:focus-visible, .inp:focus-visible { outline: 2px solid var(--st-ink); outline-offset: 2px; }
     .inp { outline: none; }
     .toast { animation: toastin .2s ease; }
+    @keyframes rowhit { 0%, 60% { background: rgba(94,39,80,.12) } 100% { background: transparent } }
+    .row-hit { animation: rowhit 4s ease-out both; }
     .st-sheet { animation: sheetin .22s cubic-bezier(.22,1,.36,1); }
     .chips::-webkit-scrollbar { display: none; }
     .app-shell { height: 100vh; height: 100dvh; }

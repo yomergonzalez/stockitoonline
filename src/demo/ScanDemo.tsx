@@ -209,7 +209,7 @@ export default function ScanDemo() {
   const codes = mergeCodes({}, shared, local, removed, pending);
   const [tally, setTally] = useState(() => load(TALLY_KEY, {}));
   const [order, setOrder] = useState(() => load(ORDER_KEY, {}));
-  const [hl, setHl] = useState(null); // { key, isNew, at } fila resaltada tras leer
+  const [hl, setHl] = useState(null); // { key, isNew, at, n } fila resaltada tras leer; n = cuántas se sumaron
   const hlRowRef = useRef(null);
   const [cam, setCam] = useState("off"); // off | starting | on | error
   const [camErr, setCamErr] = useState("");
@@ -218,7 +218,7 @@ export default function ScanDemo() {
   const [toast, setToast] = useState(null); // { text, undo }
   const [known, setKnown] = useState(null); // registrar: tarjeta «Ya registrado» { code, t, key }
   const [flash, setFlash] = useState(null); // { ok, key } animación en el visor tras leer
-  const [last, setLast] = useState(null); // última caja sumada, para «Deshacer»
+  const [last, setLast] = useState(null); // { t, n } lo último que se sumó (a mano pueden ser varias), para «Deshacer»
   const [unknown, setUnknown] = useState(null); // código sin dueño → hoja «¿Qué máquina es?»
   const [typing, setTyping] = useState(false);
   const [adding, setAdding] = useState(false); // pantalla nueva: hoja «Añadir a mano»
@@ -396,13 +396,13 @@ export default function ScanDemo() {
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 2200); return () => clearTimeout(t); }, [flash]);
 
-  const undoOne = (t) => { setTally((p) => bump(p, t, -1)); setLast(null); };
-  const addOne = (t, text, isNew = false) => {
-    setTally((p) => bump(p, t, 1));
+  const undoLast = () => { if (!last) return; setTally((p) => bump(p, last.t, -last.n)); setLast(null); setHl(null); setToast(null); };
+  const addOne = (t, text, isNew = false, n = 1) => {
+    setTally((p) => bump(p, t, n));
     const key = targetKey(t), at = Date.now();
     setOrder((o) => ({ ...o, [key]: at }));
-    setHl({ key, isNew, at });
-    setLast(t);
+    setHl({ key, isNew, at, n });
+    setLast({ t, n });
     // sin aviso «+1 … · Deshacer» (Yomer, 22 dic: tapaba la fila nueva y hacía ruido): ya están la tarjeta, la fila
     // resaltada con +1 y el botón ↺ para deshacer la última
     setToast(null);
@@ -1069,7 +1069,7 @@ export default function ScanDemo() {
       {unknown && <AssignSheet code={unknown} onPick={assign} onSkip={() => { report("desconocido", `${unknown} saltado`, modeRef.current); setUnknown(null); }} />}
       {typing && <TypeSheet onClose={() => setTyping(false)} onCode={(c) => { setTyping(false); logTiming("tecleado", 0, c); handleCode(c); }} />}
       {adding && <AddSheet hidden={(load("conteo-ajustes", {}) || {}).hidden || {}} onClose={() => setAdding(false)} onCode={() => { setAdding(false); setTyping(true); }}
-        onAdd={(t, n) => { setAdding(false); addOne(t); if (n > 1) setTally((p) => bump(p, t, n - 1)); }} />}
+        onAdd={(t, n) => { setAdding(false); addOne(t, "", false, n); }} />}
       {sending && <SendSheet verb={verb} total={total} zonesOn={zonesOn} onClose={() => setSending(false)} onSend={sendToCount} />}
   </>);
 
@@ -1130,7 +1130,7 @@ export default function ScanDemo() {
                   <span className="absolute left-0 right-0 text-center" style={{ bottom: camBox.bottom > 34 ? 14 : 8, fontSize: 13, fontWeight: 600, color: "#fff", textShadow: "0 1px 5px rgba(0,0,0,.6)" }}>{armed ? "Leyendo…" : "Mantén pulsado"}</span>
                 </div>
                 <Lens dark size={54} onClick={() => (registering ? setTyping(true) : setAdding(true))} aria-label={registering ? "Escribir código" : "Añadir a mano"} style={{ position: "absolute", left: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><Keyboard size={23} /></Lens>
-                {!registering && <Lens dark size={54} onClick={() => { if (last) { undoOne(last); setToast(null); } }} disabled={!last} aria-label="Deshacer la última caja" style={{ position: "absolute", right: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><ArrowCounterClockwise size={23} style={{ opacity: last ? 1 : 0.45 }} /></Lens>}
+                {!registering && <Lens dark size={54} onClick={undoLast} disabled={!last} aria-label={last?.n > 1 ? `Deshacer las últimas ${last.n} cajas` : "Deshacer la última caja"} style={{ position: "absolute", right: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><ArrowCounterClockwise size={23} style={{ opacity: last ? 1 : 0.45 }} /></Lens>}
               </>}
               {cam !== "on" && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: 20, gap: 12 }}>
@@ -1303,7 +1303,7 @@ export default function ScanDemo() {
               </button>
               <span style={{ fontSize: 12.5, fontWeight: 600, color: armed ? C.accent : C.muted }}>{armed ? "Suelta para parar" : "Mantén pulsado"}</span>
             </div>
-            <button onClick={() => { if (last) { undoOne(last); setToast(null); } }} disabled={!last || registering} aria-label="Deshacer la última caja"
+            <button onClick={undoLast} disabled={!last || registering} aria-label={last?.n > 1 ? `Deshacer las últimas ${last.n} cajas` : "Deshacer la última caja"}
               className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: last && !registering ? C.ink : "#B8B0B5", visibility: registering ? "hidden" : "visible", ...WHITE_GLASS }}><ArrowCounterClockwise size={22} /></button>
           </div>
         )}
@@ -1332,7 +1332,7 @@ export default function ScanDemo() {
                 <span className="flex items-center" style={{ gap: 10, minWidth: 0 }}>
                   <Dot name={r.color} />
                   <span style={{ fontSize: 15 }}>{r.model} <span style={{ color: C.muted }}>· {brandLabel(r.brand)}{r.color ? ` · ${r.color}` : ""}</span></span>
-                  {lit && <span key={hl.at} className="sd-in" style={{ fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "2px 8px", flexShrink: 0, ...(hl.isNew ? { background: C.accent, color: "#fff" } : { background: "#2E8B57", color: "#fff" }) }}>{hl.isNew ? "Nuevo" : "+1"}</span>}
+                  {lit && <span key={hl.at} className="sd-in" style={{ fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "2px 8px", flexShrink: 0, ...(hl.isNew ? { background: C.accent, color: "#fff" } : { background: "#2E8B57", color: "#fff" }) }}>{hl.isNew ? "Nuevo" : `+${hl.n}`}</span>}
                 </span>
                 <span className="flex items-center flex-shrink-0" style={{ gap: 10 }}>
                   <button aria-label={`Quitar una ${targetLabel(r)}`} onClick={() => setTally((p) => bump(p, r, -1))} className="flex items-center justify-center" style={{ width: 32, height: 32, borderRadius: 999, color: C.muted, ...WHITE_GLASS }}><Minus size={14} weight="bold" /></button>
