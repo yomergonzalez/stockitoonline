@@ -111,7 +111,7 @@ const FLOW_KEY = "conteo-flujo"; // "escaner" | "mano": cómo se cuenta; si exis
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
    JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
-const APP_VERSION = "2026-12-26-todos";
+const APP_VERSION = "2026-12-26-arranque";
 const USAGE_V = 6; // v5: scanned / scannedTimes (cajas que llegaron desde el escáner con «Sumar al conteo»); v6: plus / gaps / runs (ritmo de los toques en «+»)
 const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
   path: [], secs: {}, jumps: 0, maxScroll: 0,
@@ -351,7 +351,6 @@ function TallyMark({ size = 26, ink = INK, slash = ACCENT }) {
   );
 }
 
-/* pantalla de inicio: las rayas cuentan 1-2-3-4, la raya cruza (5) y aparece el nombre */
 /* ── Vista previa de «Forma de contar» (Ajustes): un móvil en miniatura que se cuenta solo ──
    Coordenadas en px dentro de una pantalla de 120 × 244. Solo se anima la opción elegida. */
 const MP_W = 120, MP_H = 244;
@@ -491,26 +490,49 @@ function ModePreview({ mode }) {
   );
 }
 
-function Splash() {
+/* pantalla de inicio: la luz lee un código de barras, las barras se juntan en las cuatro rayas y la propia luz se queda
+   como la raya que las cruza; al irse, el ciruela se encoge hasta ser el botón de contar */
+const SP = 2.8, SP_W = 3 * SP;                 // escala del logo (el SVG de TallyMark) y grosor de una raya
+const SP_OUT = 900, SP_END = 400;             // ms: hasta aquí el logo; luego, lo que tarda en hacerse botón
+const SP_X = [-33.6, -14, 5.6, 25.2];         // las cuatro rayas, desde el centro del logo
+/* [x, ancho] de cada barra del código, en px desde el centro; de 7 en 7 se juntan en una raya */
+const SP_BARS = (() => {
+  const w = [1, 1, 2, 1, 3, 1, 1, 2, 1, 1, 4, 1, 2, 1, 1, 3, 1, 2, 1, 1, 1, 3, 2, 1, 1, 2, 1, 1];
+  const gaps = [1, 2, 1, 1, 2, 1, 3, 1, 1, 2, 1, 1, 2, 1, 3, 1, 1, 2, 1, 2, 1, 1, 2, 1, 1, 2, 1, 0];
+  const total = [...w, ...gaps].reduce((t, n) => t + n, 0), u = 214 / total;
+  let x = 0;
+  return w.map((v, i) => { const mid = x + v / 2; x += v + gaps[i]; return [mid * u - 107, v * u]; });
+})();
+/* `ready`: la app ya está pintada debajo. El botón de contar lleva `data-splash-target`; sin él, el ciruela se cierra abajo */
+function Splash({ ready, onDone }) {
+  const born = useRef(Date.now());
+  const [end, setEnd] = useState(null);
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const [size] = useState(() => 2 * Math.ceil(Math.hypot(vw / 2, vh / 2 + 51)) + 4); // que tape la pantalla entera
+  useEffect(() => {
+    if (!ready) return;
+    let t2;
+    const t = setTimeout(() => {
+      const el = document.querySelector("[data-splash-target]"), r = el && el.getBoundingClientRect();
+      const w = window.innerWidth, h = window.innerHeight;
+      const to = r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2, d: r.width } : { x: w / 2, y: h - 56, d: 0 };
+      setEnd({ "--sp-x": `${to.x - w / 2}px`, "--sp-y": `${to.y - h / 2 + 51}px`, "--sp-s": to.d / size });
+      t2 = setTimeout(onDone, SP_END);
+    }, Math.max(0, SP_OUT - (Date.now() - born.current)));
+    return () => { clearTimeout(t); clearTimeout(t2); };
+  }, [ready]);
+  const at = { position: "absolute", left: "50%", top: "calc(50% - 51px)" };
   return (
-    <div aria-hidden="true" className="st-splash fixed inset-0 flex items-center justify-center" style={{ background: "#5E2750", zIndex: 0 }}>
-      <div className="st-sp-logo flex flex-col items-center" style={{ gap: 22, marginTop: -40 }}>
-        <svg width="96" height="84" viewBox="0 0 34 30">
-          <g strokeWidth="3" strokeLinecap="round" fill="none">
-            <path className="st-k st-k1" d="M5 4v22" stroke="#FFFFFF" />
-            <path className="st-k st-k2" d="M12 4v22" stroke="#FFFFFF" />
-            <path className="st-k st-k3" d="M19 4v22" stroke="#FFFFFF" />
-            <path className="st-k st-k4" d="M26 4v22" stroke="#FFFFFF" />
-            <path className="st-kx" d="M2 22 30 8" stroke="#E2B9D4" strokeWidth="3.4" />
-          </g>
-        </svg>
-        <div className="relative" style={{ width: 240, height: 40 }}>
-          <div className="absolute inset-0 flex items-center justify-center" style={{ fontFamily: NUM, fontSize: 22, fontWeight: 600, color: "#E2C6D8" }}>
-            {[1, 2, 3, 4, 5].map((n) => <span key={n} className={`st-dg st-d${n} absolute`}>{n}</span>)}
-          </div>
-          <span className="st-sp-word absolute inset-0 flex items-center justify-center" style={{ ...wordmark(30), color: "#fff", paddingLeft: "0.14em" }}>stockito</span>
-        </div>
+    <div aria-hidden="true" className={`fixed inset-0 overflow-hidden${end ? " sp-end" : ""}`} style={{ zIndex: 100, ...end }}>
+      <div className="sp-plum" style={{ ...at, width: size, height: size, margin: -size / 2, borderRadius: "50%", background: "#5E2750" }} />
+      <div className="sp-logo" style={{ ...at, width: 0, height: 0 }}>
+        {SP_BARS.map(([x, w], i) => (
+          <span key={i} className="sp-bar" style={{ "--a": `${x}px`, "--b": `${SP_X[Math.floor(i / 7)]}px` }}><i style={{ "--k": w / SP_W }} /></span>
+        ))}
+        {SP_X.map((x) => <span key={x} className="sp-stroke" style={{ left: x - SP_W / 2 }} />)}
+        <span className="sp-glow" /><span className="sp-beam" />
       </div>
+      <div className="sp-word" style={{ position: "absolute", left: 0, right: 0, top: "calc(50% + 13px)", textAlign: "center", ...wordmark(30), color: "#fff", paddingLeft: "0.14em" }}>stockito</div>
     </div>
   );
 }
@@ -697,7 +719,7 @@ export default function InventarioNespresso() {
     try { await window.storage.set("scan-demo-conteo", u.tally); await window.storage.set("scan-demo-orden", u.order); } catch (e) {}
     setScanAsk(null); readScanLeft();
   };
-  // pantalla de inicio (≈1,5 s); no se muestra si el móvil pide reducir el movimiento
+  // pantalla de inicio (1,3 s); no se muestra si el móvil pide reducir el movimiento
   const [splash, setSplash] = useState(() => {
     // solo al arrancar en frío: al volver del escáner (u otra recarga en la misma sesión) no se repite
     try {
@@ -1918,13 +1940,6 @@ export default function InventarioNespresso() {
     } catch (e) { setCopied(false); }
   };
 
-  // la pantalla de inicio se quita sola cuando Contar ya ha subido
-  useEffect(() => {
-    if (loading || !splash) return;
-    const t = setTimeout(() => setSplash(false), 1700);
-    return () => clearTimeout(t);
-  }, [loading]);
-
   const SHELL_CSS = `
     @media (max-width: 349px) { .bar-label { display: none; } }
     .lg { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
@@ -1963,23 +1978,31 @@ export default function InventarioNespresso() {
     button, a { -webkit-tap-highlight-color: transparent; }
     button { font-family: inherit; }
 
-    /* inicio: 1-2-3-4 con las rayas, la raya cruza (5), el 5 pasa a "stockito", Contar sube */
-    @keyframes sp-in { from{opacity:0;transform:scale(.92)} to{opacity:1;transform:none} }
-    @keyframes sp-out { to{opacity:0;transform:translateY(-36px) scale(.94)} }
-    @keyframes sp-pop { 0%{opacity:0;transform:scaleY(.35)} 70%{opacity:1;transform:scaleY(1.06)} 100%{opacity:1;transform:scaleY(1)} }
-    @keyframes sp-slash { from{stroke-dashoffset:34} to{stroke-dashoffset:0} }
-    @keyframes sp-digit { 0%{opacity:0;transform:translateY(6px)} 30%,75%{opacity:1;transform:none} 100%{opacity:0;transform:translateY(-6px)} }
-    @keyframes sp-word { from{clip-path:inset(0 0 100% 0);transform:translateY(14px)} to{clip-path:inset(0 0 0 0);transform:none} }
-    @keyframes sp-sheet { from{transform:translateY(100%)} to{transform:none} }
-    .st-sp-logo { animation: sp-in .35s cubic-bezier(.22,1,.36,1) both, sp-out .38s 1.05s cubic-bezier(.7,0,.25,1) forwards; }
-    .st-k { opacity:0; transform-box: fill-box; transform-origin: 50% 100%; animation: sp-pop .24s cubic-bezier(.34,1.4,.64,1) both; }
-    .st-k1{animation-delay:.10s}.st-k2{animation-delay:.20s}.st-k3{animation-delay:.30s}.st-k4{animation-delay:.40s}
-    .st-kx { stroke-dasharray:34; stroke-dashoffset:34; animation: sp-slash .22s .48s cubic-bezier(.65,0,.35,1) both; }
-    .st-dg { opacity:0; animation: sp-digit .12s ease-out both; }
-    .st-d1{animation-delay:.10s}.st-d2{animation-delay:.20s}.st-d3{animation-delay:.30s}.st-d4{animation-delay:.40s}
-    .st-d5{animation-duration:.30s;animation-delay:.50s}
-    .st-sp-word { animation: sp-word .3s .74s cubic-bezier(.22,1,.36,1) both; }
-    .st-app-in { animation: sp-sheet .5s 1.05s cubic-bezier(.76,0,.24,1) both; border-radius: 28px 28px 0 0; }
+    /* inicio (ver Splash). Solo transform y opacity: así no se frena mientras la app se monta debajo */
+    @keyframes sp-join { from{transform:translateX(var(--a)) scaleY(1)} to{transform:translateX(var(--b)) scaleY(.55)} }
+    @keyframes sp-fat { from{transform:scaleX(var(--k))} to{transform:none} }
+    @keyframes sp-show { from{opacity:0} to{opacity:1} }
+    @keyframes sp-light {
+      0%,5%{transform:translate(0,-66px) scale(2.55,.32);animation-timing-function:cubic-bezier(.65,0,.35,1)}
+      60%{transform:translate(0,48px) scale(2.55,.32);animation-timing-function:cubic-bezier(.65,0,.35,1)}
+      100%{transform:translate(-2.8px,0) rotate(-26.57deg)} }
+    @keyframes sp-dim { 0%{opacity:0} 9%,60%{opacity:1} 100%{opacity:0} }
+    @keyframes sp-word { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:none} }
+    @keyframes sp-shrink { 0%{transform:none;opacity:1} 78%{transform:translate(var(--sp-x),var(--sp-y)) scale(var(--sp-s));opacity:1} 100%{transform:translate(var(--sp-x),var(--sp-y)) scale(var(--sp-s));opacity:0} }
+    @keyframes sp-drop { 0%{transform:none;opacity:1} 50%{opacity:1} 80%,100%{transform:translate(var(--sp-x),var(--sp-y)) scale(.3);opacity:0} }
+    @keyframes sp-gone { to{opacity:0} }
+    .sp-bar, .sp-bar i, .sp-stroke, .sp-beam, .sp-glow { position: absolute; display: block; }
+    .sp-bar { left: ${-SP_W / 2}px; top: -56px; animation: sp-join .28s .42s cubic-bezier(.65,0,.35,1) both; transform-origin: ${SP_W / 2}px 56px; }
+    .sp-bar i { width: ${SP_W}px; height: 112px; background: #fff; animation: sp-fat .28s .42s cubic-bezier(.8,0,.6,1) both; }
+    .sp-stroke { top: -35px; width: ${SP_W}px; height: 70px; border-radius: 9px; background: #fff; animation: sp-show .1s .6s both; }
+    .sp-beam, .sp-glow { left: -48.6px; top: -4.76px; width: 97.2px; height: 9.52px; border-radius: 5px; background: #E2B9D4; animation: sp-light .7s both; }
+    .sp-glow { background: none; box-shadow: 0 0 14px 9px rgba(226,185,212,.5); animation: sp-light .7s both, sp-dim .7s both; }
+    .sp-word { animation: sp-word .18s .6s cubic-bezier(.22,1,.36,1) both; }
+    .sp-plum { will-change: transform; }
+    .sp-end { pointer-events: none; }
+    .sp-end .sp-plum { animation: sp-shrink ${SP_END}ms cubic-bezier(.65,0,.35,1) both; }
+    .sp-end .sp-logo { animation: sp-drop ${SP_END}ms cubic-bezier(.65,0,.35,1) both; }
+    .sp-end .sp-word { animation: sp-gone .1s both; }
 
     ${MP_CSS}
     @media (prefers-reduced-motion: reduce) { .tapbtn:active, .rowbtn:active { animation: none; } .toast, .st-sheet, .saved-pulse, .saved-in { animation: none; } }
@@ -2025,7 +2048,7 @@ export default function InventarioNespresso() {
     return (
       <>
         <style>{SHELL_CSS}</style>
-        {splash ? <Splash /> : (
+        {splash ? <Splash ready={false} /> : (
           <div style={{ background: PAPER, color: MUTED, fontFamily: SANS }} className="min-h-screen flex items-center justify-center text-sm">Cargando conteo…</div>
         )}
       </>
@@ -2309,8 +2332,8 @@ export default function InventarioNespresso() {
   return (
     <>
     <style>{SHELL_CSS}</style>
-    {splash && <Splash />}
-    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}${showMenu || (showHistory && !flow) || showSummary || showHidden || showReview ? " st-covered" : ""}`}>
+    {splash && <Splash ready onDone={() => setSplash(false)} />}
+    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${showMenu || (showHistory && !flow) || showSummary || showHidden || showReview ? " st-covered" : ""}`}>
       {/* fondo para el cristal: dos manchas suaves de ciruela y arena */}
       <div aria-hidden="true" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
         <div style={{ position: "absolute", width: 520, height: 520, left: -220, top: 400, background: "radial-gradient(closest-side, rgba(201,163,188,0.55) 0%, rgba(201,163,188,0.55) 32%, rgba(201,163,188,0.275) 66%, rgba(201,163,188,0) 100%)" }} />
@@ -2618,7 +2641,7 @@ export default function InventarioNespresso() {
             {unsaved && <span role="img" aria-label="Cambios sin guardar" className="rounded-full" style={{ position: "absolute", top: 9, right: 13, width: 8, height: 8, background: "var(--st-warn)" }} />}
           </button>
           {/* escáner para todos; «Registrar modelo» dentro solo para Carlos y Yomer */}
-          <a href="./demo/" aria-label="Escáner de cajas" className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
+          <a href="./demo/" data-splash-target="" aria-label="Escáner de cajas" className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
             style={{ width: 76, height: 76, marginTop: -24, background: ACCENT, color: "var(--st-on-accent)", boxShadow: "0 0 0 5px rgba(255,255,255,.85), 0 8px 20px rgba(94,39,80,.35)" }}>
             <Barcode size={34} />
           </a>

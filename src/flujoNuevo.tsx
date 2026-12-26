@@ -328,7 +328,7 @@ export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, o
         <button key={label} onClick={run} className="linkbtn flex flex-col items-center justify-center" style={{ position: "relative", width: "32%", height: 60, gap: 2, fontSize: 12.5, fontWeight: 600, color: C.ink }}><Icon size={23} />{label}</button>
       ))}
       <span style={{ position: "absolute", left: "50%", top: -20, marginLeft: -46 }}>
-        <Glass plum onClick={onCount} style={{ width: 92, height: 92, flexDirection: "column", gap: 1, fontSize: 13.5, fontWeight: 650 }}><Barcode size={34} />Contar</Glass>
+        <Glass plum data-splash-target="" onClick={onCount} style={{ width: 92, height: 92, flexDirection: "column", gap: 1, fontSize: 13.5, fontWeight: 650 }}><Barcode size={34} />Contar</Glass>
       </span>
     </div>
   );
