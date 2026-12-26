@@ -3,7 +3,7 @@
    un resumen para revisar que acaba en «Registrar», el único guardado, y vuelve a la portada. Lo ven todos salvo quien volvió a la pantalla anterior
    (useNewScreen en demo/pantallaNueva.tsx). Aquí solo hay pantallas: los datos y el guardado siguen en InventarioNespresso. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCounterClockwise, Copy, DotsThree, GearSix, Image as ImageIcon, MagnifyingGlass, Minus, PencilSimple, Plus, Trash, User, WhatsappLogo, X } from "@phosphor-icons/react";
+import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCounterClockwise, Copy, DotsThree, GearSix, Image as ImageIcon, MagnifyingGlass, Minus, PencilSimple, Plus, ShareNetwork, Trash, User, WhatsappLogo, X } from "@phosphor-icons/react";
 import { CATEGORIES, DEFAULT_HIDDEN, swatchFor } from "./InventarioNespresso";
 import { MachineIcon } from "./machines";
 import { COLOR_GROUPS, allRows, brandLabel, byModel, byStock, changesBetween, findStock, sameStock, variantsOf, whenLabel } from "./stock";
@@ -126,6 +126,44 @@ const ViewTabs = ({ view, onView }) => (
   </div>
 );
 
+/* las tres formas de enviar un conteo: en el resumen registrado y en la hoja «Compartir» */
+const SHARE_TILE = { flex: 1, height: 62, flexDirection: "column", gap: 2, fontSize: 12.5, fontWeight: 600 };
+const ShareTiles = ({ wa, onCopy, copied, onImage, imaged }) => (
+  <div className="flex" style={{ gap: 9 }}>
+    <Glass as="a" href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" aria-label="Enviar por WhatsApp" style={SHARE_TILE}><WhatsappLogo size={22} />WhatsApp</Glass>
+    <Glass onClick={onCopy} style={SHARE_TILE}>{copied ? <Check size={22} color={C.green} /> : <Copy size={22} />}{copied ? "Copiado" : "Copiar"}</Glass>
+    <Glass onClick={onImage} style={SHARE_TILE}>{imaged ? <Check size={22} color={C.green} /> : <ImageIcon size={22} />}Imagen</Glass>
+  </div>
+);
+
+/* Compartir un conteo registrado sin abrir el resumen (Yomer, 26 dic): un icono discreto junto a «En stock / GESIMO», en la portada
+   y en cada conteo del Historial. Envía ese conteo entero, con su fecha; no guarda nada. La hoja no se cierra sola al tocar
+   WhatsApp: cerrarla mueve el historial del navegador y podría cortar la salida */
+function ShareButton({ entry, share, onOpen }) {
+  const [open, setOpen] = useState(false);
+  const [ok, setOk] = useState(""); // «copiar» | «imagen»: el ✓ durante un momento
+  const close = () => { setOpen(false); setOk(""); };
+  useBackLayer(open, close);
+  useEffect(() => { if (!open) return; onOpen?.(true); return () => onOpen?.(false); }, [open]);
+  useEffect(() => { if (!ok) return; const t = setTimeout(() => setOk(""), 2500); return () => clearTimeout(t); }, [ok]);
+  return <>
+    <button onClick={() => setOpen(true)} aria-label="Compartir este conteo" className={`linkbtn ${mid}`} style={{ width: 36, height: 36, borderRadius: 99, ...WHITE }}><ShareNetwork size={18} /></button>
+    {open && (
+      <Bottom label="Compartir" onClose={close}>
+        <div className="flex items-center justify-between" style={{ gap: 10 }}>
+          <div style={{ paddingLeft: 4 }}>
+            <h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, letterSpacing: "-.02em" }}>Compartir</h2>
+            <span style={{ fontSize: 14.5, color: C.muted, ...num }}>{nMachines(entry.total)}, {whenLabel(entry.at)}</span>
+          </div>
+          <button onClick={close} aria-label="Cerrar" className={`linkbtn ${mid}`} style={{ width: 44, height: 44, borderRadius: 99, ...WHITE }}><X size={18} /></button>
+        </div>
+        <ShareTiles wa={{ href: share.waHref(entry) }} copied={ok === "copiar"} imaged={ok === "imagen"}
+          onCopy={async () => { if (await share.copy(entry)) setOk("copiar"); }} onImage={async () => { if (await share.image(entry)) setOk("imagen"); }} />
+      </Bottom>
+    )}
+  </>;
+}
+
 function GesimoList({ counts, extras }) {
   const groups = byModel(allRows(counts, extras));
   const sections = [...CATEGORIES.map((c) => ({ id: c.id, name: c.name })), { id: "otros", name: "Otros productos" }]
@@ -168,10 +206,10 @@ const dayOf = (iso) => { const w = whenLabel(iso); const i = w.lastIndexOf(", ")
 const signed = (d) => (d > 0 ? `+${d}` : `−${-d}`);
 const CHANGES_MAX = 3;
 
-export function HistoryPage({ entries, openId, direct, home, pending, unnamed, onName, onOpen, onBack, onHome, onFix, onDelete, asking }) {
+export function HistoryPage({ entries, share, openId, direct, home, pending, unnamed, onName, onOpen, onBack, onHome, onFix, onDelete, asking }) {
   const keep = useRef(0);
   const entry = entries.find((e) => e.id === openId);
-  if (entry) return <EntryPage key={entry.id} entry={entry} back={direct ? home : "Historial"} onBack={direct ? onHome : onBack} onFix={onFix(entry)} onDelete={() => onDelete(entry.id)} asking={asking === entry.id} pending={pending(entry)} />;
+  if (entry) return <EntryPage key={entry.id} entry={entry} share={share} back={direct ? home : "Historial"} onBack={direct ? onHome : onBack} onFix={onFix(entry)} onDelete={() => onDelete(entry.id)} asking={asking === entry.id} pending={pending(entry)} />;
   const months = [];
   entries.forEach((e, i) => {
     const name = monthOf(e.at);
@@ -225,7 +263,7 @@ export function HistoryPage({ entries, openId, direct, home, pending, unnamed, o
   );
 }
 
-function EntryPage({ entry, back, onBack, onFix, onDelete, asking, pending }) {
+function EntryPage({ entry, share, back, onBack, onFix, onDelete, asking, pending }) {
   const [view, setView] = useState("stock");
   const groups = byModel(splitBoxes(allRows(entry.counts, entry.extras), allBoxes(entry.boxes)).filter((r) => r.n > 0));
   const z = entry.zoneTotals;
@@ -246,7 +284,7 @@ function EntryPage({ entry, back, onBack, onFix, onDelete, asking, pending }) {
         {z && z.dentro > 0 && z.fuera > 0 && <div style={{ marginTop: 8, fontSize: 14.5, ...num }}>Mostrador <b style={{ fontWeight: 650 }}>{z.fuera}</b> · Depósito <b style={{ fontWeight: 650 }}>{z.dentro}</b></div>}
         {pending && <div className="flex items-center" style={{ marginTop: 8, gap: 6, fontSize: 14 }}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 8, background: C.warn }} />Sin enviar a Sheets</div>}
       </div>
-      <div className="flex items-center justify-between" style={{ padding: "0 2px 0 4px" }}><b style={{ fontSize: 15.5, fontWeight: 650, ...num }}>{nModels(groups.length)}</b><ViewTabs view={view} onView={setView} /></div>
+      <div className="flex items-center justify-between" style={{ padding: "0 2px 0 4px" }}><b style={{ fontSize: 15.5, fontWeight: 650, ...num }}>{nModels(groups.length)}</b><span className="flex items-center" style={{ gap: 8 }}><ShareButton entry={entry} share={share} /><ViewTabs view={view} onView={setView} /></span></div>
     </>}>
       {view === "gesimo" ? <GesimoList counts={entry.counts} extras={entry.extras} /> : groups.length ? <Models groups={groups} /> : <p style={{ margin: 0, padding: "8px 6px", fontSize: 16 }}>Este conteo no tiene ninguna máquina.</p>}
     </Page>
@@ -292,7 +330,7 @@ function Ficha({ r: one, rows, when, onPick, sheet = false }) {
 
 /* ───────── Portada: el último conteo, para consultar ───────── */
 const DONE_MS = 6000;
-export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, onEntry, onHistory, onMenu, onSheet }) {
+export function Home({ entry, share, left, onLeft, onDrop, done, onDone, wa, onCount, onEntry, onHistory, onMenu, onSheet }) {
   const [text, setText] = useState("");
   const [color, setColor] = useState("");
   const [view, setView] = useState("stock"); // «GESIMO»: el último conteo listo para copiar al formulario (Yomer, 26 dic)
@@ -337,7 +375,7 @@ export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, o
     <Page label="Portada" view={view} floor={floor} top={<>
       <div className="flex items-center justify-between" style={{ height: 36, padding: "0 0 0 4px" }}>
         <span style={{ fontSize: 14, fontWeight: 700, letterSpacing: "0.14em" }}>STOCKITO</span>
-        {entry && <ViewTabs view={view} onView={(v) => { clear(); setView(v); }} />}
+        {entry && <span className="flex items-center" style={{ gap: 8 }}><ShareButton entry={entry} share={share} onOpen={onSheet} /><ViewTabs view={view} onView={(v) => { clear(); setView(v); }} /></span>}
       </div>
       {done && !asking && (
         <div className="toast done-note flex items-center" style={{ ...CARD, gap: 8, padding: "10px 4px 10px 12px", animationDelay: `0s, ${DONE_MS - 250}ms` }}>
@@ -433,7 +471,6 @@ export function Registered({ counts, extras, boxes, total, zones = [], savedAt, 
   useEffect(() => { if (!hit) return; const t = setTimeout(() => setHit(null), 4000); return () => clearTimeout(t); }, [hit]);
   const rows = splitBoxes(allRows(counts, extras), boxes, (r) => edit && seen[r.key]).filter((r) => r.n > 0 || (edit && seen[r.key]));
   const groups = byModel(rows);
-  const share = { flex: 1, height: 62, flexDirection: "column", gap: 2, fontSize: 12.5, fontWeight: 600 };
   const pill = { gap: 6, height: 38, padding: "0 14px 0 11px", borderRadius: 99, fontSize: 14.5, fontWeight: 600 };
   return (
     <>
@@ -468,11 +505,7 @@ export function Registered({ counts, extras, boxes, total, zones = [], savedAt, 
           <button onClick={() => setAdding(true)} className="linkbtn flex items-center" style={{ ...pill, ...WHITE }}><Plus size={16} weight="bold" />Añadir</button>
         </div>
       </>} floor={savedAt ? (
-        <div className="flex" style={{ gap: 9 }}>
-          <Glass as="a" href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" aria-label="Enviar por WhatsApp" style={share}><WhatsappLogo size={22} />WhatsApp</Glass>
-          <Glass onClick={onCopy} style={share}>{copied ? <Check size={22} color={C.green} /> : <Copy size={22} />}{copied ? "Copiado" : "Copiar"}</Glass>
-          <Glass onClick={onImage} style={share}>{imaged ? <Check size={22} color={C.green} /> : <ImageIcon size={22} />}Imagen</Glass>
-        </div>
+        <ShareTiles wa={wa} onCopy={onCopy} copied={copied} onImage={onImage} imaged={imaged} />
       ) : (
         <Glass plum onClick={onRegister} disabled={!total && !fixing} style={{ width: "100%", height: 62, gap: 8, fontSize: 17, fontWeight: 650 }}><Check size={20} weight="bold" />{fixing ? "Registrar cambios" : `Registrar ${nMachines(total)}`}</Glass>
       )}>
