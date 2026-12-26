@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import InventarioNespresso from "./InventarioNespresso";
+import Shell, { loadScan } from "./shell";
 import "./index.css";
 import { startAutoUpdate } from "./autoUpdate";
 
@@ -19,9 +19,12 @@ if (!w.storage) {
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <InventarioNespresso />
+    <Shell />
   </React.StrictMode>
 );
+
+// el escáner se descarga con la portada ya a la vista, para que abra al instante (y sin conexión)
+window.addEventListener("load", () => setTimeout(() => { loadScan().catch(() => {}); }, 1500));
 
 // Service worker: permite abrir la app sin conexión una vez instalada en el móvil.
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
