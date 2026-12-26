@@ -220,6 +220,9 @@ To ship a change:
     (layers open here, entries back to the home). «Registrar» goes back to the home already in the history, so the registered summary is not behind it; the notice travels in `st-aviso`.
     Back from an unregistered scanned summary returns its machines to the scanner list (mark `st-vuelta`, `backToScan` in `stock.ts`), same as «Seguir escaneando». «¿Qué modelo es?» doesn't close with back.
     For everyone: a page restored by back whose stored count changed meanwhile reloads, or the next tap would save the old one over it. On the very first use (straight to the scanner) there is no home behind, so back from the home opens the scanner.
+    White while swiping (Yomer, 26 Dec, installed app, now and then): `index.html` and `demo/index.html` set the background inline, so a page that loads again after the gesture is never white.
+    The picture shown under the finger is iOS's own; WebKit draws plain white when it didn't take one and only the page colour when it dropped it to free memory (`ViewGestureControllerIOS.mm`). The page can't change that;
+    the only way out would be our own edge gesture without browser history entries.
   - Zones are switched off once on each phone that gets the flow (`conteo-flujo`). **Before opening it to everyone, don't switch them off for phones that count in Depósito (Carlos).**
 - **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
   photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.
