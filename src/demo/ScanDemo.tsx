@@ -22,6 +22,9 @@ import { makeBoxReader } from "./boxReader";
 import { makeHelper } from "./readerHelper";
 import { loadZbar, readZbar } from "./zbar";
 import { AddSheet } from "../flujoNuevo";
+import { BACK_TO_SCAN, backToScan, openZone } from "../stock";
+import { boxesToCount, bumpBox, catalogOf, fitBoxes, sameBoxes, splitBoxes } from "../boxColors";
+import { goHome, nav, useBack, useBackLayer } from "../atras";
 import { Lens, ScanList, setScreen, useCamLayout, useNewScreen } from "./pantallaNueva";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
@@ -33,6 +36,7 @@ const warmReader = () => { try { prepareZXingModule({ overrides: ZX, fireImmedia
 setTimeout(warmReader, 300);
 
 const TALLY_KEY = "scan-demo-conteo";
+const BOXES_KEY = "scan-demo-colores"; // color de las cajas de Pixie escaneadas (ver boxColors.ts)
 const CODES_KEY = "scan-demo-codigos"; // aprendidos en este móvil
 const SHARED_KEY = "scan-demo-compartidos"; // copia de la lista de todos (Cloudflare; sirve sin red)
 const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
@@ -194,8 +198,22 @@ function Dot({ name, size = 14 }) {
 
 const brandLabel = (id) => BRANDS.find((b) => b.id === id)?.label || id;
 
+/* al volver del resumen sin registrar, sus máquinas vuelven a esta lista (ver backToScan) */
+const takeBack = () => {
+  try {
+    const stored = sessionStorage.getItem(BACK_TO_SCAN) && load("conteo-actual", null);
+    sessionStorage.removeItem(BACK_TO_SCAN);
+    if (!stored?.counts) return;
+    const b = backToScan(stored, load(TALLY_KEY, {}), load("conteo-uso", {}), load(BOXES_KEY, {}));
+    localStorage.setItem(TALLY_KEY, JSON.stringify(b.tally));
+    localStorage.setItem(BOXES_KEY, JSON.stringify(b.boxes));
+    localStorage.setItem("conteo-actual", JSON.stringify(b.stored));
+    localStorage.setItem("conteo-uso", JSON.stringify(b.usage));
+  } catch {}
+};
+
 export default function ScanDemo() {
-  const [nueva, canSwitch] = useNewScreen(); // pantalla nueva (26 dic): de momento solo en los móviles de Yomer
+  const [nueva, canSwitch] = useNewScreen(); // pantalla nueva (26 dic): para todos, ver FOR_ALL
   const camBox = useCamLayout();
   const box = nueva ? camBox.box : BOX, boxRef = useRef(box);
   boxRef.current = box;
@@ -207,9 +225,15 @@ export default function ScanDemo() {
   const [armDel, setArmDel] = useState(null);
   const [removed, setRemoved] = useState(() => load(REMOVED_KEY, []));
   const codes = mergeCodes({}, shared, local, removed, pending);
-  const [tally, setTally] = useState(() => load(TALLY_KEY, {}));
+  const [tally, setTally] = useState(() => { takeBack(); return load(TALLY_KEY, {}); });
+  const [boxes, setBoxes] = useState(() => load(BOXES_KEY, {}));
+  useEffect(() => {
+    const f = (e) => { if (e.persisted) { takeBack(); setTally(load(TALLY_KEY, {})); setBoxes(load(BOXES_KEY, {})); setLast(null); } };
+    window.addEventListener("pageshow", f);
+    return () => window.removeEventListener("pageshow", f);
+  }, []);
   const [order, setOrder] = useState(() => load(ORDER_KEY, {}));
-  const [hl, setHl] = useState(null); // { key, isNew, at } fila resaltada tras leer
+  const [hl, setHl] = useState(null); // { key, isNew, at, n } fila resaltada tras leer; n = cuántas se sumaron
   const hlRowRef = useRef(null);
   const [cam, setCam] = useState("off"); // off | starting | on | error
   const [camErr, setCamErr] = useState("");
@@ -218,7 +242,7 @@ export default function ScanDemo() {
   const [toast, setToast] = useState(null); // { text, undo }
   const [known, setKnown] = useState(null); // registrar: tarjeta «Ya registrado» { code, t, key }
   const [flash, setFlash] = useState(null); // { ok, key } animación en el visor tras leer
-  const [last, setLast] = useState(null); // última caja sumada, para «Deshacer»
+  const [last, setLast] = useState(null); // { t, n } lo último que se sumó (a mano pueden ser varias), para «Deshacer»
   const [unknown, setUnknown] = useState(null); // código sin dueño → hoja «¿Qué máquina es?»
   const [typing, setTyping] = useState(false);
   const [adding, setAdding] = useState(false); // pantalla nueva: hoja «Añadir a mano»
@@ -356,6 +380,8 @@ export default function ScanDemo() {
 
   useEffect(() => { const t = setTimeout(preloadMachines, 600); return () => clearTimeout(t); }, []);
   useEffect(() => { localStorage.setItem(TALLY_KEY, JSON.stringify(tally)); }, [tally]);
+  // las que se quitan sin decir el color, y lo descartado desde la app, dejan de contar también aquí
+  useEffect(() => { const fit = fitBoxes(boxes, (k) => tally[k] || 0); if (!sameBoxes(fit, boxes)) setBoxes(fit); else localStorage.setItem(BOXES_KEY, JSON.stringify(boxes)); }, [tally, boxes]);
   useEffect(() => { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); }, [order]);
   useEffect(() => { if (!Object.keys(tally).length && Object.keys(order).length) setOrder({}); }, [tally]);
   // la fila nueva o cambiada: si no se ve, llevarla a la vista (sin tapar el visor: solo lo justo)
@@ -396,13 +422,16 @@ export default function ScanDemo() {
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 2200); return () => clearTimeout(t); }, [flash]);
 
-  const undoOne = (t) => { setTally((p) => bump(p, t, -1)); setLast(null); };
-  const addOne = (t, text, isNew = false) => {
-    setTally((p) => bump(p, t, 1));
-    const key = targetKey(t), at = Date.now();
-    setOrder((o) => ({ ...o, [key]: at }));
-    setHl({ key, isNew, at });
-    setLast(t);
+  /* suma o resta en la lista; `box` = color de la caja (solo Pixie) */
+  const change = (t, box, d) => { setTally((p) => bump(p, catalogOf({ ...t, box }), d)); setBoxes((p) => bumpBox(p, t, box, d)); };
+  const boxOf = (code, t) => (t.color ? "" : withBoxColor(code, t).color);
+  const undoLast = () => { if (!last) return; change(last.t, last.box, -last.n); setLast(null); setHl(null); setToast(null); };
+  const addOne = (t, text, isNew = false, n = 1, box = "") => {
+    change(t, box, n);
+    const base = targetKey(t), key = nueva && box ? targetKey({ ...t, color: box }) : base, at = Date.now(); // la pantalla de antes tiene una sola fila de Pixie
+    setOrder((o) => ({ ...o, [base]: at, [key]: at }));
+    setHl({ key, isNew, at, n });
+    setLast({ t, n, box });
     // sin aviso «+1 … · Deshacer» (Yomer, 22 dic: tapaba la fila nueva y hacía ruido): ya están la tarjeta, la fila
     // resaltada con +1 y el botón ↺ para deshacer la última
     setToast(null);
@@ -414,7 +443,7 @@ export default function ScanDemo() {
     if (dup && t && isValidTarget(t)) {
       // la misma caja leída dos veces seguidas: no se suma, pero se puede sumar con un toque si eran dos cajas
       buzz(20);
-      setToast({ text: "Esa ya se sumó", action: { label: "Sumar otra", icon: Plus, run: () => { buzz(); chime(true); setFlash({ ok: true, key: Date.now(), t: withBoxColor(code, t) }); addOne(t, `+1 ${targetLabel(t)}`); } } });
+      setToast({ text: "Esa ya se sumó", action: { label: "Sumar otra", icon: Plus, run: () => { buzz(); chime(true); setFlash({ ok: true, key: Date.now(), t: withBoxColor(code, t) }); addOne(t, `+1 ${targetLabel(t)}`, false, 1, boxOf(code, t)); } } });
       return;
     }
     if (modeRef.current === "registrar" && t && isValidTarget(t)) {
@@ -429,7 +458,7 @@ export default function ScanDemo() {
     if (t && isValidTarget(t)) {
       buzz(); chime(true);
       setFlash({ ok: true, key: Date.now(), t: withBoxColor(code, t) });
-      addOne(t, `+1 ${targetLabel(t)}`);
+      addOne(t, `+1 ${targetLabel(t)}`, false, 1, boxOf(code, t));
     } else {
       buzz(120); chime(false);
       setFlash({ ok: false, key: Date.now() });
@@ -679,15 +708,16 @@ export default function ScanDemo() {
       setKnown(null);
       setFlash({ ok: true, key: Date.now(), text: "Registrado", t, isNew: true });
       setToast({ text: `Registrado: ${targetLabel(t)}`, undo: () => forget(code, true) });
-    } else addOne(t, canRegister ? `Aprendido. +1 ${targetLabel(t)}` : `+1 ${targetLabel(t)} · solo en tu móvil hasta que se apruebe`, true);
+    } else addOne(t, canRegister ? `Aprendido. +1 ${targetLabel(t)}` : `+1 ${targetLabel(t)} · solo en tu móvil hasta que se apruebe`, true, 1, boxOf(code, target));
     setUnknown(null);
   };
 
   /* «Sumar al conteo»: suma a la zona elegida del conteo de la app y la abre */
   const zonesOn = (load("conteo-ajustes", {}) || {}).zones !== false;
   const sendToCount = (zone) => {
-    const { next, resetFrom } = applyToCount(load("conteo-actual", null), load("conteo-historial", []), tally, zone, zonesOn);
-    localStorage.setItem("conteo-actual", JSON.stringify(next));
+    const { next: sum, resetFrom } = applyToCount(load("conteo-actual", null), load("conteo-historial", []), tally, zone, zonesOn);
+    const next = boxesToCount(sum, zonesOn ? zone : sum.zone, fitBoxes(boxes, (k) => tally[k] || 0));
+    localStorage.setItem("conteo-actual", JSON.stringify(nueva && zonesOn ? openZone(next, zone) : next));
     // cuántas cajas del escáner llegan al conteo (Yomer, 22 dic: no se sabía si Carlos las sumó o las contó a mano).
     // Va en tiempos (sumado: ms = cajas, code = zona) y en el uso del conteo, que viaja con el conteo guardado
     const n = tallyTotal(tally), { device } = who();
@@ -698,39 +728,50 @@ export default function ScanDemo() {
       localStorage.setItem("conteo-uso", JSON.stringify({ ...u, scanned: (Number(u.scanned) || 0) + n, scannedTimes: (Number(u.scannedTimes) || 0) + 1 }));
     } catch {}
     if (resetFrom) localStorage.setItem("conteo-oferta-vista", resetFrom); // la app no ofrece «¿Seguir con el último?»
-    localStorage.setItem(TALLY_KEY, "{}");
-    setTally({});
+    localStorage.setItem(TALLY_KEY, "{}"); localStorage.setItem(BOXES_KEY, "{}");
+    setTally({}); setBoxes({});
     stopCam();
     // pantalla nueva: la app enseña el resumen, y allí se corrige y se registra (Yomer, 26 dic)
-    window.location.href = nueva ? "../?revisar=1" : "../";
+    nav(nueva ? "../?revisar=1" : "../");
   };
 
   // la última sumada arriba (Yomer, 21 dic: abajo se perdía); las de antes de este cambio, en orden GESIMO detrás
-  const rows = tallyRows(tally).map((r, i) => ({ ...r, i, at: order[targetKey(r)] || 0 })).sort((a, b) => b.at - a.at || a.i - b.i);
+  const rows = (nueva ? splitBoxes(tallyRows(tally), boxes) : tallyRows(tally)).map((r, i) => ({ ...r, i, at: order[targetKey(r)] || 0 })).sort((a, b) => b.at - a.at || a.i - b.i);
   const total = tallyTotal(tally);
   const leaveOkRef = useRef(false);
   const goBack = () => { leaveOkRef.current = true; document.querySelector('a[href="../"]')?.click(); };
   const onBack = (e) => {
     // con cajas sin sumar, primero preguntar (22 dic: Carlos no sabía si su conteo se había perdido)
     if (total > 0 && !leaveOkRef.current && !nueva) { e.preventDefault(); arm(false); setLeaving(true); return; }
+    if (nueva) { e.preventDefault(); if (!goHome()) nav("../", { replace: true }); return; }
     // venimos de la app: atrás del navegador la recupera al instante (sin recargar)
     try { if (window.history.length > 1 && document.referrer && new URL(document.referrer).origin === window.location.origin && !new URL(document.referrer).pathname.includes("/demo/")) { e.preventDefault(); window.history.back(); } } catch {}
   };
+  /* gesto de atrás (ver atras.ts): primero cierra la hoja abierta; sin hojas, vuelve a la portada. «¿Qué máquina es?» no se
+     cierra así, como al tocar fuera: la caja se quedaría sin contar sin que nadie lo decidiera */
+  useBack(nueva, false);
+  useBackLayer(menu, () => setMenu(false));
+  useBackLayer(adding, () => setAdding(false));
+  useBackLayer(typing, () => setTyping(false));
+  useBackLayer(sending, () => setSending(false));
+  useBackLayer(discarding, () => setDiscarding(null));
+  useBackLayer(unknown, () => {});
+  useBackLayer(bigImg, () => setBigImg(null), 20);
   const barOn = total > 0 && !sending && !leaving && !discarding && !unknown && !typing;
   /* «Descartar escaneos» (Yomer, 22 dic): borra solo las cajas del escáner, nunca el conteo de la app. Desde la lista se
      puede deshacer; al salir no (ya se confirmó con el número de cajas) */
   const discard = (then) => {
-    const keep = { tally, order, last }, n = total;
-    setTally({}); setOrder({}); setLast(null); setDiscarding(null);
+    const keep = { tally, boxes, order, last }, n = total;
+    setTally({}); setBoxes({}); setOrder({}); setLast(null); setDiscarding(null);
     if (then === "leave") { goBack(); return; }
-    setToast({ text: `${n} ${cajas(n)} descartada${n === 1 ? "" : "s"}`, undo: () => { setTally(keep.tally); setOrder(keep.order); setLast(keep.last); } });
+    setToast({ text: `${n} ${cajas(n)} descartada${n === 1 ? "" : "s"}`, undo: () => { setTally(keep.tally); setBoxes(keep.boxes); setOrder(keep.order); setLast(keep.last); } });
   };
   // desde el aviso de la app («Sumar»): abrir directamente la hoja de sumar
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (!q.has("sumar")) return;
     q.delete("sumar");
-    window.history.replaceState(null, "", window.location.pathname + (q.toString() ? `?${q}` : "") + window.location.hash);
+    window.history.replaceState(window.history.state, "", window.location.pathname + (q.toString() ? `?${q}` : "") + window.location.hash);
     if (total > 0 && !nueva) setSending(true);
   }, []);
   leftRef.current = total;
@@ -774,7 +815,9 @@ export default function ScanDemo() {
 
         {/* tarjeta de lectura: fuera del visor para poder ser más grande que él (Yomer, 21 dic: que se lean bien
             modelo, marca y color, cada uno en su sitio, para pillar de un vistazo un color o una marca equivocados) */}
-  const flashCount = flash?.t ? tally[targetKey({ ...flash.t, color: flash.t.model === "Pixie" ? "" : flash.t.color })] || 0 : 0; // Pixie: el color de la caja no está en el catálogo
+  // Pixie: el color de la caja no está en el catálogo. La pantalla nueva dice cuántas van de ese color, como su fila
+  const flashKey = flash?.t && targetKey(flash.t.model === "Pixie" ? { ...flash.t, color: "" } : flash.t);
+  const flashCount = !flash?.t ? 0 : (nueva && boxes[flashKey]?.[flash.t.color]) || tally[flashKey] || 0;
   const flashCard = (place) => {
           const sw = flash.ok ? swatchFor(flash.t?.color) : null;
           const light = !sw || /^#(f|e)/i.test(sw); // colores casi blancos: franja piedra para que se vea
@@ -1068,8 +1111,8 @@ export default function ScanDemo() {
       )}
       {unknown && <AssignSheet code={unknown} onPick={assign} onSkip={() => { report("desconocido", `${unknown} saltado`, modeRef.current); setUnknown(null); }} />}
       {typing && <TypeSheet onClose={() => setTyping(false)} onCode={(c) => { setTyping(false); logTiming("tecleado", 0, c); handleCode(c); }} />}
-      {adding && <AddSheet hidden={(load("conteo-ajustes", {}) || {}).hidden || {}} onClose={() => setAdding(false)} onCode={() => { setAdding(false); setTyping(true); }}
-        onAdd={(t, n) => { setAdding(false); addOne(t); if (n > 1) setTally((p) => bump(p, t, n - 1)); }} />}
+      {adding && <AddSheet onClose={() => setAdding(false)} onCode={() => { setAdding(false); setTyping(true); }}
+        onAdd={(t, n) => { setAdding(false); addOne(t, "", false, n); }} />}
       {sending && <SendSheet verb={verb} total={total} zonesOn={zonesOn} onClose={() => setSending(false)} onSend={sendToCount} />}
   </>);
 
@@ -1098,7 +1141,7 @@ export default function ScanDemo() {
               </div>
               <RegisterCard cov={cov} recent={recent} hl={hl} />
             </div>
-          ) : <ScanList rows={rows} total={total} cajas={cajas} note={prevText.replace("Se sumarán", "Se añadirán")} hl={hl} card={GLASS_CARD} onChange={(r, d) => setTally((p) => bump(p, r, d))} />}
+          ) : <ScanList rows={rows} total={total} cajas={cajas} note={prevText.replace("Se sumarán", "Se añadirán")} hl={hl} card={GLASS_CARD} onChange={(r, d) => change(r, r.box, d)} />}
 
           <div className="relative flex-shrink-0">
             <div className="relative overflow-hidden" style={{ height: camBox.h, borderRadius: 30, ...(cam === "on" ? { background: "#141114", boxShadow: "0 10px 30px rgba(30,26,29,.18)" } : { ...GLASS_CARD, borderRadius: 30 }) }}>
@@ -1130,7 +1173,7 @@ export default function ScanDemo() {
                   <span className="absolute left-0 right-0 text-center" style={{ bottom: camBox.bottom > 34 ? 14 : 8, fontSize: 13, fontWeight: 600, color: "#fff", textShadow: "0 1px 5px rgba(0,0,0,.6)" }}>{armed ? "Leyendo…" : "Mantén pulsado"}</span>
                 </div>
                 <Lens dark size={54} onClick={() => (registering ? setTyping(true) : setAdding(true))} aria-label={registering ? "Escribir código" : "Añadir a mano"} style={{ position: "absolute", left: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><Keyboard size={23} /></Lens>
-                {!registering && <Lens dark size={54} onClick={() => { if (last) { undoOne(last); setToast(null); } }} disabled={!last} aria-label="Deshacer la última caja" style={{ position: "absolute", right: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><ArrowCounterClockwise size={23} style={{ opacity: last ? 1 : 0.45 }} /></Lens>}
+                {!registering && <Lens dark size={54} onClick={undoLast} disabled={!last} aria-label={last?.n > 1 ? `Deshacer las últimas ${last.n} cajas` : "Deshacer la última caja"} style={{ position: "absolute", right: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><ArrowCounterClockwise size={23} style={{ opacity: last ? 1 : 0.45 }} /></Lens>}
               </>}
               {cam !== "on" && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: 20, gap: 12 }}>
@@ -1147,7 +1190,7 @@ export default function ScanDemo() {
 
           {/* «Revisar» abre el resumen, que es donde se registra (Yomer, 26 dic). Sin cajas, el mismo sitio lleva a la lista de siempre,
               y así la cámara no se mueve al leer la primera */}
-          <button onClick={() => { arm(false); if (!total) { stopCam(); window.location.href = "../?mano=1"; } else if (zonesOn) setSending(true); else sendToCount("fuera"); }} className={`${round} flex-shrink-0`}
+          <button onClick={() => { arm(false); if (!total) { stopCam(); nav("../?mano=1", { replace: true }); } else if (zonesOn) setSending(true); else sendToCount("fuera"); }} className={`${round} flex-shrink-0`}
             style={{ gap: 8, height: 52, borderRadius: 999, fontSize: 17, fontWeight: 650, color: total ? C.accent : C.ink, ...WHITE_GLASS, background: "rgba(255,255,255,.8)" }}>
             {total ? <>Revisar {total} {total === 1 ? "máquina" : "máquinas"} <ArrowRight size={18} weight="bold" /></> : <><ListNumbers size={20} /> Contar a mano</>}
           </button>
@@ -1303,7 +1346,7 @@ export default function ScanDemo() {
               </button>
               <span style={{ fontSize: 12.5, fontWeight: 600, color: armed ? C.accent : C.muted }}>{armed ? "Suelta para parar" : "Mantén pulsado"}</span>
             </div>
-            <button onClick={() => { if (last) { undoOne(last); setToast(null); } }} disabled={!last || registering} aria-label="Deshacer la última caja"
+            <button onClick={undoLast} disabled={!last || registering} aria-label={last?.n > 1 ? `Deshacer las últimas ${last.n} cajas` : "Deshacer la última caja"}
               className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: last && !registering ? C.ink : "#B8B0B5", visibility: registering ? "hidden" : "visible", ...WHITE_GLASS }}><ArrowCounterClockwise size={22} /></button>
           </div>
         )}
@@ -1332,7 +1375,7 @@ export default function ScanDemo() {
                 <span className="flex items-center" style={{ gap: 10, minWidth: 0 }}>
                   <Dot name={r.color} />
                   <span style={{ fontSize: 15 }}>{r.model} <span style={{ color: C.muted }}>· {brandLabel(r.brand)}{r.color ? ` · ${r.color}` : ""}</span></span>
-                  {lit && <span key={hl.at} className="sd-in" style={{ fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "2px 8px", flexShrink: 0, ...(hl.isNew ? { background: C.accent, color: "#fff" } : { background: "#2E8B57", color: "#fff" }) }}>{hl.isNew ? "Nuevo" : "+1"}</span>}
+                  {lit && <span key={hl.at} className="sd-in" style={{ fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "2px 8px", flexShrink: 0, ...(hl.isNew ? { background: C.accent, color: "#fff" } : { background: "#2E8B57", color: "#fff" }) }}>{hl.isNew ? "Nuevo" : `+${hl.n}`}</span>}
                 </span>
                 <span className="flex items-center flex-shrink-0" style={{ gap: 10 }}>
                   <button aria-label={`Quitar una ${targetLabel(r)}`} onClick={() => setTally((p) => bump(p, r, -1))} className="flex items-center justify-center" style={{ width: 32, height: 32, borderRadius: 999, color: C.muted, ...WHITE_GLASS }}><Minus size={14} weight="bold" /></button>

@@ -125,7 +125,8 @@ background for days): on open and every time the page comes back to the foregrou
 `no-store` and compares the Vite entry script hash; if it changed, it reloads, but never while the screen is busy
 (`setUpdateBusy`: any sheet open, a number being typed, undo toast; in the scanner also while reading or with the camera
 live, since a reload can re-ask camera permission on iOS). Pending updates apply when the sheet closes. `sw.js` fetches
-navigations with `cache: "no-cache"` because GitHub Pages sends `max-age=600`. A sessionStorage guard stops reload loops.
+navigations with `cache: "no-cache"` because GitHub Pages sends `max-age=600`. It has **no `skipWaiting`** (26 Dec 2026): replacing the
+previous worker with the app open could hang in Chrome a navigation made at that moment («Contar» 1-2 s after opening). A sessionStorage guard stops reload loops.
 When adding a new sheet/modal state, add it to `updBusy`.
 
 **Legacy VPS deploy:**
@@ -189,26 +190,52 @@ To ship a change:
 - **Shared codes beat learned ones** (23 Dec 2026). In the scanner, a code learned on the phone (`scan-demo-codigos`) only applies while the
   shared list lacks it, while it is unsent, or while the list still says exactly what was corrected here (`over`); see `localWins` in
   `scanLogic.ts`. Before, the phone always won and corrections made in D1 never reached it.
-- **Pixie colours show only in the scanner** (Yomer, 24 Dec 2026): `BOX_COLORS` / `withBoxColor` in `scanLogic.ts` maps each Pixie code to Azul, Plata, Verde or
-  Titan for the read card. The catalogue, the count and the summary keep one Pixie per brand, as in the GESIMO form.
-- **New scan screen, on trial** (26 Dec 2026, Yomer): list on top (two-line rows, tap a row for − / +), camera below with round glass buttons over the image
+- **Pixie colours** (Yomer, 24 Dec 2026: in the read card; 26 Dec: also in the stock, since searching for the blue one found nothing): `BOX_COLORS` / `withBoxColor` in `scanLogic.ts`
+  maps each Pixie code to Azul, Plata (De'Longhi), Verde or Titan (Krups). The catalogue, `counts`, totals, GESIMO, WhatsApp, the image and the Sheet keep **one Pixie per brand**. The colour travels apart,
+  in `boxes` ([src/boxColors.ts](src/boxColors.ts)): `scan-demo-colores` in the scanner, then `boxes: { fuera, dentro }` in `conteo-actual` and in each history entry. It is never sent to the Sheet, so `syncNow` puts it back
+  on what the Sheet returns. **The quantity always wins**: `persist` trims the colours to the machines of each zone (`fitZones`), and what has no colour (added by hand, older counts) shows as «Sin color».
+  Only the new flow shows it, through `splitBoxes` (rows with `box`; pass them to `adjust` as they are). CitiZ and Lattissima One also have several codes and no colour in the catalogue: their colours are not known yet.
+- **New scan screen** (26 Dec 2026, Yomer; for everyone since the same day): list on top (two-line rows, tap a row for − / +), camera below with round glass buttons over the image
   (`Lens`, the scan one in translucent plum; the whole lower strip of the camera reads when held, for left and right thumbs), «Revisar N máquinas» at the bottom (see the new flow below) and a «…» menu for the rest. Pieces in
-  [src/demo/pantallaNueva.tsx](src/demo/pantallaNueva.tsx). Only on Yomer's phones (`TESTERS`) or after `/demo/?pantalla=nueva` (`antigua` goes back). Both screens share the
-  reader and read the same area of the image at the same size: the video is centred on the scan box (`useCamLayout`). Once approved for everyone, delete the old
-  screen and the flag.
-- **New flow, on trial** (26 Dec 2026, Yomer): home → scan → summary → «Registrar» → home. Same phones as the new scan screen (`useNewScreen`; «Volver a la pantalla anterior»
-  in the scanner's «…» menu, or `/demo/?pantalla=antigua`, turns both off); everyone else keeps the app as it was. Screens in [src/flujoNuevo.tsx](src/flujoNuevo.tsx),
+  [src/demo/pantallaNueva.tsx](src/demo/pantallaNueva.tsx). Everyone gets it by default (`FOR_ALL`), and nothing is stored on those phones.
+  **Way back for everyone:** `FOR_ALL = false` in that file and publish; Yomer and Carlos keep the new one (`TESTERS`). For one phone: `/demo/?pantalla=antigua` (`nueva` returns; a link opens in Safari, not in the installed iPhone app, which has other data). Both screens share the
+  reader and read the same area of the image at the same size: the video is centred on the scan box (`useCamLayout`). The old screen and app stay for now as the way back; delete them with the flag once the new flow has settled. `app.test.tsx` tests the old app.
+- **New flow** (26 Dec 2026, Yomer; for everyone since the same day): home → scan → summary → «Registrar» → home. Same switch as the new scan screen (`useNewScreen`, `FOR_ALL`): going back turns both off.
+  «Volver a la pantalla anterior» in the scanner's «…» menu only shows on phones that have the choice stored (Yomer, Carlos). Screens in [src/flujoNuevo.tsx](src/flujoNuevo.tsx),
   pure logic in [src/stock.ts](src/stock.ts); saving stays in the component (`register`, `adjust`).
   - **Home** shows the last saved count to answer «do we have the yellow one?»: search + colour chips, **one card per model** with its total and its colours inside
     (in one flat list the models were hard to tell apart). Wording: «N disponibles», «Última actualización», never «contadas». Fraunces only for the big total. No count at all → straight to the scanner, once per session.
+    Tapping a machine opens its card (`Ficha`) in a sheet over the home (Yomer, 26 Dec: it used to fill the search box and replace the list, and it wasn't clear how to leave). The search box is only for searching;
+    a search with a single result still shows the card in place, as the answer. The sheet reports itself with `onSheet` (`homeSheet` in `updBusy`).
   - **«Registrar» is the only save, and it comes last** (Yomer, 26 Dec: a summary that is already saved left its buttons without a purpose). The scanner's «Revisar N máquinas» adds the boxes to
     `conteo-actual` and opens `../?revisar=1`: the summary, not saved yet, with «Corregir» and «Añadir». Its one main button, «Registrar N máquinas», saves and goes home, which shows «Conteo registrado»
     with WhatsApp one tap away. Today's registered count opens from the home total: share buttons, and after any change «Registrar cambios» / «Descartar cambios».
   - **One word, «registrar»**, and the list of counts is «Historial» (`HIST`; Yomer, 26 Dec: «Guardados» clashed with «Conteo registrado»). Phones without the flow keep «guardar» / «Resúmenes guardados».
-  - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin registrar») «· Seguir». «Seguir escaneando» in the summary moves the count back to the scanner's list (`backToScanner`), or it would look empty.
+  - **«Historial» and a registered count** (26 Dec, Yomer; `HistoryPage` / `EntryPage`): full screens, not sheets. The list is grouped by month; each card says which models changed since the
+    previous count (`changesBetween`). A registered count has two tabs: «En stock» (only what there is, model cards in GESIMO order) and «GESIMO» (`GesimoList`, every box of the form with its zeros,
+    hidden models too, to copy by hand). The summary has no GESIMO tab, before or after registering (Yomer, 26 Dec): the point there is to confirm and register. **Home has the same small toggle** next to the wordmark: «GESIMO» shows the last count ready to copy into the form, without WhatsApp or «Historial». Deleting is only inside a count (two taps); «Corregir» only for today's.
+    Phones without the flow keep the old sheet.
+  - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin registrar») with «Descartar» (asks first, `dropLeft`) and a button that names where it goes:
+    «Seguir escaneando» (boxes still in the scanner) or «Revisar» (the summary). The «Conteo registrado» notice goes away by itself after 6 s (`DONE_MS`) or on leaving the home; afterwards WhatsApp is behind the total. «Seguir escaneando» in the summary moves the count back to the scanner's list (`backToScanner`), or it would look empty.
   - «Contar» with a count already registered today asks whether to add to it or start a new one (counting everything again would add on top).
+  - **What was added by hand must be seen** (Yomer, 26 Dec: only the total changed): after «Añadir a mano» the summary scrolls to the row (GESIMO order, often off screen) and marks it
+    with «+N» for 4 s (`hit`, `.row-hit`). In the scanner the row says «+N» too, and ↺ removes all N (`last` = `{ t, n }`).
   - The full list by hand is `?mano=1` («Contar a mano», shown in the scanner while empty); single machines go through the keyboard button, «Añadir a mano».
-  - Zones are switched off once on each phone that gets the flow (`conteo-flujo`). **Before opening it to everyone, don't switch them off for phones that count in Depósito (Carlos).**
+  - **Ajustes in the flow** (Yomer, 26 Dec: «Forma de contar» is no longer relevant): only zones and «Tu nombre». «Contar a mano» is always «Modelo a modelo» (`listView`;
+    the stored `view` is not changed). «Reiniciar» became «Descartar conteo sin registrar» (`dropLeft`): shown only when there is one, it also empties the scanner's list and, unlike `doReset`, saves nothing to
+    the Historial, since the home would show half a count as the stock. Phones without the flow keep the full Ajustes.
+    «Ocultar modelos» left too (Yomer, 26 Dec: GESIMO needs every model, zeros included): in the flow no model is hidden, whatever was chosen before (`hiddenNow`; the stored `hidden` is kept for the old app).
+    Only «Añadir a mano» keeps the four `DEFAULT_HIDDEN` behind «Otro».
+  - **Back gesture** (26 Dec, Yomer: swiping back in «Historial» did nothing): [src/atras.ts](src/atras.ts) keeps one browser history entry per open screen or sheet, so back closes the top one.
+    **A new screen or sheet in the flow needs its `useBackLayer(open, close)`**, and moving between the app and the scanner goes through `nav()` / `goHome()`, never `location.href`. Entries hold `{ d, up }`
+    (layers open here, entries back to the home). «Registrar» goes back to the home already in the history, so the registered summary is not behind it; the notice travels in `st-aviso`.
+    Back from an unregistered scanned summary returns its machines to the scanner list (mark `st-vuelta`, `backToScan` in `stock.ts`), same as «Seguir escaneando». «¿Qué modelo es?» doesn't close with back.
+    For everyone: a page restored by back whose stored count changed meanwhile reloads, or the next tap would save the old one over it. On the very first use (straight to the scanner) there is no home behind, so back from the home opens the scanner.
+    White while swiping (Yomer, 26 Dec, installed app, now and then): `index.html` and `demo/index.html` set the background inline, so a page that loads again after the gesture is never white.
+    The picture shown under the finger is iOS's own; WebKit draws plain white when it didn't take one and only the page colour when it dropped it to free memory (`ViewGestureControllerIOS.mm`). The page can't change that;
+    the only way out would be our own edge gesture without browser history entries.
+  - Zones are switched off once on each phone that gets the flow (`conteo-flujo`; if the old, already saved count was just emptied on load, only the setting changes: merging would bring it back as «sin registrar»), except where Depósito is in use (current count or Historial) and on Carlos's phones (`ZONE_DEVICES`).
+    With zones on, the summary shows «Mostrador N · Depósito N», and the counter stays open in the zone just scanned (`openZone`), so what is added by hand there goes to that zone.
 - **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
   photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.
 - **De'Longhi labels print EAN bars ~1/3 too thin** (Pixie EN127, Pop ENV90; measured 23 Dec 2026). ZXing assumes bars and gaps

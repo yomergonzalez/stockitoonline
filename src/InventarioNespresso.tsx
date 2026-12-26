@@ -1,9 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { MachineIcon } from "./machines";
 import { setUpdateBusy, updateWhenFree } from "./autoUpdate";
-import { useNewScreen } from "./demo/pantallaNueva";
-import { Home, Registered, AgainSheet, ManualBar } from "./flujoNuevo";
-import { addTo, tallyOf } from "./stock";
+import { ZONE_DEVICES, useNewScreen } from "./demo/pantallaNueva";
+import { Home, HistoryPage, Registered, AgainSheet, ManualBar } from "./flujoNuevo";
+import { BACK_TO_SCAN, addTo } from "./stock";
+import { allBoxes, boxSum, bumpBox, catalogOf, fitZones, sameBoxes } from "./boxColors";
+import { targetKey } from "./demo/scanLogic";
+import { becomeHome, goHome, nav, useBack, useBackLayer } from "./atras";
 import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode, Bookmark, WhatsApp, Copy, Picture } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
@@ -102,6 +105,7 @@ const USAGE_KEY = "conteo-uso"; // cómo se está haciendo el conteo actual (ver
    hidden: { "cat/modelo": true } → modelos que esta tienda no tiene (no salen para contar; el resumen los sigue poniendo a 0);
    "cat/modelo": false → uno de DEFAULT_HIDDEN que se volvió a mostrar a mano } */
 const PREFS_KEY = "conteo-ajustes";
+const DONE_KEY = "st-aviso"; // «Conteo registrado», para la portada a la que se vuelve al registrar (otra carga de página)
 const FLOW_KEY = "conteo-flujo"; // "escaner" | "mano": cómo se cuenta; si existe, este móvil ya estrenó el flujo nuevo (se le apagaron las zonas una vez)
 /* ── Datos de uso (para mejorar la app) ──────────────────────────────
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
@@ -317,6 +321,7 @@ const reviewKey = (catId, mName) => `${catId}/${mName}`;
 const DEFAULT_HIDDEN = ["original/Lattissima Touch", "vertuo/Plus", "vertuo/Lattissima", "vertuo/Bundle Pop + Travel Mug"];
 /* hidden[key] === true → oculto a mano; false → mostrado a mano; sin clave → lo que diga DEFAULT_HIDDEN */
 const isHiddenIn = (hidden, key) => (hidden && key in hidden ? hidden[key] === true : DEFAULT_HIDDEN.includes(key));
+const NONE_HIDDEN = Object.fromEntries(DEFAULT_HIDDEN.map((key) => [key, false]));
 
 /* muestra de color para cada nombre de color */
 const SWATCHES = {
@@ -575,6 +580,9 @@ export default function InventarioNespresso() {
   // counts/extras/reviewed son los de la zona activa; la otra zona espera en `parked`
   const [zone, setZone] = useState("fuera");
   const [parked, setParked] = useState(null);
+  // color de las cajas de Pixie, por zona (ver boxColors.ts). No va en `counts`: el catálogo y la hoja no lo tienen
+  const [boxes, setBoxes] = useState({});
+  const boxesRef = useRef(boxes);
   const [scope, setScope] = useState("todo"); // qué se envía en el resumen: todo | fuera | dentro
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -585,6 +593,7 @@ export default function InventarioNespresso() {
   const [showReset, setShowReset] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [openEntry, setOpenEntry] = useState(null);
+  const [entryDirect, setEntryDirect] = useState(false); // conteo abierto desde la portada: «atrás» vuelve allí, no a la lista
   const [removeExtraName, setRemoveExtraName] = useState(null);
   const [addingExtra, setAddingExtra] = useState(false);
   const [newName, setNewName] = useState("");
@@ -624,11 +633,14 @@ export default function InventarioNespresso() {
      volver a la app. «Descartar escaneos» borra solo las del escáner, nunca el conteo, y se puede deshacer unos segundos */
   const [scanLeft, setScanLeft] = useState(0);
   const [scanLeftAt, setScanLeftAt] = useState(0); // cuándo se leyó la última de esas cajas
-  /* flujo nuevo (Yomer, 26 dic): portada → escanear → «Registrar» → resumen. Solo en los móviles con la pantalla nueva del
-     escáner; en los demás `flow` es false y nada cambia. «mano» = la lista de siempre */
+  /* flujo nuevo (Yomer, 26 dic): portada → escanear → «Registrar» → resumen. Todos los móviles desde el
+     26 dic, salvo los que volvieron a la pantalla anterior: en esos `flow` es false y nada cambia. «mano» = la lista de siempre */
   const [flow] = useNewScreen();
   // en el flujo nuevo se dice siempre «registrar», y la lista de conteos es el «Historial» (Yomer, 26 dic: «guardados» y «registrado» chocaban)
   const HIST = flow ? "Historial" : "Resúmenes guardados";
+  // «Contar a mano» en el flujo nuevo es siempre modelo a modelo: allí no se elige (Yomer, 26 dic). Lo elegido antes no se toca
+  const listView = flow ? "modelo" : prefs.view || "lista";
+  const byModel = listView === "modelo";
   const [entryQuery] = useState(() => { // cómo se llega desde el escáner: ?revisar=1 | ?mano=1
     try {
       const u = new URL(window.location.href), q = ["revisar", "mano"].find((k) => u.searchParams.has(k)) || "";
@@ -637,9 +649,12 @@ export default function InventarioNespresso() {
     } catch (e) { return ""; }
   });
   const [page, setPage] = useState(entryQuery === "revisar" ? "resumen" : entryQuery === "mano" ? "mano" : "inicio");
+  const [base, setBase] = useState(page); // la pantalla con la que se abrió esta página: lo que hay antes en el navegador
+  const [overManual, setOverManual] = useState(entryQuery === "mano"); // el resumen se abrió desde «Contar a mano»: atrás vuelve allí
   const [askAgain, setAskAgain] = useState(false);
+  const [homeSheet, setHomeSheet] = useState(false); // la ficha de una máquina, abierta sobre la portada
   const [by, setBy] = useState(entryQuery === "mano" ? "mano" : "escaner"); // cómo se cuenta: a dónde vuelve «Seguir» desde el resumen
-  const [done, setDone] = useState(""); // aviso de la portada al registrar: "Conteo registrado" | "Cambios registrados"
+  const [done, setDone] = useState(() => { try { return window.sessionStorage.getItem(DONE_KEY) || ""; } catch (e) { return ""; } }); // aviso de la portada al registrar: "Conteo registrado" | "Cambios registrados"
   const [scanTally, setScanTally] = useState({}); // { "cat/modelo/marca/color": n }, para «Ver escaneados» sin abrir la cámara
   const [scanOpen, setScanOpen] = useState(false);
   const [scanAsk, setScanAsk] = useState(null); // null | "confirm" | { undo: { tally, order }, n }
@@ -656,6 +671,14 @@ export default function InventarioNespresso() {
   };
   useEffect(() => {
     readScanLeft();
+    /* al volver con atrás, el navegador puede enseñar esta página tal como quedó, con el conteo de antes en memoria. Si
+       mientras tanto cambió (se escaneó o se registró en otra), se recarga: el siguiente toque guardaría encima lo viejo */
+    const rawNow = async () => { try { return JSON.stringify(await Promise.all([STORAGE_KEY, HISTORY_KEY].map((k) => window.storage.get(k)))); } catch (e) { return ""; } };
+    let rawLeft = null;
+    const gone = () => { rawNow().then((r) => { rawLeft = r; }); };
+    const back = (e) => { if (e.persisted && rawLeft !== null) rawNow().then((r) => { if (r !== rawLeft) window.location.reload(); }); };
+    window.addEventListener("pagehide", gone);
+    window.addEventListener("pageshow", back);
     const again = (e) => {
       if (document.visibilityState !== "visible") return;
       readScanLeft();
@@ -663,7 +686,7 @@ export default function InventarioNespresso() {
     };
     document.addEventListener("visibilitychange", again);
     window.addEventListener("pageshow", again);
-    return () => { document.removeEventListener("visibilitychange", again); window.removeEventListener("pageshow", again); };
+    return () => { document.removeEventListener("visibilitychange", again); window.removeEventListener("pageshow", again); window.removeEventListener("pagehide", gone); window.removeEventListener("pageshow", back); };
   }, []);
   useEffect(() => { if (!scanAsk || !scanAsk.undo) return; const t = setTimeout(() => setScanAsk(null), 8000); return () => clearTimeout(t); }, [scanAsk]);
   const discardScans = async () => {
@@ -742,6 +765,7 @@ export default function InventarioNespresso() {
                 reviewed: p.other.reviewed && typeof p.other.reviewed === "object" ? p.other.reviewed : {},
               });
             }
+            if (p.boxes && typeof p.boxes === "object") { boxesRef.current = p.boxes; setBoxes(p.boxes); }
             if (p.savedAt) setSavedAt(p.savedAt);
           }
           const h = await window.storage.get(HISTORY_KEY);
@@ -789,7 +813,7 @@ export default function InventarioNespresso() {
           ok = true;
           await window.storage.set(REGISTRAR_KEY, "1");
         }
-        if (q) window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+        if (q) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.hash);
         if (!ok && deviceRef.current) ok = REGISTRAR_DEVICES.includes(await shortHash(deviceRef.current));
         if (ok) {
           setCanRegister(true);
@@ -880,7 +904,11 @@ export default function InventarioNespresso() {
     return () => document.removeEventListener("visibilitychange", onVis);
   }, [activeSec, loading]);
 
-  const persist = (nextCounts, nextExtras, nextReviewed = reviewed, nextZone = zone, nextParked = parked) => {
+  const persist = (nextCounts, nextExtras, nextReviewed = reviewed, nextZone = zone, nextParked = parked, nextBoxes = boxesRef.current) => {
+    // en todos los cambios pasa por aquí: los colores nunca suman más que las máquinas de su zona
+    const fitted = fitZones(nextBoxes, { [nextZone]: nextCounts, [nextZone === "dentro" ? "fuera" : "dentro"]: nextParked && nextParked.counts });
+    boxesRef.current = fitted;
+    setBoxes(fitted);
     setCounts(nextCounts);
     setExtras(nextExtras);
     setReviewed(nextReviewed);
@@ -891,7 +919,7 @@ export default function InventarioNespresso() {
     (async () => {
       try {
         if (typeof window !== "undefined" && window.storage) {
-          await window.storage.set(STORAGE_KEY, JSON.stringify({ counts: nextCounts, extras: nextExtras, reviewed: nextReviewed, savedAt: stamp, zone: nextZone, other: nextParked, entry: entryIdRef.current }));
+          await window.storage.set(STORAGE_KEY, JSON.stringify({ counts: nextCounts, extras: nextExtras, reviewed: nextReviewed, savedAt: stamp, zone: nextZone, other: nextParked, entry: entryIdRef.current, ...(Object.keys(fitted).length ? { boxes: fitted } : {}) }));
         }
       } catch (e) {}
     })();
@@ -971,7 +999,7 @@ export default function InventarioNespresso() {
       const pending = historyRef.current.filter((h) => nickKey(h.nick) === key && !h.synced);
       for (const h of pending) {
         if (h.deleted) await sheets({ action: "delete", nick: forNick, id: h.id });
-        else await sheets({ action: "save", nick: forNick, entry: { ...h, synced: undefined, lines: linesOf(h.counts, h.extras) } });
+        else await sheets({ action: "save", nick: forNick, entry: { ...h, synced: undefined, boxes: undefined, lines: linesOf(h.counts, h.extras) } });
         // si mientras tanto cambió, se queda pendiente para la próxima vuelta
         persistHistory(historyRef.current.flatMap((x) => (x === h ? (h.deleted ? [] : [{ ...h, synced: true }]) : [x])));
       }
@@ -986,8 +1014,9 @@ export default function InventarioNespresso() {
         const mine = (h) => nickKey(h.nick) === key;
         const localPending = cur.filter((h) => mine(h) && !h.synced);
         const pendingIds = new Set(localPending.map((h) => h.id));
+        const localBoxes = new Map(cur.filter((h) => h.boxes).map((h) => [h.id, h.boxes])); // los colores no están en la hoja
         const remote = (entries || [])
-          .map((e) => ({ ...e, id: String(e.id), synced: true }))
+          .map((e) => ({ ...e, id: String(e.id), synced: true, ...(localBoxes.has(String(e.id)) ? { boxes: localBoxes.get(String(e.id)) } : {}) }))
           .filter((e) => !pendingIds.has(e.id));
         const rest = cur.filter((h) => !mine(h));
         // los conteos de este teléfono vuelven todos (también los de un nombre anterior): sin repetir ninguno
@@ -1101,7 +1130,7 @@ export default function InventarioNespresso() {
 
   /* guarda el estado anterior para poder deshacer el último cambio */
   const remember = (label, createdId = null) => {
-    setUndo({ label, createdId, snap: { counts, extras, reviewed, history, collapsed, zone, parked, entryId: entryIdRef.current } });
+    setUndo({ label, createdId, snap: { counts, extras, reviewed, history, collapsed, zone, parked, boxes: boxesRef.current, entryId: entryIdRef.current } });
     if (undoTimer.current) clearTimeout(undoTimer.current);
     undoTimer.current = setTimeout(() => setUndo(null), 3000);
   };
@@ -1109,8 +1138,13 @@ export default function InventarioNespresso() {
     if (!undo) return;
     track("undos");
     const { snap } = undo;
+    if (undo.scans) {
+      const { tally, order } = undo.scans;
+      (async () => { try { await window.storage.set("scan-demo-conteo", tally); await window.storage.set("scan-demo-orden", order); } catch (e) {} readScanLeft(); })();
+    }
+    if (undo.usage) { usageRef.current = undo.usage; (async () => { try { await window.storage.set(USAGE_KEY, JSON.stringify(undo.usage)); } catch (e) {} })(); }
     entryIdRef.current = snap.entryId;
-    persist(snap.counts, snap.extras, snap.reviewed, snap.zone, snap.parked);
+    persist(snap.counts, snap.extras, snap.reviewed, snap.zone, snap.parked, snap.boxes);
     if (snap.history !== history) {
       // lo que cambió vuelve a subirse; lo creado por la acción deshecha se borra también en la hoja
       const cur = historyRef.current;
@@ -1239,7 +1273,7 @@ export default function InventarioNespresso() {
       const o = parked || emptyZone();
       const oHas = CATEGORIES.some((c) => catTotalIn(o.counts, c) > 0) || o.extras.some((e) => e.qty > 0);
       const rv = oHas ? Object.fromEntries(Object.keys(reviewed).filter((k) => o.reviewed && o.reviewed[k]).map((k) => [k, true])) : reviewed;
-      persist(addCounts(counts, o.counts), mergeExtras(extras, o.extras), rv, "fuera", null);
+      persist(addCounts(counts, o.counts), mergeExtras(extras, o.extras), rv, "fuera", null, { fuera: allBoxes(boxesRef.current) });
       setCollapsed(rv);
       setUndo(null);
     }
@@ -1275,7 +1309,7 @@ export default function InventarioNespresso() {
       zoneSwitches: u.zoneSwitches || 0,
       zonesOff: !zonesOn,
       hiddenModels: hiddenCount,
-      view: prefs.view || "lista",
+      view: listView,
       zones: ZONES.map(([z]) => z).filter((z) => zoneSum(z) + zoneOf(z).extras.reduce((s, e) => s + (e.qty || 0), 0) > 0),
       ...deviceInfo(),
     };
@@ -1317,6 +1351,7 @@ export default function InventarioNespresso() {
     extrasTotal,
     zones: Object.fromEntries(ZONES.map(([z]) => [z, { counts: zoneOf(z).counts, extras: zoneOf(z).extras }])),
     zoneTotals: Object.fromEntries(ZONES.map(([z]) => [z, zoneSum(z)])),
+    ...(Object.keys(boxes).length ? { boxes } : {}),
   });
   const withUsage = (entry, via) => ({ ...entry, usage: makeUsage(via, entry.at) });
   const markSeen = (id) => {
@@ -1332,8 +1367,8 @@ export default function InventarioNespresso() {
     const exOf = (x) => (x || []).map((e) => ({ name: e.name, qty: Number(e.qty) || 0 }));
     const zf = entry.zones && entry.zones.fuera, zd = entry.zones && entry.zones.dentro;
     entryIdRef.current = dayKey(entry.at) === todayKey ? entry.id : "";
-    if (zf) persist(buildCounts(zf.counts || {}), exOf(zf.extras), {}, "fuera", zd ? { counts: buildCounts(zd.counts || {}), extras: exOf(zd.extras), reviewed: {} } : null);
-    else persist(buildCounts(entry.counts || {}), exOf(entry.extras), {}, "fuera", null);
+    if (zf) persist(buildCounts(zf.counts || {}), exOf(zf.extras), {}, "fuera", zd ? { counts: buildCounts(zd.counts || {}), extras: exOf(zd.extras), reviewed: {} } : null, entry.boxes || {});
+    else persist(buildCounts(entry.counts || {}), exOf(entry.extras), {}, "fuera", null, { fuera: allBoxes(entry.boxes) });
     setCollapsed({});
     markSeen(entry.id);
     track("loadedFrom", entry.id);
@@ -1343,7 +1378,9 @@ export default function InventarioNespresso() {
   const sameLines = (a, b) => JSON.stringify(linesOf(a.counts, a.extras)) === JSON.stringify(linesOf(b.counts, b.extras));
   /* lo del contador es exactamente ese conteo guardado (también lo que hay en cada zona, si se separan) */
   const matches = (h) => sameLines(h, { counts: allCounts, extras: allExtras })
-    && (!zonesOn || !h.zones || ZONES.every(([z]) => sameLines(h.zones[z] || {}, zoneOf(z))));
+    && (!zonesOn || !h.zones || ZONES.every(([z]) => sameLines(h.zones[z] || {}, zoneOf(z))))
+    // cambiar solo el color de una Pixie también es un cambio por registrar; sin el flujo nuevo el color no se ve
+    && (!flow || (zonesOn ? ZONES.every(([z]) => sameBoxes(h.boxes && h.boxes[z], boxes[z])) : sameBoxes(allBoxes(h.boxes), allBoxes(boxes))));
   /* añade el conteo al historial: si no cambió nada no duplica, y si es una corrección del que ya se guardó hoy
      (sin reiniciar entre medias) lo actualiza en vez de crear otro.
      Devuelve el id del conteo nuevo (null si no se creó ninguno). */
@@ -1417,31 +1454,26 @@ export default function InventarioNespresso() {
   /* corregir en el resumen: cambia el contador; el conteo se guarda con el botón de abajo.
      Con zonas, se quita de donde haya, empezando por la que está abierta */
   const adjust = (r, d) => {
+    const t = catalogOf(r), away = zone === "dentro" ? "fuera" : "dentro"; // Pixie: r.box = color de la caja, "" = sin color
     track("edits"); track("path", r.cat === "otros" ? "otros" : `${r.cat}/${r.model}`);
     track("touch", { m: r.cat === "otros" ? "otros" : `${r.cat}/${r.model}`, minus: d < 0, row: null });
+    const boxOfZone = (z) => (boxes[z] && boxes[z][targetKey(t)]) || {};
     const bumpIn = (z) => (r.cat === "otros"
       ? { ...z, extras: z.extras.map((e) => (e.name === r.model ? { ...e, qty: Math.max(0, (e.qty || 0) + d) } : e)) }
-      : { ...z, counts: addTo(z.counts, r, d) });
-    const here = r.cat === "otros" ? (extras.find((e) => e.name === r.model) || {}).qty || 0 : counts[r.cat][r.model][r.brand][r.color] || 0;
-    if (parked && (d < 0 ? here < 1 : r.cat === "otros" && !extras.some((e) => e.name === r.model))) persist(counts, extras, reviewed, zone, bumpIn(parked));
-    else { const z = bumpIn({ counts, extras }); persist(z.counts, z.extras); }
+      : { ...z, counts: addTo(z.counts, t, d) });
+    const here = r.cat === "otros" ? (extras.find((e) => e.name === r.model) || {}).qty || 0 : r.box ? boxOfZone(zone)[r.box] || 0
+      : (counts[t.cat][t.model][t.brand][t.color] || 0) - (r.box === "" ? boxSum(boxOfZone(zone)) : 0);
+    const nextBoxes = (z) => (r.box ? { ...boxes, [z]: bumpBox(boxes[z] || {}, r, r.box, d) } : boxes);
+    if (parked && (d < 0 ? here < 1 : r.cat === "otros" && !extras.some((e) => e.name === r.model))) persist(counts, extras, reviewed, zone, bumpIn(parked), nextBoxes(away));
+    else { const z = bumpIn({ counts, extras }); persist(z.counts, z.extras, reviewed, zone, parked, nextBoxes(zone)); }
     buzz();
   };
   const setWay = (w) => { setBy(w); (async () => { try { await window.storage.set(FLOW_KEY, w); } catch (e) {} })(); };
-  const openPage = (p) => { setDone(""); setUndo(null); setPage(p); if (p === "mano") setWay("mano"); if (p === "resumen") track("summaryOpens"); };
-  const openScanner = () => { window.location.href = "./demo/"; };
-  /* «Seguir escaneando» sin registrar: lo contado vuelve a la lista del escáner (si no, saldría vacía). Con zonas, o si se
+  const openPage = (p, over = false) => { setOverManual(over); setDone(""); setUndo(null); setPage(p); if (p === "mano") setWay("mano"); if (p === "resumen") track("summaryOpens"); };
+  const openScanner = () => nav("./demo/");
+  /* «Seguir escaneando» sin registrar: lo contado vuelve a la lista del escáner, que lo recoge al abrirse. Con zonas, o si se
      añade a un conteo ya registrado hoy, se queda aquí y el escáner dice a cuántas se suma */
-  const backToScanner = async () => {
-    if (!zonesOn && !unsaved && !isSaved) {
-      const old = await window.storage.get("scan-demo-conteo");
-      await window.storage.set("scan-demo-conteo", JSON.stringify(tallyOf(allCounts, (old && old.value && JSON.parse(old.value)) || {})));
-      usageRef.current = { ...usageRef.current, scanned: Math.max(0, (Number(usageRef.current.scanned) || 0) - grandTotal) };
-      await window.storage.set(USAGE_KEY, JSON.stringify(usageRef.current));
-      persist(buildCounts(), allExtras, {}, "fuera", null);
-    }
-    openScanner();
-  };
+  const backToScanner = () => { if (base === "resumen" && window.history.length > 1) window.history.back(); else openScanner(); };
   const discardFix = () => { loadEntry(lastEntry); setUndo(null); };
   /* «Contar» en la portada. Si lo del contador ya está registrado hoy, se pregunta: contar todo otra vez sumaría encima */
   const startCount = () => { if (scanLeft === 0 && isSaved && grandTotal + extrasTotal > 0) setAskAgain(true); else openScanner(); };
@@ -1497,6 +1529,36 @@ export default function InventarioNespresso() {
     setShowReset(false);
   };
 
+  /* flujo nuevo: descartar lo contado sin registrar. No pasa al Historial: la portada enseña el último registrado, y un
+     conteo a medias diría que falta stock. Si son cambios sobre el conteo de hoy, vuelve a como se registró */
+  const dropLeft = async () => {
+    setShowReset(false);
+    if (left && left.fix) {
+      loadEntry(lastEntry);
+      setUndo((u) => (u ? { ...u, label: "Cambios descartados" } : u));
+      return;
+    }
+    remember("Conteo descartado");
+    const usage = usageRef.current;
+    if (liveLeft && !unsaved) {
+      entryIdRef.current = "";
+      if (lastEntry) markSeen(lastEntry.id);
+      persist(buildCounts(), allExtras.map((e) => ({ ...e, qty: 0 })), {}, "fuera", null);
+      resetUsage();
+      setUndo((u) => (u ? { ...u, usage } : u));
+    }
+    if (scanLeft > 0) {
+      try {
+        const [t, o] = await Promise.all([window.storage.get("scan-demo-conteo"), window.storage.get("scan-demo-orden")]);
+        const scans = { tally: (t && t.value) || "{}", order: (o && o.value) || "{}" };
+        await window.storage.set("scan-demo-conteo", "{}");
+        await window.storage.set("scan-demo-orden", "{}");
+        setUndo((u) => (u ? { ...u, scans } : u));
+        setScanLeft(0);
+      } catch (e) {}
+    }
+  };
+
   const brandTotal = (catId, model, bId) => {
     const keys = keysFor(model, bId);
     if (!keys) return 0;
@@ -1515,7 +1577,6 @@ export default function InventarioNespresso() {
   const grandTotal = CATEGORIES.reduce((s, c) => s + catTotalIn(allCounts, c), 0);
   const extrasTotal = allExtras.reduce((s, e) => s + e.qty, 0);
   const zonesOn = prefs.zones !== false;
-  const byModel = prefs.view === "modelo";
   /* lo que enseña y envía el resumen: todo junto o una zona sola */
   const bothZones = zonesOn && ZONES.every(([z]) => zoneSum(z) + zoneOf(z).extras.reduce((t, e) => t + (e.qty || 0), 0) > 0);
   const vScope = bothZones ? scope : "todo";
@@ -1525,13 +1586,15 @@ export default function InventarioNespresso() {
   const vModel = (catId, model) => modelTotalIn(vC, catId, model);
   const vTotal = CATEGORIES.reduce((s, c) => s + vCat(c), 0);
   const vXTotal = vX.reduce((s, e) => s + (e.qty || 0), 0);
-  /* modelos que se cuentan en este teléfono: los ocultos no salen, salvo si tienen algo contado */
-  const shownModel = (catId, m) => !isHiddenIn(prefs.hidden, reviewKey(catId, m.name)) || modelTotalIn(counts, catId, m) > 0;
+  /* modelos que se cuentan en este teléfono: los ocultos no salen, salvo si tienen algo contado.
+     En el flujo nuevo no se oculta ninguno (Yomer, 26 dic): allí no hay dónde volver a mostrarlo. Lo elegido antes no se toca */
+  const hiddenNow = flow ? NONE_HIDDEN : prefs.hidden;
+  const shownModel = (catId, m) => !isHiddenIn(hiddenNow, reviewKey(catId, m.name)) || modelTotalIn(counts, catId, m) > 0;
   const shownModels = CATEGORIES.flatMap((c) => c.models.filter((m) => shownModel(c.id, m)).map((m) => ({ cat: c, m, key: reviewKey(c.id, m.name) })));
   const shownCount = shownModels.length;
-  const hiddenCount = CATEGORIES.reduce((n, c) => n + c.models.filter((m) => isHiddenIn(prefs.hidden, reviewKey(c.id, m.name))).length, 0);
+  const hiddenCount = CATEGORIES.reduce((n, c) => n + c.models.filter((m) => isHiddenIn(hiddenNow, reviewKey(c.id, m.name))).length, 0);
   const reviewedCount = shownModels.filter((x) => reviewed[x.key]).length;
-  liveRef.current = { reviewed: reviewedCount, models: shownModels.length, units: grandTotal + extrasTotal, view: prefs.view || "lista", zone: zonesOn ? zone : "todo" };
+  liveRef.current = { reviewed: reviewedCount, models: shownModels.length, units: grandTotal + extrasTotal, view: listView, zone: zonesOn ? zone : "todo" };
   /* cada apodo ve solo sus conteos (los antiguos sin apodo se ven siempre) */
   const visibleHistory = history.filter((h) => !h.deleted && (!h.nick || nickKey(h.nick) === nickKey(nick)));
   const lastEntry = visibleHistory[0] || null;
@@ -1552,6 +1615,7 @@ export default function InventarioNespresso() {
 
   /* al abrir otro día: si lo que hay en el contador ya está guardado, se empieza un conteo nuevo
      en 0 (sin pulsar Reiniciar). Lo que no está guardado nunca se borra. */
+  const emptiedRef = useRef(false);
   useEffect(() => {
     if (loading || autoNewRef.current) return;
     autoNewRef.current = true;
@@ -1560,6 +1624,7 @@ export default function InventarioNespresso() {
     if (flow && entryIdRef.current === "") return; // conteo nuevo sin registrar que da lo mismo que el anterior
     const same = JSON.stringify(linesOf(lastEntry.counts, lastEntry.extras)) === JSON.stringify(linesOf(allCounts, allExtras));
     if (!same) return;
+    emptiedRef.current = true;
     entryIdRef.current = "";
     markSeen(lastEntry.id); // no ofrecer «¿Seguir con el último conteo?» justo después
     persist(buildCounts(), allExtras.map((e) => ({ ...e, qty: 0 })), {}, "fuera", null);
@@ -1583,23 +1648,32 @@ export default function InventarioNespresso() {
   /* lo contado que aún no está registrado: cajas en el escáner o, si no, lo que haya en el contador */
   const liveLeft = grandTotal + extrasTotal > 0 && !(lastEntry && matches(lastEntry) && (isSaved || entryIdRef.current !== ""));
   const left = scanLeft > 0 ? { boxes: true, n: scanLeft, at: scanLeftAt || null } : liveLeft ? { boxes: false, fix: unsaved, n: grandTotal || extrasTotal, at: savedAt } : null;
+  // con cajas en el escáner y además un conteo a medias en el contador, «Descartar» borra las dos cosas: la hoja lo dice
+  const alsoLeft = scanLeft > 0 && liveLeft && !unsaved ? grandTotal || extrasTotal : 0;
   const flowRef = useRef(false);
   useEffect(() => {
     if (loading || !flow || flowRef.current) return;
     flowRef.current = true;
     (async () => {
-      // las zonas empiezan apagadas (Yomer, 26 dic); se vuelven a encender en Ajustes. Antes de abrir el flujo a todos:
-      // no apagarlas a quien cuenta en Depósito (Carlos)
+      // las zonas empiezan apagadas (Yomer, 26 dic); se vuelven a encender en Ajustes. A quien ya cuenta en Depósito no se le
+      // tocan (Carlos): apagarlas juntaría sus dos zonas en una
       try {
         const f = await window.storage.get(FLOW_KEY);
-        if (!(f && f.value) && zonesOn) setZonesOn(false);
+        if (!(f && f.value) && zonesOn) {
+          const usesDepot = zoneSum("dentro") > 0 || history.some((h) => h.zoneTotals && h.zoneTotals.dentro > 0);
+          if (!usesDepot && !ZONE_DEVICES.includes(await shortHash(deviceRef.current))) {
+            // si el conteo de otro día se acaba de poner a 0 no queda nada que juntar: juntar lo de la carga lo devolvía
+            // al contador como «sin registrar»
+            if (emptiedRef.current) savePrefs({ ...prefs, zones: false }); else setZonesOn(false);
+          }
+        }
         if (entryQuery || !(f && f.value)) setWay(entryQuery === "mano" ? "mano" : "escaner"); else setBy(f.value === "mano" ? "mano" : "escaner");
       } catch (e) {}
     })();
     if (entryQuery === "revisar") { if (grandTotal + extrasTotal === 0) setPage("inicio"); }
     // sin ningún conteo no hay nada que consultar: directo a escanear, una vez por sesión para que «Volver» funcione
     else if (!entryQuery && !lastEntry && !nick && !liveLeft) {
-      try { if (!window.sessionStorage.getItem("st-directo")) { window.sessionStorage.setItem("st-directo", "1"); openScanner(); } } catch (e) {}
+      try { if (!window.sessionStorage.getItem("st-directo")) { window.sessionStorage.setItem("st-directo", "1"); nav("./demo/", { replace: true }); } } catch (e) {}
     }
   }, [loading, flow]);
 
@@ -1885,6 +1959,11 @@ export default function InventarioNespresso() {
     .tapbtn:focus-visible, .linkbtn:focus-visible, .rowbtn:focus-visible, .inp:focus-visible { outline: 2px solid var(--st-ink); outline-offset: 2px; }
     .inp { outline: none; }
     .toast { animation: toastin .2s ease; }
+    /* el aviso de «registrado» se pliega al irse, para que el total no salte de golpe (10px = hueco de la cabecera) */
+    @keyframes noteout { from{max-height:70px} to{max-height:0;padding-top:0;padding-bottom:0;margin-bottom:-10px;opacity:0} }
+    .done-note { overflow: hidden; flex-shrink: 0; animation: toastin .2s ease, noteout .25s ease-in 1 forwards; }
+    @keyframes rowhit { 0%, 60% { background: rgba(94,39,80,.12) } 100% { background: transparent } }
+    .row-hit { animation: rowhit 4s ease-out both; }
     .st-sheet { animation: sheetin .22s cubic-bezier(.22,1,.36,1); }
     .chips::-webkit-scrollbar { display: none; }
     .app-shell { height: 100vh; height: 100dvh; }
@@ -1922,7 +2001,33 @@ export default function InventarioNespresso() {
   // ni con un número a medio escribir (ver autoUpdate.ts). El conteo ya está guardado en storage.
   const updBusy = !!(scanAsk || showSummary || showReset || showHistory || openEntry || removeExtraName || addingExtra
     || editing !== null || undo || showNick || offerLoad || showMenu || showReview || showHidden || openModel || loading
-    || (flow && (askAgain || page === "resumen")));
+    || (flow && (askAgain || homeSheet || page === "resumen")));
+  /* gesto de atrás (ver atras.ts): cada pantalla y cada hoja, con lo mismo que hace su botón de volver */
+  useBack(flow, base === "inicio");
+  useBackLayer(base !== "mano" && (page === "mano" || (page === "resumen" && overManual)), () => openPage("inicio"), 1);
+  useBackLayer(base !== "resumen" && page === "resumen", () => openPage(overManual ? "mano" : "inicio"), 2);
+  useBackLayer(showHistory, () => { setShowHistory(false); setOpenEntry(null); }, 3);
+  useBackLayer(showHistory && openEntry && !entryDirect, () => setOpenEntry(null), 4);
+  useBackLayer(openModel, () => setOpenModel(null));
+  useBackLayer(showReview, () => setShowReview(false));
+  useBackLayer(showMenu, () => setShowMenu(false));
+  useBackLayer(showHidden, () => setShowHidden(false));
+  useBackLayer(showReset, () => setShowReset(false));
+  useBackLayer(askAgain, () => setAskAgain(false));
+  useBackLayer(removeExtraName, () => setRemoveExtraName(null));
+  useBackLayer(showNick, () => { pendingRef.current = null; setShowNick(false); });
+  useEffect(() => { try { window.sessionStorage.removeItem(DONE_KEY); } catch (e) {} }, []);
+  /* si se llegó aquí desde el escáner, la portada quedó atrás en el navegador: se vuelve a ella en vez de abrir otra encima,
+     y así atrás no lleva al resumen ya registrado */
+  useEffect(() => {
+    if (!flow || loading || page !== "inicio" || base === "inicio") return;
+    const stay = () => { becomeHome(); setBase("inicio"); };
+    try { if (done) window.sessionStorage.setItem(DONE_KEY, done); } catch (e) {}
+    if (!goHome(stay)) { stay(); try { window.sessionStorage.removeItem(DONE_KEY); } catch (e) {} }
+  }, [flow, loading, page, base]);
+  /* mientras se ve el resumen de lo escaneado sin registrar, la marca queda puesta por si se vuelve al escáner con el gesto (ver BACK_TO_SCAN) */
+  const canGoBack = flow && !loading && page === "resumen" && by !== "mano" && !zonesOn && !unsaved && !isSaved && grandTotal > 0;
+  useEffect(() => { try { if (canGoBack) window.sessionStorage.setItem(BACK_TO_SCAN, "1"); else window.sessionStorage.removeItem(BACK_TO_SCAN); } catch (e) {} }, [canGoBack]);
   const updBusyRef = useRef(updBusy);
   updBusyRef.current = updBusy;
   useEffect(() => { setUpdateBusy(() => updBusyRef.current); }, []);
@@ -2240,7 +2345,7 @@ export default function InventarioNespresso() {
     <>
     <style>{SHELL_CSS}</style>
     {splash && <Splash />}
-    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}${showMenu || showHistory || showSummary || showHidden || showReview ? " st-covered" : ""}`}>
+    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${splash ? " st-app-in" : ""}${showMenu || (showHistory && !flow) || showSummary || showHidden || showReview ? " st-covered" : ""}`}>
       {/* fondo para el cristal: dos manchas suaves de ciruela y arena */}
       <div aria-hidden="true" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
         <div style={{ position: "absolute", width: 520, height: 520, left: -220, top: 400, background: "radial-gradient(closest-side, rgba(201,163,188,0.55) 0%, rgba(201,163,188,0.55) 32%, rgba(201,163,188,0.275) 66%, rgba(201,163,188,0) 100%)" }} />
@@ -2248,19 +2353,26 @@ export default function InventarioNespresso() {
         <div style={{ position: "absolute", width: 480, height: 480, left: -170, bottom: -150, background: "radial-gradient(closest-side, rgba(181,138,168,0.45) 0%, rgba(181,138,168,0.45) 32%, rgba(181,138,168,0.225) 66%, rgba(181,138,168,0) 100%)" }} />
       </div>
 
-      {flow && page === "inicio" && (
-        <Home entry={lastEntry} hidden={prefs.hidden} left={left} onLeft={() => (scanLeft > 0 ? openScanner() : openPage("resumen"))} done={done} onDone={() => setDone("")} wa={wa} onCount={startCount}
-          onEntry={() => { if (isSaved) openPage("resumen"); else { setShowHistory(true); setOpenEntry(lastEntry.id); track("historyOpens"); } }}
-          onHistory={() => { setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} />
+      {flow && showHistory && (
+        <HistoryPage entries={visibleHistory} openId={openEntry} direct={entryDirect} home={page === "mano" ? "Volver" : "Inicio"} asking={confirmDel} pending={(e) => !!(SHEETS_URL && nick && !e.synced && syncState !== "syncing")}
+          unnamed={!!SHEETS_URL && !nick} onName={() => { setNickDraft(""); setShowNick(true); }}
+          onOpen={(id) => { setEntryDirect(false); setOpenEntry(id); }} onBack={() => setOpenEntry(null)} onHome={() => { setShowHistory(false); setOpenEntry(null); }}
+          onFix={(e) => (isSaved && e.id === lastEntry.id ? () => { setShowHistory(false); setOpenEntry(null); openPage("resumen"); } : null)}
+          onDelete={(id) => askOrDelete(id, () => { setOpenEntry(null); if (entryDirect) setShowHistory(false); })} />
       )}
-      {flow && page === "resumen" && (
-        <Registered counts={allCounts} extras={allExtras} hidden={prefs.hidden} total={grandTotal} savedAt={isSaved ? lastEntry.at : null} fixing={unsaved} byHand={by === "mano"}
+      {flow && !showHistory && page === "inicio" && (
+        <Home entry={lastEntry} left={left} onLeft={() => (scanLeft > 0 ? openScanner() : openPage("resumen"))} onDrop={() => setShowReset(true)} done={done} onDone={() => setDone("")} wa={wa} onCount={startCount}
+          onEntry={() => { if (isSaved) openPage("resumen"); else { setDone(""); setShowHistory(true); setEntryDirect(true); setOpenEntry(lastEntry.id); track("historyOpens"); } }}
+          onHistory={() => { setUndo(null); setDone(""); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} onSheet={setHomeSheet} />
+      )}
+      {flow && !showHistory && page === "resumen" && (
+        <Registered counts={allCounts} extras={allExtras} boxes={allBoxes(boxes)} total={grandTotal} zones={zonesOn ? ZONES.map(([z, n]) => [n, zoneSum(z)]).filter(([, n]) => n > 0) : []} savedAt={isSaved ? lastEntry.at : null} fixing={unsaved} byHand={by === "mano"}
           onChange={adjust} onHome={() => openPage("inicio")} onGoOn={() => (by === "mano" ? openPage("mano") : backToScanner())} onDiscard={discardFix}
           onRegister={withName(registerAndGo)} wa={wa} onCopy={withName(() => copySummary())} copied={copied} onImage={withName(() => shareImage())} imaged={imgDone}
           unnamed={!nick} onName={() => { setNickDraft(""); setShowNick(true); }} />
       )}
       {flow && askAgain && lastEntry && <AgainSheet entry={lastEntry} onClose={() => setAskAgain(false)} onAdd={() => { setAskAgain(false); openScanner(); }} onNew={() => { setAskAgain(false); startNew(); }} />}
-      {(!flow || page === "mano") && <div ref={scrollRef} className="st-under flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(112px + ${SAFE_BOTTOM})` }}>
+      {(!flow || (page === "mano" && !showHistory)) && <div ref={scrollRef} className="st-under flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(112px + ${SAFE_BOTTOM})` }}>
       <div className="max-w-md mx-auto" style={{ paddingBottom: 96 }}>
         {/* Cabecera */}
         {/* compacta (Yomer, 20 dic): marca y revisados en una fila, total más pequeño, pastillas más bajas */}
@@ -2382,7 +2494,7 @@ export default function InventarioNespresso() {
               <span style={{ fontSize: 14.5, fontWeight: 650 }}>Conteo nuevo, empieza en 0</span>
               <span style={{ fontSize: 13, color: MUTED }}>El del {new Date(freshFrom.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} (<span className="st-num">{freshFrom.total}</span> máq.) está en {flow ? "el Historial" : HIST}.</span>
             </span>
-            <button onClick={() => { setShowHistory(true); setOpenEntry(freshFrom.id); setFreshFrom(null); }} className="linkbtn rounded-full flex-shrink-0"
+            <button onClick={() => { setShowHistory(true); setEntryDirect(true); setOpenEntry(freshFrom.id); setFreshFrom(null); }} className="linkbtn rounded-full flex-shrink-0"
               style={{ height: 34, padding: "0 12px", fontSize: 13, fontWeight: 600, border: `1px solid ${LINE}`, color: INK, background: "transparent" }}>Ver</button>
             <button onClick={() => setFreshFrom(null)} aria-label="Cerrar aviso" className="linkbtn rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 34, height: 34, color: MUTED, background: "transparent" }}><X size={16} /></button>
           </div>
@@ -2508,7 +2620,7 @@ export default function InventarioNespresso() {
       {/* Aviso de deshacer: no sale con la hoja de un modelo abierta (taparía sus contadores; ahí el − ya corrige) */}
       {undo && !openModel && (
         <div className="fixed left-0 right-0 px-4 pointer-events-none"
-          style={showSummary || showHistory
+          style={showSummary || (showHistory && !flow)
             ? { zIndex: 60, top: "calc(12px + env(safe-area-inset-top, 0px))" }
             : { zIndex: 60, bottom: `calc(108px + ${SAFE_BOTTOM})` }}>
           <div role="status" className="toast pointer-events-auto max-w-md mx-auto rounded-full flex items-center gap-2.5"
@@ -2523,9 +2635,9 @@ export default function InventarioNespresso() {
       )}
 
       {/* Barra inferior */}
-      {flow ? page === "mano" && (
+      {flow ? page === "mano" && !showHistory && (
         <div className="st-under absolute left-0 right-0 bottom-0 z-20" style={{ padding: "34px 12px 0", paddingBottom: `calc(12px + ${SAFE_BOTTOM})`, background: "linear-gradient(rgba(236,232,227,0), rgba(236,232,227,.85) 55%, #ECE8E3)", pointerEvents: "none" }}>
-          <div className="max-w-md mx-auto" style={{ pointerEvents: "auto" }}><ManualBar total={grandTotal + extrasTotal} onHome={() => openPage("inicio")} onReview={() => openPage("resumen")} /></div>
+          <div className="max-w-md mx-auto" style={{ pointerEvents: "auto" }}><ManualBar total={grandTotal + extrasTotal} onHome={() => openPage("inicio")} onReview={() => openPage("resumen", true)} /></div>
         </div>
       ) : <div className="st-under absolute left-0 right-0 bottom-0 z-20 pointer-events-none" style={{ padding: "0 12px", paddingBottom: `calc(10px + ${SAFE_BOTTOM})` }}>
         {/* Escanear, grande y centrado, es el único ciruela (Yomer, 22 dic); los dos lados miden lo mismo para que quede en el centro */}
@@ -2565,12 +2677,13 @@ export default function InventarioNespresso() {
 
       {/* Menú «Más»: accesos (guardados, revisión, nombre) y ajustes del móvil en una sola pantalla */}
       {showMenu && (
-        <Sheet label="Más opciones" full onClose={() => setShowMenu(false)}>
+        <Sheet label="Más opciones" full={!flow} onClose={() => setShowMenu(false)}>
           <div className="flex-shrink-0" style={{ padding: "14px 20px 6px" }}>
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes</h2>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
-            <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>CÓMO CUENTAS</span>
+            {/* flujo nuevo (Yomer, 26 dic): sin «Forma de contar» ni «Revisión» (son del conteo a mano) ni el Historial (ya está en la barra) */}
+            {!flow && <><span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>CÓMO CUENTAS</span>
             <div role="radiogroup" aria-label="Forma de contar" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", padding: "18px 8px 14px" }}>
               <div className="flex justify-around">
                 {[["lista", "Lista completa"], ["modelo", "Modelo a modelo"]].map(([id, label]) => {
@@ -2592,7 +2705,7 @@ export default function InventarioNespresso() {
               <p style={{ margin: "12px 10px 0", fontSize: 13.5, color: MUTED, textAlign: "center", minHeight: 38 }}>
                 {byModel ? "Una lista corta de modelos. Tocas uno, sube una hoja con sus colores y lo cuentas ahí." : "Todos los modelos abiertos con sus colores. Bajas y vas sumando."}
               </p>
-            </div>
+            </div></>}
             <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               <button onClick={() => setZonesOn(!zonesOn)} role="switch" aria-checked={zonesOn} className="linkbtn flex items-center gap-3.5 text-left"
                 style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent" }}>
@@ -2603,7 +2716,7 @@ export default function InventarioNespresso() {
                 </span>
                 <Toggle on={zonesOn} />
               </button>
-              <button onClick={() => setShowHidden(true)} className="linkbtn flex items-center gap-3.5 text-left"
+              {!flow && <button onClick={() => setShowHidden(true)} className="linkbtn flex items-center gap-3.5 text-left"
                 style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: "1px solid var(--st-row-line)" }}>
                 <EyeOff size={22} />
                 <span className="flex-1 min-w-0 flex flex-col">
@@ -2611,18 +2724,18 @@ export default function InventarioNespresso() {
                   <span className="truncate" style={{ fontSize: 13, color: MUTED }}>{hiddenCount ? `${hiddenCount} ${hiddenCount === 1 ? "oculto" : "ocultos"} al contar` : "Los que no tienes en tu tienda"}</span>
                 </span>
                 <ChevronRight size={16} style={{ color: MUTED }} />
-              </button>
+              </button>}
             </div>
-            <p style={{ margin: "0 8px", fontSize: 13, color: MUTED }}>Se guardan en este móvil. El resumen de WhatsApp sale siempre con todos los modelos, como en GESIMO.</p>
-            <span style={{ padding: "0 8px", marginTop: 10, fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>TUS CONTEOS</span>
+            {!flow && <p style={{ margin: "0 8px", fontSize: 13, color: MUTED }}>Se guardan en este móvil. El resumen de WhatsApp sale siempre con todos los modelos, como en GESIMO.</p>}
+            {!flow && <span style={{ padding: "0 8px", marginTop: 10, fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>TUS CONTEOS</span>}
             <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               {[
-                { icon: <History size={22} />, title: HIST, sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{lastEntry ? <>Último: {new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {lastEntry.total} máq.</> : "Aún no hay ninguno"}</>,
+                !flow && { icon: <History size={22} />, title: HIST, sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{lastEntry ? <>Último: {new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {lastEntry.total} máq.</> : "Aún no hay ninguno"}</>,
                   right: visibleHistory.length ? String(visibleHistory.length) : null,
                   onClick: () => { setShowMenu(false); setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); } },
-                { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${shownCount}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
+                !flow && { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${shownCount}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
                 { icon: <User size={22} />, title: "Tu nombre", sub: nick || `Se pide al ${flow ? "registrar" : "guardar"} el primer conteo`, right: nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
-              ].map((it, i) => (
+              ].filter(Boolean).map((it, i) => (
                 <button key={it.title} onClick={it.onClick} className="linkbtn flex items-center gap-3.5 text-left"
                   style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
                   {it.icon}
@@ -2635,12 +2748,12 @@ export default function InventarioNespresso() {
                 </button>
               ))}
             </div>
-            <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
+            {(!flow || (left && !left.fix)) && <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               <button onClick={() => { setShowMenu(false); setShowReset(true); }} className="linkbtn w-full flex items-center gap-3.5 text-left"
                 style={{ minHeight: 56, padding: "0 16px", color: "var(--st-danger)", background: "transparent" }}>
-                <RotateCcw size={22} /><span style={{ fontSize: 16, fontWeight: 600 }}>Reiniciar conteo</span>
+                {flow ? <Trash2 size={22} /> : <RotateCcw size={22} />}<span style={{ fontSize: 16, fontWeight: 600 }}>{flow ? "Descartar conteo sin registrar" : "Reiniciar conteo"}</span>
               </button>
-            </div>
+            </div>}
           </div>
           <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
             <button onClick={() => setShowMenu(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>
@@ -2932,7 +3045,7 @@ export default function InventarioNespresso() {
       })()}
 
       {/* Historial */}
-      {showHistory && (() => {
+      {showHistory && !flow && (() => {
         const idx = visibleHistory.findIndex((h) => h.id === openEntry);
         const entry = idx >= 0 ? visibleHistory[idx] : null;
         const close = () => { setShowHistory(false); setOpenEntry(null); };
@@ -3131,12 +3244,26 @@ export default function InventarioNespresso() {
       })()}
 
       {/* Reiniciar */}
-      {showReset && (
+      {showReset && flow && left && (
+        <Sheet label={left.fix ? "Descartar los cambios" : "Descartar el conteo sin registrar"} z={50} onClose={() => setShowReset(false)}>
+          <div className="flex flex-col gap-3.5" style={{ padding: "14px 20px", paddingBottom: `calc(24px + ${SAFE_BOTTOM})` }}>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{left.fix ? "¿Descartar los cambios?" : "¿Descartar el conteo sin registrar?"}</h2>
+            <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: MUTED }}>
+              {left.fix ? <>El conteo de hoy vuelve a <b className="st-num" style={{ color: INK }}>{lastEntry.total}</b> {lastEntry.total === 1 ? "máquina" : "máquinas"}, como lo registraste.</> : <>{left.n === 1 ? "Se borra" : "Se borran"} <b className="st-num" style={{ color: INK }}>{left.n}</b> {left.boxes ? (left.n === 1 ? "caja escaneada" : "cajas escaneadas") : (left.n === 1 ? "máquina" : "máquinas")}{alsoLeft > 0 && <> y <b className="st-num" style={{ color: INK }}>{alsoLeft}</b> {alsoLeft === 1 ? "máquina" : "máquinas"} que ya habías sumado</>}. Lo que ya está en el Historial no cambia.</>}
+            </p>
+            <div className="flex gap-2.5">
+              <button onClick={() => setShowReset(false)} className="linkbtn flex-1" style={{ ...pillBtn, ...INK_GLASS, color: PAPER }}>Cancelar</button>
+              <button onClick={dropLeft} className="linkbtn flex-1" style={dangerBtn}>Descartar</button>
+            </div>
+          </div>
+        </Sheet>
+      )}
+      {showReset && !flow && (
         <Sheet label="Reiniciar el conteo" z={50} onClose={() => setShowReset(false)}>
           <div className="flex flex-col gap-3.5" style={{ padding: "14px 20px", paddingBottom: `calc(24px + ${SAFE_BOTTOM})` }}>
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>¿Reiniciar el conteo?</h2>
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: MUTED }}>
-              El conteo actual (<b className="st-num" style={{ color: INK }}>{grandTotal}</b> máquinas) {flow ? "pasa al Historial" : "se guarda en Resúmenes guardados"} y todo vuelve a 0, también los modelos revisados.
+              El conteo actual (<b className="st-num" style={{ color: INK }}>{grandTotal}</b> máquinas) se guarda en Resúmenes guardados y todo vuelve a 0, también los modelos revisados.
             </p>
             <div className="flex gap-2.5">
               <button onClick={() => setShowReset(false)} className="linkbtn flex-1" style={{ ...pillBtn, ...INK_GLASS, color: PAPER }}>Cancelar</button>
