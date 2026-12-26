@@ -17,7 +17,7 @@ export const FOR_ALL = true;
 export const SCREEN_KEY = "scan-demo-pantalla";
 // hash del id, como REGISTRAR_DEVICES: nunca el id
 export const ZONE_DEVICES = ["ddd24851b9450561", "baf4313df3bd2c5a"]; // Carlos: cuenta por zonas, no se le apagan al estrenar el flujo
-const TESTERS = ["38ba2e4b1ff42cb1", "fb543fb0f549a783", ...ZONE_DEVICES];
+const TESTERS = ["38ba2e4b1ff42cb1", "fb543fb0f549a783", "a0371f83c6622ab8", ...ZONE_DEVICES];
 export const setScreen = (v) => { localStorage.setItem(SCREEN_KEY, v); window.location.reload(); };
 export const useNewScreen = () => {
   const [on] = useState(() => {

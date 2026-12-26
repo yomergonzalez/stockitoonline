@@ -25,10 +25,10 @@ const ORIGINS = ["https://stockito.online", "https://www.stockito.online", "http
 const CODE_RE = /^(\d{13}|55N[0-9A-Z\-\/.]{1,40})$/;
 const CATS = ["original", "vertuo"];
 // SHA-256("stockito:" + id) (16 hex) de los móviles que pueden borrar (Carlos, Yomer): mismos que REGISTRAR_DEVICES en la app
-const ADMINS = ["ddd24851b9450561", "baf4313df3bd2c5a", "38ba2e4b1ff42cb1", "fb543fb0f549a783"];
+const ADMINS = ["ddd24851b9450561", "baf4313df3bd2c5a", "38ba2e4b1ff42cb1", "fb543fb0f549a783", "a0371f83c6622ab8"];
 // «Lecturas para revisar» (lista, fotos, métricas y borrar) solo para Yomer (21 dic): su Safari y su app instalada.
 // Los demás móviles con acceso siguen enviando lecturas y tiempos, pero no los ven.
-const OWNERS = ["38ba2e4b1ff42cb1", "fb543fb0f549a783"];
+const OWNERS = ["38ba2e4b1ff42cb1", "fb543fb0f549a783", "a0371f83c6622ab8"];
 const shortHash = async (s) => {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("stockito:" + s));
   return [...new Uint8Array(b).slice(0, 8)].map((x) => x.toString(16).padStart(2, "0")).join("");
