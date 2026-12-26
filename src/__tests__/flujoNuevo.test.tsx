@@ -155,17 +155,18 @@ describe("flujo nuevo en la app", () => {
     expect(screen.getByLabelText("Portada")).toBeTruthy();
   });
 
-  it("el conteo de hoy ya registrado también se ve en GESIMO, y desde el historial se puede corregir", async () => {
+  it("la vista GESIMO del conteo de hoy está en el historial, no en el resumen; desde ahí se puede corregir", async () => {
     await review();
     expect(screen.queryByRole("button", { name: "GESIMO" })).toBeNull();
     fireEvent.click(btn("Registrar 3 máquinas"));
     await screen.findByText("Conteo registrado");
     fireEvent.click(btn("Historial"));
     fireEvent.click(btn(/^Hoy, .*3 máquinas/));
-    fireEvent.click(btn("Corregir"));
-    expect(screen.getByLabelText("Resumen")).toBeTruthy();
     fireEvent.click(btn("GESIMO"));
     expect(screen.getByText("CitiZ")).toBeTruthy();
+    fireEvent.click(btn("Corregir"));
+    expect(screen.getByLabelText("Resumen")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "GESIMO" })).toBeNull();
   });
 
   it("un conteo nuevo igual al de la semana pasada no se borra ni se da por registrado", async () => {

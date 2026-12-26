@@ -375,8 +375,6 @@ export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, o
 export function Registered({ counts, extras, hidden, total, savedAt, fixing, byHand, onChange, onHome, onGoOn, onDiscard, onRegister, wa, onCopy, copied, onImage, imaged, unnamed, onName }) {
   const [edit, setEdit] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [view, setView] = useState("stock"); // solo cuando ya está registrado: antes, lo que toca es revisar
-  const gesimo = !!savedAt && !edit && view === "gesimo";
   const [seen, setSeen] = useState({}); // lo que se baja a 0 corrigiendo sigue a la vista hasta «Listo»
   const rows = stockRows(counts, extras, hidden).filter((r) => r.n > 0 || (edit && seen[r.key]));
   const groups = byModel(rows);
@@ -384,7 +382,7 @@ export function Registered({ counts, extras, hidden, total, savedAt, fixing, byH
   const pill = { gap: 6, height: 38, padding: "0 14px 0 11px", borderRadius: 99, fontSize: 14.5, fontWeight: 600 };
   return (
     <>
-      <Page label="Resumen" view={gesimo ? "gesimo" : "stock"} top={<>
+      <Page label="Resumen" top={<>
         <div className="flex items-center justify-between" style={{ height: 40 }}>
           {savedAt || fixing
             ? <Glass onClick={onHome} style={{ gap: 4, height: 40, padding: "0 16px 0 11px", fontSize: 14.5, fontWeight: 600 }}><CaretLeft size={14} weight="bold" /> Inicio</Glass>
@@ -406,14 +404,13 @@ export function Registered({ counts, extras, hidden, total, savedAt, fixing, byH
           </div>
           {savedAt && unnamed && <button onClick={onName} className="linkbtn" style={{ marginTop: 6, minHeight: 32, fontSize: 14.5, fontWeight: 600, color: C.accent }}>Está sin nombre, solo en este móvil. Poner nombre</button>}
         </div>
-        {savedAt && !edit && <ViewTabs view={view} onView={setView} />}
-        {!gesimo && <div className="flex items-center" style={{ gap: 8, padding: "0 2px 0 4px" }}>
+        <div className="flex items-center" style={{ gap: 8, padding: "0 2px 0 4px" }}>
           <b style={{ marginRight: "auto", fontSize: 15.5, fontWeight: 650, ...num }}>{nModels(groups.filter((g) => g.n).length)}</b>
           {edit
             ? <button onClick={() => { setEdit(false); setSeen({}); }} className="linkbtn flex items-center" style={{ ...pill, padding: "0 16px", ...DARK }}>Listo</button>
             : <button onClick={() => setEdit(true)} className="linkbtn flex items-center" style={{ ...pill, ...WHITE }}><PencilSimple size={16} weight="bold" />Corregir</button>}
           <button onClick={() => setAdding(true)} className="linkbtn flex items-center" style={{ ...pill, ...WHITE }}><Plus size={16} weight="bold" />Añadir</button>
-        </div>}
+        </div>
       </>} floor={savedAt ? (
         <div className="flex" style={{ gap: 9 }}>
           <Glass as="a" href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" aria-label="Enviar por WhatsApp" style={share}><WhatsappLogo size={22} />WhatsApp</Glass>
@@ -423,7 +420,7 @@ export function Registered({ counts, extras, hidden, total, savedAt, fixing, byH
       ) : (
         <Glass plum onClick={onRegister} disabled={!total && !fixing} style={{ width: "100%", height: 62, gap: 8, fontSize: 17, fontWeight: 650 }}><Check size={20} weight="bold" />{fixing ? "Registrar cambios" : `Registrar ${nMachines(total)}`}</Glass>
       )}>
-        {gesimo ? <GesimoList counts={counts} extras={extras} /> : <Models groups={groups} onChange={edit ? (r, d) => { setSeen((s) => ({ ...s, [r.key]: true })); onChange(r, d); } : null} />}
+        <Models groups={groups} onChange={edit ? (r, d) => { setSeen((s) => ({ ...s, [r.key]: true })); onChange(r, d); } : null} />
       </Page>
       {adding && <AddSheet hidden={hidden} onClose={() => setAdding(false)} onAdd={(t, n) => { setAdding(false); onChange(t, n); }} />}
     </>
