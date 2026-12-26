@@ -1,0 +1,118 @@
+// @ts-nocheck
+/* Piezas de la pantalla nueva del escáner (Yomer, 26 dic 2026): lista arriba con filas de dos alturas, cámara abajo y
+   botones redondos de cristal encima de la imagen. Solo la ven los móviles de Yomer hasta que la apruebe (ver useNewScreen). */
+import { useEffect, useRef, useState } from "react";
+import { Minus, Plus } from "@phosphor-icons/react";
+import { BRANDS, swatchFor, shortHash } from "../InventarioNespresso";
+import { MachineIcon } from "../machines";
+import { targetKey, targetLabel } from "./scanLogic";
+
+const INK = "#1E1A1D", MUTED = "#625A60", FAINT = "#8C8389", ACCENT = "#5E2750", LINE = "1px solid rgba(30,26,29,.07)";
+const GREEN = "#2E8B57";
+
+/* ¿pantalla nueva? "nueva" | "antigua", guardado por móvil. Sin nada guardado: nueva solo en los móviles de Yomer.
+   /demo/?pantalla=nueva (o antigua) lo cambia en cualquier móvil */
+export const SCREEN_KEY = "scan-demo-pantalla";
+const TESTERS = ["38ba2e4b1ff42cb1", "fb543fb0f549a783"]; // hash del id, como REGISTRAR_DEVICES: nunca el id
+export const setScreen = (v) => { localStorage.setItem(SCREEN_KEY, v); window.location.reload(); };
+export const useNewScreen = () => {
+  const [on] = useState(() => {
+    const u = new URL(window.location.href), q = u.searchParams.get("pantalla");
+    if (q === "nueva" || q === "antigua") {
+      localStorage.setItem(SCREEN_KEY, q);
+      u.searchParams.delete("pantalla");
+      window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+    }
+    return localStorage.getItem(SCREEN_KEY) === "nueva";
+  });
+  useEffect(() => {
+    const d = localStorage.getItem("conteo-dispositivo");
+    if (!d || localStorage.getItem(SCREEN_KEY)) return;
+    shortHash(d).then((h) => { if (TESTERS.includes(h)) setScreen("nueva"); }).catch(() => {});
+  }, []);
+  return [on, !!localStorage.getItem(SCREEN_KEY)];
+};
+
+/* medidas de la cámara: el recuadro de lectura va arriba y los botones debajo. El vídeo se coloca con su centro en el centro
+   del recuadro, así se lee la misma zona de la imagen, y del mismo tamaño, que en la pantalla de antes */
+export const useCamLayout = () => {
+  const read = () => (window.innerHeight < 700 ? { h: 262, top: 44, d: 92, bottom: 30 } : { h: 318, top: 50, d: 104, bottom: 40 });
+  const [m, setM] = useState(read);
+  useEffect(() => { const f = () => setM(read()); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  const boxH = 92, mid = m.top + boxH / 2, half = m.h - mid;
+  return { ...m, video: { top: mid - half, height: half * 2 }, box: { w: 0.92, h: boxH / (half * 2) }, cardBottom: m.bottom + m.d + 8 };
+};
+
+/* botón de cristal con canto: brillo fino en dos esquinas y borde más claro, como una lente. Solo CSS que Safari entiende */
+const ALL = { position: "absolute", inset: 0, borderRadius: 999, pointerEvents: "none" };
+const RIM = "conic-gradient(from 315deg, #fff 0deg, rgba(255,255,255,.95) 35deg, rgba(255,255,255,.18) 85deg, rgba(255,255,255,.25) 120deg, #fff 172deg, rgba(255,255,255,.9) 200deg, rgba(255,255,255,.18) 255deg, rgba(255,255,255,.3) 300deg, #fff 360deg)";
+const HOLE = "radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1.4px))";
+export function Lens({ size, plum = false, dark = false, pressed = false, className = "", style = {}, children, ...rest }) {
+  const edge = "radial-gradient(closest-side, transparent calc(100% - 11px), #000 calc(100% - 6px))";
+  return (
+    <button {...rest} className={`flex items-center justify-center flex-shrink-0 ${className}`}
+      style={{ position: "relative", width: size, height: size, borderRadius: 999, color: "#fff", transform: pressed ? "scale(.94)" : "none", transition: "transform .1s",
+        boxShadow: "0 10px 28px rgba(20,12,18,.34), 0 2px 5px rgba(20,12,18,.18)", ...style }}>
+      <span style={{ ...ALL, WebkitBackdropFilter: "blur(5px) saturate(170%)", backdropFilter: "blur(5px) saturate(170%)", transition: "background .1s",
+        background: plum
+          ? (pressed ? "rgba(74,28,63,.82)" : "radial-gradient(circle at 50% 45%, rgba(112,44,98,.60), rgba(126,58,112,.50) 70%, rgba(170,104,156,.46))")
+          : dark ? "rgba(20,17,20,.34)" : "radial-gradient(circle at 50% 45%, rgba(255,255,255,.10), rgba(255,255,255,.14) 70%, rgba(255,255,255,.30))" }} />
+      {plum && <span style={{ ...ALL, WebkitBackdropFilter: "brightness(1.22) saturate(115%)", backdropFilter: "brightness(1.22) saturate(115%)", WebkitMaskImage: edge, maskImage: edge }} />}
+      <span style={{ ...ALL, boxShadow: "inset 2px 3px 5px -2px rgba(255,255,255,.75), inset -2px -3px 5px -2px rgba(255,255,255,.55), inset 0 0 10px rgba(255,255,255,.14), inset 0 -9px 14px -10px rgba(170,205,255,.45), inset 0 9px 14px -10px rgba(255,205,230,.4)" }} />
+      <span style={{ ...ALL, background: RIM, WebkitMaskImage: HOLE, maskImage: HOLE }} />
+      <span className="flex" style={{ position: "relative", filter: "drop-shadow(0 1px 2px rgba(0,0,0,.45))" }}>{children}</span>
+    </button>
+  );
+}
+
+const Dot = ({ name }) => <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 99, flexShrink: 0, background: swatchFor(name) || "#DCD6CF", boxShadow: "inset 0 0 0 1.5px rgba(0,0,0,.22)" }} />;
+const step = { width: 40, height: 40, borderRadius: 999, background: "#fff", border: "1px solid rgba(30,26,29,.12)", color: INK, flexShrink: 0 };
+
+/* lo escaneado: modelo en grande, marca y color debajo, cantidad a la derecha. Tocar una fila abre − y + para corregirla */
+export function ScanList({ rows, total, cajas, note, hl, onChange, card }) {
+  const [edit, setEdit] = useState(null);
+  const boxRef = useRef(null);
+  // la última leída va la primera: volver arriba para que se vea, y cerrar la corrección
+  useEffect(() => { if (hl) { boxRef.current?.scrollTo({ top: 0 }); setEdit(null); } }, [hl]);
+  return (
+    <section aria-label="Escaneado" className="flex flex-col" style={{ ...card, flex: 1, minHeight: 0, overflow: "hidden" }}>
+      <div style={{ padding: "10px 14px 8px", borderBottom: LINE }}>
+        <div className="flex items-baseline justify-between" style={{ gap: 8 }}>
+          <h2 style={{ fontSize: 15, fontWeight: 650, color: INK, fontVariantNumeric: "tabular-nums" }}>{total} {cajas(total)}</h2>
+          {rows.length > 0 && <span style={{ fontSize: 13.5, color: MUTED }}>{rows.length} {rows.length === 1 ? "modelo" : "modelos"}</span>}
+        </div>
+        {note && <p style={{ fontSize: 12.5, color: MUTED, marginTop: 2 }}>{note}</p>}
+      </div>
+      <div ref={boxRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
+        {!rows.length && <p style={{ fontSize: 14.5, color: MUTED, padding: 14, lineHeight: 1.45 }}>Todavía nada. Cada caja leída aparece aquí.</p>}
+        {rows.map((r, i) => {
+          const key = targetKey(r), lit = hl?.key === key, open = edit === key, brand = BRANDS.find((b) => b.id === r.brand)?.label || r.brand;
+          return (
+            <div key={key} className={`flex items-center${lit ? " sd-hl" : ""}`} style={{ gap: 10, padding: "0 14px", minHeight: 57, borderTop: i ? LINE : "none", borderRadius: 0, "--hl": lit && hl.isNew ? "rgba(94,39,80,.12)" : "rgba(46,139,87,.16)" }}>
+              <button onClick={() => setEdit(open ? null : key)} aria-expanded={open} aria-label={`${targetLabel(r)}: ${r.n}. Tocar para corregir`} className="flex items-center" style={{ flex: 1, minWidth: 0, gap: 12, textAlign: "left", padding: "6px 0" }}>
+                <span className="flex items-center justify-center flex-shrink-0" style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", border: LINE }}>
+                  <MachineIcon model={r.model} color={r.color} tint={swatchFor(r.color) || "#E8E3DD"} size={38} />
+                </span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span className="flex items-center" style={{ gap: 8, fontSize: 17, fontWeight: 650, lineHeight: 1.2, color: INK }}>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.model}</span>
+                    {lit && <span key={hl.at} className="sd-in" style={{ fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "1px 8px", flexShrink: 0, background: hl.isNew ? ACCENT : GREEN, color: "#fff" }}>{hl.isNew ? "Nuevo" : "+1"}</span>}
+                  </span>
+                  <span className="flex items-center" style={{ gap: 6, fontSize: 14, color: MUTED, marginTop: 2, whiteSpace: "nowrap" }}>{brand}{r.color && <><span style={{ color: FAINT }}>·</span><Dot name={r.color} /><span style={{ color: INK, fontWeight: 550, overflow: "hidden", textOverflow: "ellipsis" }}>{r.color}</span></>}</span>
+                </span>
+                {!open && <span style={{ fontSize: 22, fontWeight: 650, color: INK, fontVariantNumeric: "tabular-nums" }}>{r.n}</span>}
+              </button>
+              {open && (
+                <span className="sd-in flex items-center flex-shrink-0" style={{ gap: 6 }}>
+                  <button aria-label={`Quitar una ${targetLabel(r)}`} onClick={() => onChange(r, -1)} className="flex items-center justify-center" style={step}><Minus size={16} weight="bold" /></button>
+                  <span style={{ minWidth: 30, textAlign: "center", fontSize: 22, fontWeight: 650, color: INK, fontVariantNumeric: "tabular-nums" }}>{r.n}</span>
+                  <button aria-label={`Añadir una ${targetLabel(r)}`} onClick={() => onChange(r, 1)} className="flex items-center justify-center" style={step}><Plus size={16} weight="bold" /></button>
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

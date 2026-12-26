@@ -8,7 +8,7 @@ import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 import zbarUrl from "@undecaf/zbar-wasm/dist/zbar.wasm?url";
 import {
   Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus, CaretLeft, CaretRight, PencilSimple,
-  SpeakerHigh, SpeakerSlash, Plus,
+  SpeakerHigh, SpeakerSlash, Plus, DotsThree,
 } from "@phosphor-icons/react";
 import { CATEGORIES, BRANDS, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_KEY, shortHash } from "../InventarioNespresso";
 import { MachineIcon, MACHINE_CSS, preloadMachines } from "../machines";
@@ -20,6 +20,7 @@ import {
 import { makeBoxReader } from "./boxReader";
 import { makeHelper } from "./readerHelper";
 import { loadZbar, readZbar } from "./zbar";
+import { Lens, ScanList, setScreen, useCamLayout, useNewScreen } from "./pantallaNueva";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
 const ZX = { locateFile: (p, prefix) => (p.endsWith(".wasm") ? wasmUrl : prefix + p) };
@@ -190,6 +191,12 @@ function Dot({ name, size = 14 }) {
 const brandLabel = (id) => BRANDS.find((b) => b.id === id)?.label || id;
 
 export default function ScanDemo() {
+  const [nueva, canSwitch] = useNewScreen(); // pantalla nueva (26 dic): de momento solo en los móviles de Yomer
+  const camBox = useCamLayout();
+  const box = nueva ? camBox.box : BOX, boxRef = useRef(box);
+  boxRef.current = box;
+  const [menu, setMenu] = useState(false); // «…» de la pantalla nueva
+  const verb = nueva ? "Añadir" : "Sumar";
   const [local, setLocal] = useState(() => load(CODES_KEY, {}));
   const [shared, setShared] = useState(() => load(SHARED_KEY, {}));
   const [pending, setPending] = useState(() => load(PENDING_KEY, []));
@@ -547,7 +554,7 @@ export default function ScanDemo() {
           const vw = v.videoWidth, vh = v.videoHeight, cw = view.clientWidth, ch = view.clientHeight;
           const s = Math.max(cw / vw, ch / vh);
           const ox = (vw * s - cw) / 2, oy = (vh * s - ch) / 2;
-          const bw = cw * BOX.w, bh = ch * BOX.h, bx = (cw - bw) / 2, by = (ch - bh) / 2;
+          const bw = cw * boxRef.current.w, bh = ch * boxRef.current.h, bx = (cw - bw) / 2, by = (ch - bh) / 2;
           const sx = (bx + ox) / s, sy = (by + oy) / s, sw = bw / s, sh = bh / s;
           const area = { sx, sy, sw, sh, fx: Math.max(0, ox / s), fw: Math.round(Math.min(vw, cw / s)) };
           reader.grab(v, area);
@@ -697,6 +704,12 @@ export default function ScanDemo() {
   const total = tallyTotal(tally);
   const leaveOkRef = useRef(false);
   const goBack = () => { leaveOkRef.current = true; document.querySelector('a[href="../"]')?.click(); };
+  const onBack = (e) => {
+    // con cajas sin sumar, primero preguntar (22 dic: Carlos no sabía si su conteo se había perdido)
+    if (total > 0 && !leaveOkRef.current) { e.preventDefault(); arm(false); setLeaving(true); return; }
+    // venimos de la app: atrás del navegador la recupera al instante (sin recargar)
+    try { if (window.history.length > 1 && document.referrer && new URL(document.referrer).origin === window.location.origin && !new URL(document.referrer).pathname.includes("/demo/")) { e.preventDefault(); window.history.back(); } } catch {}
+  };
   const barOn = total > 0 && !sending && !leaving && !discarding && !unknown && !typing;
   /* «Descartar escaneos» (Yomer, 22 dic): borra solo las cajas del escáner, nunca el conteo de la app. Desde la lista se
      puede deshacer; al salir no (ya se confirmó con el número de cajas) */
@@ -730,132 +743,32 @@ export default function ScanDemo() {
   // versión nueva publicada: recarga sola al volver a la página, pero nunca leyendo una caja, con una hoja
   // abierta o con la cámara funcionando (recargar puede volver a pedir permiso de cámara en iOS)
   const camLive = () => { const tr = streamRef.current?.getVideoTracks()[0]; return !!tr && tr.readyState === "live"; };
-  const updBusy = !!(armed || unknown || sending || leaving || discarding || typing || showCodes || showHard || bigImg || toast || known || flash);
+  const updBusy = !!(armed || unknown || sending || leaving || discarding || typing || showCodes || showHard || menu || bigImg || toast || known || flash);
   const updBusyRef = useRef(updBusy);
   updBusyRef.current = updBusy;
   useEffect(() => { setUpdateBusy(() => updBusyRef.current || camLive()); }, []);
   useEffect(() => { if (!updBusy && !camLive()) updateWhenFree(); }, [updBusy, cam]);
 
-  const boxStyle = { left: `${(1 - BOX.w) * 50}%`, top: `${(1 - BOX.h) * 50}%`, width: `${BOX.w * 100}%`, height: `${BOX.h * 100}%` };
+  const boxStyle = { left: `${(1 - box.w) * 50}%`, top: `${(1 - box.h) * 50}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` };
   const cornerColor = flash ? (flash.ok ? "#7FD3A1" : "#F2C46B") : unknown ? "#F2C46B" : armed ? "#E2B9D4" : "rgba(255,255,255,.9)";
+  /* pulsar para leer. Se captura el dedo: si se desliza, sigue leyendo hasta soltar */
+  const holdProps = {
+    onPointerDown: (e) => {
+      e.preventDefault();
+      if (e.isPrimary === false) return; // un segundo dedo mientras el primero sigue pulsando no vuelve a armar
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+      if (!unknown) arm(true);
+    },
+    onPointerUp: (e) => { if (e.isPrimary !== false) arm(false); },
+    onPointerCancel: (e) => { if (e.isPrimary !== false) arm(false); },
+    onLostPointerCapture: (e) => { if (e.isPrimary !== false) arm(false); },
+    onContextMenu: (e) => e.preventDefault(),
+  };
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
-  return (
-    <div className="relative" onContextMenu={(e) => { if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); }}
-      style={{ minHeight: "100%", background: C.bg, color: C.ink, paddingBottom: total > 0 ? 110 : 48, overflow: "hidden", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
-      <style>{CSS + MACHINE_CSS + "input, textarea { -webkit-user-select: text; user-select: text }"}</style>
-      {/* manchas suaves detrás, como en la app */}
-      <div aria-hidden="true" className="pointer-events-none" style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
-        <div style={{ position: "absolute", width: 520, height: 520, left: -220, top: 340, background: "radial-gradient(closest-side, rgba(201,163,188,0.5) 0%, rgba(201,163,188,0.5) 32%, rgba(201,163,188,0.250) 66%, rgba(201,163,188,0) 100%)" }} />
-        <div style={{ position: "absolute", width: 480, height: 480, right: -230, top: `calc(55% - 80px)`, background: "radial-gradient(closest-side, rgba(227,198,166,0.55) 0%, rgba(227,198,166,0.55) 32%, rgba(227,198,166,0.275) 66%, rgba(227,198,166,0) 100%)" }} />
-      </div>
-
-      <div className="relative" style={{ maxWidth: 480, margin: "0 auto", padding: "14px 16px 0" }}>
-        {/* cabecera como la de la app: marca, total grande en Fraunces y una pastilla */}
-        <header style={{ marginBottom: 10 }}>
-          <div className="flex items-center justify-between" style={{ gap: 8 }}>
-            <div className="flex items-center" style={{ gap: 8 }}>
-              <TallyMark size={24} ink={C.ink} slash={C.accent} />
-              <span style={{ fontFamily: SANS, fontSize: 15, fontWeight: 700, letterSpacing: "0.14em", lineHeight: 1 }}>STOCKITO</span>
-            </div>
-            <a href="../" onClick={(e) => {
-              // con cajas sin sumar, primero preguntar (22 dic: Carlos no sabía si su conteo se había perdido)
-              if (total > 0 && !leaveOkRef.current) { e.preventDefault(); arm(false); setLeaving(true); return; }
-              // venimos de la app: atrás del navegador la recupera al instante (sin recargar)
-              try { if (window.history.length > 1 && document.referrer && new URL(document.referrer).origin === window.location.origin && !new URL(document.referrer).pathname.includes("/demo/")) { e.preventDefault(); window.history.back(); } } catch {}
-            }} className="flex items-center" style={{ height: 30, gap: 4, padding: "0 12px 0 8px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: C.ink, background: "rgba(255,255,255,.6)", border: "1px solid rgba(30,26,29,.1)" }}>
-              <CaretLeft size={12} weight="bold" /> Volver
-            </a>
-          </div>
-          <div className="flex items-baseline" style={{ gap: 8, marginTop: 6 }}>
-            <span style={{ fontFamily: SERIF, fontSize: 46, fontWeight: 500, fontVariationSettings: "'SOFT' 100", lineHeight: 0.85, letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums" }}>{registering ? cov.done : total}</span>
-            <span style={{ fontFamily: SERIF, fontSize: 16, fontWeight: 500, fontStyle: "italic", fontVariationSettings: "'SOFT' 100" }}>{registering ? `de ${cov.total} modelos registrados` : cajas(total)}</span>
-          </div>
-          {!registering && prevText && <p style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>{prevText}</p>}
-          {registering && (
-            <div aria-hidden="true" style={{ height: 5, borderRadius: 3, background: "rgba(30,26,29,.08)", marginTop: 12, overflow: "hidden" }}>
-              <div style={{ width: `${cov.total ? (cov.done / cov.total) * 100 : 0}%`, height: "100%", background: C.accent, borderRadius: 3, transition: "width .3s" }} />
-            </div>
-          )}
-        </header>
-
-        {/* Contar / Registrar modelo */}
-        {canRegister && <div role="tablist" aria-label="Modo" className="flex" style={{ padding: 4, gap: 4, borderRadius: 999, marginBottom: 12, ...WHITE_GLASS, background: "rgba(255,255,255,.55)" }}>
-          {[["contar", "Contar cajas"], ["registrar", "Registrar modelo"]].map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={mode === id} onClick={() => { arm(false); setMode(id); }} className="flex-1"
-              style={{ borderRadius: 999, padding: "9px 10px", fontSize: 14, fontWeight: 600, color: mode === id ? C.ink : C.muted, background: mode === id ? "#fff" : "transparent", boxShadow: mode === id ? "0 1px 4px rgba(30,26,29,.12)" : "none", transition: "background .15s" }}>{label}</button>
-          ))}
-        </div>}
-
-        {/* visor */}
-        <div className="relative">
-        <div ref={viewRef} className="relative overflow-hidden" style={{ height: 230, borderRadius: 22, transition: "background .2s", ...(cam === "on" ? { background: "#141114", boxShadow: "0 10px 30px rgba(30,26,29,.18)" } : GLASS_CARD) }}>
-          <video ref={videoRef} playsInline muted className="absolute inset-0 w-full h-full" style={{ objectFit: "cover", opacity: cam === "on" ? 1 : 0, transition: "opacity .3s" }} />
-          {cam === "on" && (
-            <>
-              {/* oscurece fuera del recuadro */}
-              <div className="absolute pointer-events-none" style={{ ...boxStyle, borderRadius: 14, boxShadow: `0 0 0 2000px rgba(20,17,20,${armed ? ".58" : ".42"})`, transition: "box-shadow .15s" }} />
-              {!armed && !flash && (
-                <div aria-hidden="true" className="absolute pointer-events-none flex items-stretch justify-center" style={{ ...boxStyle, padding: "14px 9%", gap: 0, opacity: 0.2 }}>
-                  {GHOST_BARS.map((w, i) => <span key={i} style={{ flex: w, background: i % 2 ? "transparent" : "#fff" }} />)}
-                </div>
-              )}
-              {/* esquinas */}
-              <div className="absolute pointer-events-none" style={boxStyle}>
-                {[["left", "top"], ["right", "top"], ["left", "bottom"], ["right", "bottom"]].map(([x, y]) => (
-                  <span key={x + y} className="absolute" style={{ [x]: -2, [y]: -2, width: 30, height: 30, borderColor: cornerColor, borderStyle: "solid", borderWidth: 0, [`border${cap(x)}Width`]: 4, [`border${cap(y)}Width`]: 4, [`border${cap(y)}${cap(x)}Radius`]: 14, transition: "border-color .15s" }} />
-                ))}
-                {armed && <span className="sd-sweep absolute" style={{ left: "4%", right: "4%", height: 2, borderRadius: 2, background: "#E2B9D4", boxShadow: "0 0 12px 2px rgba(226,185,212,.8)" }} />}
-              </div>
-              {flash && (
-                /* caja leída: destello, tarjeta centrada que sale con rebote, la máquina se dibuja y se colorea, y un «+1» que se estampa.
-                   Código nuevo: la «?» tiembla. Dura ~2,2 s (Yomer, 21 dic: 1,3 s no daba tiempo a leerla) sin frenar a quien escanea muchas seguidas (Yomer, 21 dic) */
-                <>
-                  <div key={`t${flash.key}`} className="sd-tint absolute inset-0 pointer-events-none" style={{ background: flash.ok ? "rgba(46,139,87,.38)" : "rgba(201,138,27,.32)" }} />
-                  <span key={`r${flash.key}`} className="sd-burst absolute pointer-events-none" style={{ left: "50%", top: "50%", width: 120, height: 120, borderRadius: 999, border: `3px solid ${flash.ok ? "#7FD3A1" : "#F2C46B"}` }} />
-                </>
-              )}
-              {/* arriba: linterna y cerrar */}
-              <div className="absolute flex" style={{ top: 10, right: 10, gap: 8 }}>
-                {hasTorch && (
-                  <button onClick={cycleTorch} aria-label={`Linterna: ${{ auto: "automática, se enciende si está oscuro", fija: "siempre encendida", no: "apagada" }[torchMode]}. Tocar para cambiar`} className="flex items-center justify-center"
-                    style={{ height: 40, gap: 5, padding: "0 12px 0 10px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: torchMode === "fija" ? C.ink : "#fff", ...(torchMode === "fija" ? { background: "#FFE9A8" } : DARK_GLASS) }}>
-                    <Flashlight size={18} weight={torchMode === "fija" ? "fill" : "regular"} style={{ opacity: torchMode === "no" ? 0.5 : 1 }} />
-                    {{ auto: "Auto", fija: "Siempre", no: "Apagada" }[torchMode]}
-                  </button>
-                )}
-                {/* prueba de lente (22 dic): solo en los móviles de Yomer (la lista de lecturas solo carga para él) */}
-                {hardOk && lensChoice && (
-                  <button onClick={toggleLens} aria-label={`Lente: ${lens === "auto" ? "automática (iOS elige)" : "principal fija"}. Tocar para cambiar`}
-                    className="flex items-center justify-center" style={{ height: 40, padding: "0 12px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: "#fff", ...DARK_GLASS }}>
-                    {lens === "auto" ? "Lente auto" : "Lente 1×"}
-                  </button>
-                )}
-                <button onClick={toggleSound} aria-label={sound ? "Sonido activado, suena también en silencio. Tocar para quitarlo" : "Sonido quitado. Tocar para activarlo"} aria-pressed={sound}
-                  className="flex items-center justify-center" style={{ width: 40, height: 40, borderRadius: 999, color: "#fff", ...DARK_GLASS }}>
-                  {sound ? <SpeakerHigh size={18} /> : <SpeakerSlash size={18} style={{ opacity: 0.6 }} />}
-                </button>
-                <button onClick={stopCam} aria-label="Cerrar cámara" className="flex items-center justify-center" style={{ width: 40, height: 40, borderRadius: 999, color: "#fff", ...DARK_GLASS }}><X size={18} weight="bold" /></button>
-              </div>
-              <p className="absolute left-0 right-0 text-center pointer-events-none" style={{ bottom: 14, color: "#fff", fontSize: 13, opacity: flash ? 0 : 0.92, transition: "opacity .15s", textShadow: "0 1px 6px rgba(0,0,0,.5)" }}>
-                {armed ? "Leyendo…" : "Acerca el móvil: que el código llene el recuadro"}
-              </p>
-            </>
-          )}
-          {cam !== "on" && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: 20, gap: 12, color: C.ink }}>
-              <div className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, background: C.accentSoft, color: C.accent }}><Barcode size={28} /></div>
-              {cam === "error" ? <p style={{ fontSize: 14, maxWidth: 300, color: C.muted }}>{camErr}</p>
-                : <p style={{ fontSize: 14.5, maxWidth: 280, color: C.muted, lineHeight: 1.4 }}>{registering ? "Escanea una caja y elige qué modelo y color es. No suma nada al conteo." : "Escanea cada caja y suma una al modelo y color que toque."}</p>}
-              <button onClick={startCam} disabled={cam === "starting"} style={{ background: C.accent, color: "#fff", borderRadius: 999, padding: "12px 24px", fontWeight: 600, fontSize: 15, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.3)" }}>
-                {cam === "starting" ? "Abriendo cámara…" : cam === "error" ? "Probar otra vez" : registering ? "Abrir cámara" : "Escanear cajas"}
-              </button>
-            </div>
-          )}
-        </div>
         {/* tarjeta de lectura: fuera del visor para poder ser más grande que él (Yomer, 21 dic: que se lean bien
             modelo, marca y color, cada uno en su sitio, para pillar de un vistazo un color o una marca equivocados) */}
-        {cam === "on" && flash && (() => {
+  const flashCard = (place) => {
           const sw = flash.ok ? swatchFor(flash.t?.color) : null;
           const light = !sw || /^#(f|e)/i.test(sw); // colores casi blancos: franja piedra para que se vea
           const band = flash.ok ? (light ? "#DDD6CE" : sw) : "#F2C46B";
@@ -863,7 +776,7 @@ export default function ScanDemo() {
           return (
             /* mismo tamaño y sitio que el visor (Yomer, 22 dic: sin doble fondo; arriba se sigue leyendo «N cajas»):
                foto y modelo arriba, marca y color en una fila, separados */
-            <div key={flash.key} className="sd-card2 absolute pointer-events-none flex flex-col" style={{ left: 0, right: 0, top: 0, height: 230, zIndex: 30, borderRadius: 22, background: "rgba(255,255,255,.98)", boxShadow: "0 10px 30px rgba(30,26,29,.18)", padding: "0 18px 12px", overflow: "hidden" }}>
+            <div key={flash.key} className="sd-card2 absolute pointer-events-none flex flex-col" style={{ left: 0, right: 0, ...place, height: 230, zIndex: 30, borderRadius: 22, background: "rgba(255,255,255,.98)", boxShadow: "0 10px 30px rgba(30,26,29,.18)", padding: "0 18px 12px", overflow: "hidden" }}>
               {/* franja del color de la máquina (Yomer, 22 dic: ayuda a ver el color de un vistazo) */}
               <div style={{ height: 18, margin: "0 -18px 12px", background: band }} />
               <div className="flex items-center" style={{ gap: 14, flex: 1, minHeight: 0 }}>
@@ -895,86 +808,10 @@ export default function ScanDemo() {
               {flash.ok && !flash.text && <span className="sd-stamp absolute" style={{ top: 28, right: 12, borderRadius: 999, padding: "5px 13px", background: "#2E8B57", color: "#fff", fontWeight: 800, fontSize: 20, boxShadow: "0 3px 10px rgba(0,0,0,.2)" }}>+1</span>}
             </div>
           );
-        })()}
-        </div>
+  };
 
-        {/* mandos: escribir · disparador · deshacer */}
-        {cam === "on" && (
-          <div className="flex items-center justify-between" style={{ marginTop: 10, padding: "0 10px" }}>
-            <button onClick={() => setTyping(true)} aria-label="Escribir código" className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: C.ink, ...WHITE_GLASS }}><Keyboard size={22} /></button>
-            {/* zona de pulsar: botón + etiqueta y bastante margen a los lados (Yomer, 21 dic: con el dedo un poco fuera, iOS
-                seleccionaba «Mantén pulsado» y sacaba Copiar/Traducir). Se captura el dedo: si se desliza, sigue leyendo hasta soltar. */}
-            <div className="flex flex-col items-center justify-center"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                if (e.isPrimary === false) return; // un segundo dedo mientras el primero sigue pulsando no vuelve a armar
-                try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-                if (!unknown) arm(true);
-              }}
-              onPointerUp={(e) => { if (e.isPrimary !== false) arm(false); }}
-              onPointerCancel={(e) => { if (e.isPrimary !== false) arm(false); }}
-              onLostPointerCapture={(e) => { if (e.isPrimary !== false) arm(false); }}
-              onContextMenu={(e) => e.preventDefault()}
-              style={{ flex: 1, alignSelf: "stretch", margin: "-10px 8px", padding: "10px 0", gap: 6, touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", cursor: "pointer" }}>
-              <button
-                tabIndex={-1}
-                aria-label="Mantén pulsado para leer" aria-pressed={armed}
-                className={`flex items-center justify-center ${armed ? "sd-ring" : ""}`}
-                style={{ width: 84, height: 84, borderRadius: 999, background: "#fff", padding: 5, boxShadow: "0 4px 16px rgba(30,26,29,.18)", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
-                <span className="flex items-center justify-center w-full h-full" style={{ borderRadius: 999, background: armed ? "#3F1A36" : C.accent, color: "#fff", transform: armed ? "scale(.9)" : "none", transition: "transform .1s, background .1s", boxShadow: "inset 0 1px 0 rgba(255,255,255,.25)" }}>
-                  <Barcode size={32} weight={armed ? "bold" : "regular"} />
-                </span>
-              </button>
-              <span style={{ fontSize: 12.5, fontWeight: 600, color: armed ? C.accent : C.muted }}>{armed ? "Suelta para parar" : "Mantén pulsado"}</span>
-            </div>
-            <button onClick={() => { if (last) { undoOne(last); setToast(null); } }} disabled={!last || registering} aria-label="Deshacer la última caja"
-              className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: last && !registering ? C.ink : "#B8B0B5", visibility: registering ? "hidden" : "visible", ...WHITE_GLASS }}><ArrowCounterClockwise size={22} /></button>
-          </div>
-        )}
-        {/* sin «Última: …» (Yomer, 22 dic): la última ya va la primera de la lista, resaltada */}
-        {cam !== "on" && (
-          <div className="flex justify-end" style={{ marginTop: 10 }}>
-            <button onClick={() => setTyping(true)} className="flex items-center" style={{ gap: 6, fontSize: 13, color: C.muted, padding: "6px 4px" }}><Keyboard size={16} /> Escribir código</button>
-          </div>
-        )}
-
-        {registering && <RegisterCard cov={cov} recent={recent} hl={hl} />}
-
-        {/* lo escaneado */}
-        {/* sin el total grande (Yomer, 22 dic: «dice 35 dos veces»; ya está arriba y en la barra) */}
-        {!registering && <section style={{ marginTop: 10, padding: "12px 16px 14px", ...GLASS_CARD }}>
-          <div className="flex items-baseline justify-between" style={{ marginBottom: rows.length ? 4 : 0 }}>
-            <h2 style={{ fontSize: 12, fontWeight: 650, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em" }}>Escaneado</h2>
-            {rows.length > 0 && <span style={{ fontSize: 12.5, color: C.faint }}>{rows.length} {rows.length === 1 ? "modelo" : "modelos"}</span>}
-          </div>
-          {!rows.length && <p style={{ fontSize: 14, color: C.faint, marginTop: 4 }}>Todavía nada. Cada caja leída aparece aquí.</p>}
-          {rows.map((r) => {
-            const key = targetKey(r), lit = hl && !registering && hl.key === key;
-            return (
-              <div key={key} ref={lit ? hlRowRef : null} className={`flex items-center justify-between${lit ? " sd-hl" : ""}`}
-                style={{ padding: lit ? "8px 8px" : "8px 0", margin: lit ? "0 -8px" : 0, borderTop: "1px solid rgba(30,26,29,.07)", gap: 10, "--hl": lit && hl.isNew ? "rgba(94,39,80,.12)" : "rgba(46,139,87,.16)" }}>
-                <span className="flex items-center" style={{ gap: 10, minWidth: 0 }}>
-                  <Dot name={r.color} />
-                  <span style={{ fontSize: 15 }}>{r.model} <span style={{ color: C.muted }}>· {brandLabel(r.brand)}{r.color ? ` · ${r.color}` : ""}</span></span>
-                  {lit && <span key={hl.at} className="sd-in" style={{ fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "2px 8px", flexShrink: 0, ...(hl.isNew ? { background: C.accent, color: "#fff" } : { background: "#2E8B57", color: "#fff" }) }}>{hl.isNew ? "Nuevo" : "+1"}</span>}
-                </span>
-                <span className="flex items-center flex-shrink-0" style={{ gap: 10 }}>
-                  <button aria-label={`Quitar una ${targetLabel(r)}`} onClick={() => setTally((p) => bump(p, r, -1))} className="flex items-center justify-center" style={{ width: 32, height: 32, borderRadius: 999, color: C.muted, ...WHITE_GLASS }}><Minus size={14} weight="bold" /></button>
-                  <span style={{ minWidth: 22, textAlign: "right", fontWeight: 650, fontVariantNumeric: "tabular-nums", fontSize: 16 }}>{r.n}</span>
-                </span>
-              </div>
-            );
-          })}
-          {!!rows.length && (
-            <>
-              <div className="flex justify-center" style={{ gap: 18, marginTop: 14 }}>
-                <button onClick={copy} className="flex items-center" style={{ gap: 6, fontSize: 13.5, color: C.muted, padding: 4 }}>{copied ? <Check size={15} weight="bold" /> : <Copy size={15} />} {copied ? "Copiado" : "Copiar"}</button>
-                <button onClick={() => { arm(false); setDiscarding("stay"); }} className="flex items-center" style={{ gap: 6, fontSize: 13.5, color: C.muted, padding: 4 }}><Trash size={15} /> Descartar escaneos</button>
-              </div>
-            </>
-          )}
-        </section>}
-
+  /* lo que comparten la pantalla de siempre y la nueva: secciones de quien gestiona códigos, avisos y hojas */
+  const adminSections = (<>
         {/* códigos por aprobar: los enseñan móviles que no son de Carlos ni de Yomer; solo Yomer los ve (22 dic) */}
         {propsOk && props && props.length > 0 && (
           <section style={{ marginTop: 14 }}>
@@ -1160,9 +997,8 @@ export default function ScanDemo() {
             </div>
           )}
         </section>
-        {!registering && <p style={{ fontSize: 12, color: C.faint, marginTop: 14, lineHeight: 1.5 }}>Prototipo. Lo escaneado no entra en tu conteo hasta que pulses «Sumar al conteo».</p>}
-      </div>
-
+  </>);
+  const notices = (<>
       {known && !unknown && (
         <div className="fixed left-0 right-0 flex justify-center" style={{ bottom: 16, zIndex: 50, padding: "0 12px" }}>
           <div key={known.key} role="status" className="sd-in w-full" style={{ maxWidth: 440, padding: 14, ...GLASS_CARD, background: "rgba(255,255,255,.88)", borderRadius: 26, boxShadow: "inset 0 1px 0 #fff, 0 12px 34px rgba(30,26,29,.18)" }}>
@@ -1189,7 +1025,7 @@ export default function ScanDemo() {
       )}
 
       {toast && (
-        <div className="fixed left-0 right-0 flex justify-center" style={{ bottom: barOn ? 92 : 20, zIndex: 50, padding: "0 16px" }}>
+        <div className="fixed left-0 right-0 flex justify-center" style={{ bottom: nueva ? "calc(78px + env(safe-area-inset-bottom))" : barOn ? 92 : 20, zIndex: 50, padding: "0 16px" }}>
           <div role="status" className="sd-in flex items-center" style={{ gap: 12, color: "#fff", borderRadius: 999, padding: "8px 8px 8px 18px", fontSize: 15, fontWeight: 500, ...INK_GLASS }}>
             <span>{toast.text}</span>
             {toast.action ? <button onClick={() => { const a = toast.action; setToast(null); a.run(); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}>{(() => { const I = toast.action.icon || PencilSimple; return <I size={14} weight="bold" />; })()} {toast.action.label}</button>
@@ -1198,6 +1034,315 @@ export default function ScanDemo() {
         </div>
       )}
 
+  </>);
+  const sheets = (<>
+      {leaving && (
+        <BottomSheet onClose={() => setLeaving(false)} label={nueva ? "Cajas sin añadir" : "Cajas sin sumar"}>
+          <h2 style={{ fontFamily: SERIF, fontSize: 26, fontWeight: 600, lineHeight: 1.15, marginTop: 6 }}>Tienes {total} {cajas(total)} sin {nueva ? "añadir" : "sumar"}</h2>
+          <p style={{ fontSize: 15, color: C.muted, marginTop: 8, lineHeight: 1.45 }}>Están guardadas en este móvil y no se pierden, pero todavía no están en tu conteo.</p>
+          <button onClick={() => { setLeaving(false); setSending(true); }} className="w-full flex items-center justify-center" style={{ marginTop: 18, gap: 8, borderRadius: 999, padding: "15px 16px", background: C.accent, color: "#fff", fontWeight: 650, fontSize: 16, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.28)" }}>{verb} {total} al conteo <ArrowRight size={18} weight="bold" /></button>
+          <button onClick={() => setLeaving(false)} className="w-full" style={{ marginTop: 10, borderRadius: 999, padding: "14px 16px", fontWeight: 600, fontSize: 16, color: C.ink, ...WHITE_GLASS }}>Seguir escaneando</button>
+          <button onClick={() => { setLeaving(false); goBack(); }} className="w-full" style={{ marginTop: 6, padding: "12px 16px", fontSize: 14.5, color: C.muted }}>Salir sin {nueva ? "añadir" : "sumar"} · las guardo para luego</button>
+          <button onClick={() => { setLeaving(false); setDiscarding("leave"); }} className="w-full flex items-center justify-center" style={{ gap: 6, padding: "6px 16px", fontSize: 14, color: C.danger }}><Trash size={15} /> Descartar escaneos</button>
+        </BottomSheet>
+      )}
+      {discarding && (
+        <BottomSheet onClose={() => setDiscarding(null)} label="Descartar escaneos">
+          <h2 style={{ fontFamily: SERIF, fontSize: 26, fontWeight: 600, lineHeight: 1.15, marginTop: 6 }}>¿Descartar {total} {cajas(total)} escaneada{total === 1 ? "" : "s"}?</h2>
+          <p style={{ fontSize: 15, color: C.muted, marginTop: 8, lineHeight: 1.45 }}>Se borran del escáner y no se {nueva ? "añaden" : "suman"}. Tu conteo no cambia.</p>
+          <button onClick={() => discard(discarding)} className="w-full flex items-center justify-center" style={{ marginTop: 18, gap: 8, ...{ borderRadius: 999, padding: "15px 16px", background: C.danger, color: "#fff", fontWeight: 650, fontSize: 16 } }}><Trash size={18} weight="bold" /> Descartar {total} {cajas(total)}</button>
+          <button onClick={() => setDiscarding(null)} className="w-full" style={{ marginTop: 10, borderRadius: 999, padding: "14px 16px", fontWeight: 600, fontSize: 16, color: C.ink, ...WHITE_GLASS }}>Cancelar</button>
+        </BottomSheet>
+      )}
+      {unknown && <AssignSheet code={unknown} onPick={assign} onSkip={() => { report("desconocido", `${unknown} saltado`, modeRef.current); setUnknown(null); }} />}
+      {typing && <TypeSheet onClose={() => setTyping(false)} onCode={(c) => { setTyping(false); logTiming("tecleado", 0, c); handleCode(c); }} />}
+      {sending && <SendSheet verb={verb} total={total} zonesOn={zonesOn} onClose={() => setSending(false)} onSend={sendToCount} />}
+  </>);
+
+  if (nueva) {
+    const round = "flex items-center justify-center";
+    const item = { gap: 12, width: "100%", minHeight: 50, padding: "0 4px", fontSize: 16, textAlign: "left", color: C.ink, borderTop: "1px solid rgba(30,26,29,.07)" };
+    return (
+      <div className="fixed inset-0" onContextMenu={(e) => { if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); }}
+        style={{ color: C.ink, userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", background: `radial-gradient(260px 260px at 5% 42%, rgba(201,163,188,.5), rgba(201,163,188,0)), radial-gradient(260px 260px at 100% 62%, rgba(227,198,166,.55), rgba(227,198,166,0)), ${C.bg}` }}>
+        <style>{CSS + MACHINE_CSS + "input, textarea { -webkit-user-select: text; user-select: text }"}</style>
+        <div className="flex flex-col h-full" style={{ maxWidth: 480, margin: "0 auto", padding: "calc(8px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom))", gap: 10 }}>
+          <header className="flex items-center justify-between flex-shrink-0" style={{ height: 34 }}>
+            <a href="../" onClick={onBack} className="flex items-center" style={{ height: 34, gap: 4, padding: "0 13px 0 9px", borderRadius: 999, fontSize: 14, fontWeight: 600, ...WHITE_GLASS }}><CaretLeft size={13} weight="bold" /> Volver</a>
+            <span style={{ fontSize: 14, fontWeight: 700, letterSpacing: "0.14em" }}>STOCKITO</span>
+            <button onClick={() => { arm(false); setMenu(true); }} aria-label="Más opciones" className={round} style={{ position: "relative", width: 34, height: 34, borderRadius: 999, ...WHITE_GLASS }}>
+              <DotsThree size={22} weight="bold" />
+              {propsOk && props?.length > 0 && <span aria-hidden="true" style={{ position: "absolute", top: -1, right: -1, width: 10, height: 10, borderRadius: 99, background: C.accent, border: "2px solid #fff" }} />}
+            </button>
+          </header>
+
+          {registering ? (
+            <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+              <div className="flex items-center justify-between" style={{ gap: 8, padding: "2px 4px 0" }}>
+                <span style={{ fontSize: 15 }}><b style={{ fontWeight: 650 }}>Registrar modelo</b> <span style={{ color: C.muted }}>· {cov.done} de {cov.total}</span></span>
+                <button onClick={() => { arm(false); setMode("contar"); }} style={{ height: 34, padding: "0 13px", borderRadius: 999, fontSize: 14, fontWeight: 600, ...WHITE_GLASS }}>Contar cajas</button>
+              </div>
+              <RegisterCard cov={cov} recent={recent} hl={hl} />
+            </div>
+          ) : <ScanList rows={rows} total={total} cajas={cajas} note={prevText.replace("Se sumarán", "Se añadirán")} hl={hl} card={GLASS_CARD} onChange={(r, d) => setTally((p) => bump(p, r, d))} />}
+
+          <div className="relative flex-shrink-0">
+            <div className="relative overflow-hidden" style={{ height: camBox.h, borderRadius: 30, ...(cam === "on" ? { background: "#141114", boxShadow: "0 10px 30px rgba(30,26,29,.18)" } : { ...GLASS_CARD, borderRadius: 30 }) }}>
+              {/* el vídeo se centra en el recuadro, no en la tarjeta (ver useCamLayout) */}
+              <div ref={viewRef} className="absolute left-0 right-0" style={camBox.video}>
+                <video ref={videoRef} playsInline muted className="absolute inset-0 w-full h-full" style={{ objectFit: "cover", opacity: cam === "on" ? 1 : 0, transition: "opacity .3s" }} />
+                {cam === "on" && <>
+                  <div className="absolute pointer-events-none" style={{ ...boxStyle, borderRadius: 16, boxShadow: `0 0 0 2000px rgba(20,17,20,${armed ? ".5" : ".34"})`, transition: "box-shadow .15s" }} />
+                  <div className="absolute pointer-events-none" style={boxStyle}>
+                    {[["left", "top"], ["right", "top"], ["left", "bottom"], ["right", "bottom"]].map(([x, y]) => (
+                      <span key={x + y} className="absolute" style={{ [x]: -2, [y]: -2, width: 28, height: 28, borderColor: cornerColor, borderStyle: "solid", borderWidth: 0, [`border${cap(x)}Width`]: 4, [`border${cap(y)}Width`]: 4, [`border${cap(y)}${cap(x)}Radius`]: 16, transition: "border-color .15s" }} />
+                    ))}
+                    {armed && <span className="sd-sweep absolute" style={{ left: "4%", right: "4%", height: 2, borderRadius: 2, background: "#E2B9D4", boxShadow: "0 0 12px 2px rgba(226,185,212,.8)" }} />}
+                  </div>
+                </>}
+              </div>
+              {cam === "on" && <>
+                {flash && <div key={`t${flash.key}`} className="sd-tint absolute inset-0 pointer-events-none" style={{ background: flash.ok ? "rgba(46,139,87,.38)" : "rgba(201,138,27,.32)" }} />}
+                <div className="absolute flex" style={{ top: 8, right: 10, gap: 6 }}>
+                  {hasTorch && <button onClick={cycleTorch} aria-label={`Linterna: ${{ auto: "automática, se enciende si está oscuro", fija: "siempre encendida", no: "apagada" }[torchMode]}. Tocar para cambiar`} className="flex items-center"
+                    style={{ height: 34, gap: 5, padding: "0 11px 0 9px", borderRadius: 999, fontSize: 13, fontWeight: 600, ...(torchMode === "fija" ? { color: C.ink, background: "#FFE9A8" } : { color: "#fff", ...DARK_GLASS }) }}>
+                    <Flashlight size={16} weight={torchMode === "fija" ? "fill" : "regular"} style={{ opacity: torchMode === "no" ? 0.5 : 1 }} /> {{ auto: "Auto", fija: "Siempre", no: "Apagada" }[torchMode]}</button>}
+                  <button onClick={toggleSound} aria-label={sound ? "Sonido activado, suena también en silencio. Tocar para quitarlo" : "Sonido quitado. Tocar para activarlo"} aria-pressed={sound} className={round} style={{ width: 34, height: 34, borderRadius: 999, color: "#fff", ...DARK_GLASS }}>
+                    {sound ? <SpeakerHigh size={16} /> : <SpeakerSlash size={16} style={{ opacity: 0.6 }} />}</button>
+                </div>
+                {/* toda la franja de abajo lee al pulsar, no solo el círculo: llega igual el pulgar de un zurdo que el de un diestro */}
+                <div {...holdProps} className="absolute left-0 right-0 bottom-0 flex justify-center" style={{ height: camBox.cardBottom + 4, paddingTop: 12, touchAction: "none", cursor: "pointer", WebkitTouchCallout: "none" }}>
+                  <Lens plum size={camBox.d} pressed={armed} tabIndex={-1} aria-label="Mantén pulsado para leer" aria-pressed={armed}><Barcode size={42} weight={armed ? "bold" : "regular"} /></Lens>
+                  <span className="absolute left-0 right-0 text-center" style={{ bottom: camBox.bottom > 34 ? 14 : 8, fontSize: 13, fontWeight: 600, color: "#fff", textShadow: "0 1px 5px rgba(0,0,0,.6)" }}>{armed ? "Leyendo…" : "Mantén pulsado"}</span>
+                </div>
+                <Lens dark size={54} onClick={() => setTyping(true)} aria-label="Escribir código" style={{ position: "absolute", left: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><Keyboard size={23} /></Lens>
+                {!registering && <Lens dark size={54} onClick={() => { if (last) { undoOne(last); setToast(null); } }} disabled={!last} aria-label="Deshacer la última caja" style={{ position: "absolute", right: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><ArrowCounterClockwise size={23} style={{ opacity: last ? 1 : 0.45 }} /></Lens>}
+              </>}
+              {cam !== "on" && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: 20, gap: 12 }}>
+                  <div className={round} style={{ width: 52, height: 52, borderRadius: 999, background: C.accentSoft, color: C.accent }}><Barcode size={28} /></div>
+                  <p style={{ fontSize: 14.5, maxWidth: 300, color: C.muted, lineHeight: 1.4 }}>{cam === "error" ? camErr : registering ? "Escanea una caja y elige qué modelo y color es. No suma nada al conteo." : "Escanea cada caja y suma una al modelo y color que toque."}</p>
+                  <button onClick={startCam} disabled={cam === "starting"} style={{ background: C.accent, color: "#fff", borderRadius: 999, padding: "12px 24px", fontWeight: 600, fontSize: 15 }}>{cam === "starting" ? "Abriendo cámara…" : cam === "error" ? "Probar otra vez" : "Abrir cámara"}</button>
+                  <button onClick={() => setTyping(true)} className="flex items-center" style={{ gap: 6, fontSize: 14, color: C.muted, padding: 4 }}><Keyboard size={16} /> Escribir código</button>
+                </div>
+              )}
+            </div>
+            {/* la tarjeta deja libre el botón: quien escanea rápido puede volver a pulsar */}
+            {cam === "on" && flash && flashCard({ bottom: camBox.cardBottom })}
+          </div>
+
+          {/* el número en el botón es el aviso de que esas cajas aún no están en el conteo (Yomer, 26 dic). Sin cajas se queda
+              apagado en su sitio, para que la cámara no se mueva al leer la primera */}
+          <button onClick={() => { arm(false); setSending(true); }} disabled={!total} className={`${round} flex-shrink-0`}
+            style={{ gap: 8, height: 52, borderRadius: 999, fontSize: 17, fontWeight: 650, color: total ? C.accent : C.faint, ...WHITE_GLASS, background: total ? "rgba(255,255,255,.8)" : "rgba(255,255,255,.4)" }}>
+            {total ? `Añadir ${total} al conteo` : "Añadir al conteo"} <ArrowRight size={18} weight="bold" />
+          </button>
+        </div>
+
+        {menu && (
+          <BottomSheet onClose={() => setMenu(false)} label="Más opciones">
+            {canRegister && <button className="flex items-center" style={{ ...item, borderTop: "none" }} onClick={() => { setMode(registering ? "contar" : "registrar"); setMenu(false); }}><Barcode size={20} /> {registering ? "Contar cajas" : "Registrar modelo"}</button>}
+            {total > 0 && <button className="flex items-center" style={item} onClick={copy}>{copied ? <Check size={20} /> : <Copy size={20} />} {copied ? "Copiado" : "Copiar la lista"}</button>}
+            {total > 0 && <button className="flex items-center" style={{ ...item, color: C.danger }} onClick={() => { setMenu(false); setDiscarding("stay"); }}><Trash size={20} /> Descartar escaneos</button>}
+            {hardOk && lensChoice && <button className="flex items-center" style={item} onClick={toggleLens}><Flashlight size={20} /> {lens === "auto" ? "Lente: automática" : "Lente: principal (1×)"}</button>}
+            {canSwitch && <button className="flex items-center" style={item} onClick={() => setScreen("antigua")}><ArrowCounterClockwise size={20} /> Volver a la pantalla anterior</button>}
+            {adminSections}
+          </BottomSheet>
+        )}
+        {notices}
+        {sheets}
+      </div>
+    );
+  }
+
+
+  return (
+    <div className="relative" onContextMenu={(e) => { if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); }}
+      style={{ minHeight: "100%", background: C.bg, color: C.ink, paddingBottom: total > 0 ? 110 : 48, overflow: "hidden", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
+      <style>{CSS + MACHINE_CSS + "input, textarea { -webkit-user-select: text; user-select: text }"}</style>
+      {/* manchas suaves detrás, como en la app */}
+      <div aria-hidden="true" className="pointer-events-none" style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
+        <div style={{ position: "absolute", width: 520, height: 520, left: -220, top: 340, background: "radial-gradient(closest-side, rgba(201,163,188,0.5) 0%, rgba(201,163,188,0.5) 32%, rgba(201,163,188,0.250) 66%, rgba(201,163,188,0) 100%)" }} />
+        <div style={{ position: "absolute", width: 480, height: 480, right: -230, top: `calc(55% - 80px)`, background: "radial-gradient(closest-side, rgba(227,198,166,0.55) 0%, rgba(227,198,166,0.55) 32%, rgba(227,198,166,0.275) 66%, rgba(227,198,166,0) 100%)" }} />
+      </div>
+
+      <div className="relative" style={{ maxWidth: 480, margin: "0 auto", padding: "14px 16px 0" }}>
+        {/* cabecera como la de la app: marca, total grande en Fraunces y una pastilla */}
+        <header style={{ marginBottom: 10 }}>
+          <div className="flex items-center justify-between" style={{ gap: 8 }}>
+            <div className="flex items-center" style={{ gap: 8 }}>
+              <TallyMark size={24} ink={C.ink} slash={C.accent} />
+              <span style={{ fontFamily: SANS, fontSize: 15, fontWeight: 700, letterSpacing: "0.14em", lineHeight: 1 }}>STOCKITO</span>
+            </div>
+            <a href="../" onClick={onBack} className="flex items-center" style={{ height: 30, gap: 4, padding: "0 12px 0 8px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: C.ink, background: "rgba(255,255,255,.6)", border: "1px solid rgba(30,26,29,.1)" }}>
+              <CaretLeft size={12} weight="bold" /> Volver
+            </a>
+          </div>
+          <div className="flex items-baseline" style={{ gap: 8, marginTop: 6 }}>
+            <span style={{ fontFamily: SERIF, fontSize: 46, fontWeight: 500, fontVariationSettings: "'SOFT' 100", lineHeight: 0.85, letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums" }}>{registering ? cov.done : total}</span>
+            <span style={{ fontFamily: SERIF, fontSize: 16, fontWeight: 500, fontStyle: "italic", fontVariationSettings: "'SOFT' 100" }}>{registering ? `de ${cov.total} modelos registrados` : cajas(total)}</span>
+          </div>
+          {!registering && prevText && <p style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>{prevText}</p>}
+          {registering && (
+            <div aria-hidden="true" style={{ height: 5, borderRadius: 3, background: "rgba(30,26,29,.08)", marginTop: 12, overflow: "hidden" }}>
+              <div style={{ width: `${cov.total ? (cov.done / cov.total) * 100 : 0}%`, height: "100%", background: C.accent, borderRadius: 3, transition: "width .3s" }} />
+            </div>
+          )}
+        </header>
+
+        {/* Contar / Registrar modelo */}
+        {canRegister && <div role="tablist" aria-label="Modo" className="flex" style={{ padding: 4, gap: 4, borderRadius: 999, marginBottom: 12, ...WHITE_GLASS, background: "rgba(255,255,255,.55)" }}>
+          {[["contar", "Contar cajas"], ["registrar", "Registrar modelo"]].map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={mode === id} onClick={() => { arm(false); setMode(id); }} className="flex-1"
+              style={{ borderRadius: 999, padding: "9px 10px", fontSize: 14, fontWeight: 600, color: mode === id ? C.ink : C.muted, background: mode === id ? "#fff" : "transparent", boxShadow: mode === id ? "0 1px 4px rgba(30,26,29,.12)" : "none", transition: "background .15s" }}>{label}</button>
+          ))}
+        </div>}
+
+        {/* visor */}
+        <div className="relative">
+        <div ref={viewRef} className="relative overflow-hidden" style={{ height: 230, borderRadius: 22, transition: "background .2s", ...(cam === "on" ? { background: "#141114", boxShadow: "0 10px 30px rgba(30,26,29,.18)" } : GLASS_CARD) }}>
+          <video ref={videoRef} playsInline muted className="absolute inset-0 w-full h-full" style={{ objectFit: "cover", opacity: cam === "on" ? 1 : 0, transition: "opacity .3s" }} />
+          {cam === "on" && (
+            <>
+              {/* oscurece fuera del recuadro */}
+              <div className="absolute pointer-events-none" style={{ ...boxStyle, borderRadius: 14, boxShadow: `0 0 0 2000px rgba(20,17,20,${armed ? ".58" : ".42"})`, transition: "box-shadow .15s" }} />
+              {!armed && !flash && (
+                <div aria-hidden="true" className="absolute pointer-events-none flex items-stretch justify-center" style={{ ...boxStyle, padding: "14px 9%", gap: 0, opacity: 0.2 }}>
+                  {GHOST_BARS.map((w, i) => <span key={i} style={{ flex: w, background: i % 2 ? "transparent" : "#fff" }} />)}
+                </div>
+              )}
+              {/* esquinas */}
+              <div className="absolute pointer-events-none" style={boxStyle}>
+                {[["left", "top"], ["right", "top"], ["left", "bottom"], ["right", "bottom"]].map(([x, y]) => (
+                  <span key={x + y} className="absolute" style={{ [x]: -2, [y]: -2, width: 30, height: 30, borderColor: cornerColor, borderStyle: "solid", borderWidth: 0, [`border${cap(x)}Width`]: 4, [`border${cap(y)}Width`]: 4, [`border${cap(y)}${cap(x)}Radius`]: 14, transition: "border-color .15s" }} />
+                ))}
+                {armed && <span className="sd-sweep absolute" style={{ left: "4%", right: "4%", height: 2, borderRadius: 2, background: "#E2B9D4", boxShadow: "0 0 12px 2px rgba(226,185,212,.8)" }} />}
+              </div>
+              {flash && (
+                /* caja leída: destello, tarjeta centrada que sale con rebote, la máquina se dibuja y se colorea, y un «+1» que se estampa.
+                   Código nuevo: la «?» tiembla. Dura ~2,2 s (Yomer, 21 dic: 1,3 s no daba tiempo a leerla) sin frenar a quien escanea muchas seguidas (Yomer, 21 dic) */
+                <>
+                  <div key={`t${flash.key}`} className="sd-tint absolute inset-0 pointer-events-none" style={{ background: flash.ok ? "rgba(46,139,87,.38)" : "rgba(201,138,27,.32)" }} />
+                  <span key={`r${flash.key}`} className="sd-burst absolute pointer-events-none" style={{ left: "50%", top: "50%", width: 120, height: 120, borderRadius: 999, border: `3px solid ${flash.ok ? "#7FD3A1" : "#F2C46B"}` }} />
+                </>
+              )}
+              {/* arriba: linterna y cerrar */}
+              <div className="absolute flex" style={{ top: 10, right: 10, gap: 8 }}>
+                {hasTorch && (
+                  <button onClick={cycleTorch} aria-label={`Linterna: ${{ auto: "automática, se enciende si está oscuro", fija: "siempre encendida", no: "apagada" }[torchMode]}. Tocar para cambiar`} className="flex items-center justify-center"
+                    style={{ height: 40, gap: 5, padding: "0 12px 0 10px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: torchMode === "fija" ? C.ink : "#fff", ...(torchMode === "fija" ? { background: "#FFE9A8" } : DARK_GLASS) }}>
+                    <Flashlight size={18} weight={torchMode === "fija" ? "fill" : "regular"} style={{ opacity: torchMode === "no" ? 0.5 : 1 }} />
+                    {{ auto: "Auto", fija: "Siempre", no: "Apagada" }[torchMode]}
+                  </button>
+                )}
+                {/* prueba de lente (22 dic): solo en los móviles de Yomer (la lista de lecturas solo carga para él) */}
+                {hardOk && lensChoice && (
+                  <button onClick={toggleLens} aria-label={`Lente: ${lens === "auto" ? "automática (iOS elige)" : "principal fija"}. Tocar para cambiar`}
+                    className="flex items-center justify-center" style={{ height: 40, padding: "0 12px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: "#fff", ...DARK_GLASS }}>
+                    {lens === "auto" ? "Lente auto" : "Lente 1×"}
+                  </button>
+                )}
+                <button onClick={toggleSound} aria-label={sound ? "Sonido activado, suena también en silencio. Tocar para quitarlo" : "Sonido quitado. Tocar para activarlo"} aria-pressed={sound}
+                  className="flex items-center justify-center" style={{ width: 40, height: 40, borderRadius: 999, color: "#fff", ...DARK_GLASS }}>
+                  {sound ? <SpeakerHigh size={18} /> : <SpeakerSlash size={18} style={{ opacity: 0.6 }} />}
+                </button>
+                <button onClick={stopCam} aria-label="Cerrar cámara" className="flex items-center justify-center" style={{ width: 40, height: 40, borderRadius: 999, color: "#fff", ...DARK_GLASS }}><X size={18} weight="bold" /></button>
+              </div>
+              <p className="absolute left-0 right-0 text-center pointer-events-none" style={{ bottom: 14, color: "#fff", fontSize: 13, opacity: flash ? 0 : 0.92, transition: "opacity .15s", textShadow: "0 1px 6px rgba(0,0,0,.5)" }}>
+                {armed ? "Leyendo…" : "Acerca el móvil: que el código llene el recuadro"}
+              </p>
+            </>
+          )}
+          {cam !== "on" && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: 20, gap: 12, color: C.ink }}>
+              <div className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, background: C.accentSoft, color: C.accent }}><Barcode size={28} /></div>
+              {cam === "error" ? <p style={{ fontSize: 14, maxWidth: 300, color: C.muted }}>{camErr}</p>
+                : <p style={{ fontSize: 14.5, maxWidth: 280, color: C.muted, lineHeight: 1.4 }}>{registering ? "Escanea una caja y elige qué modelo y color es. No suma nada al conteo." : "Escanea cada caja y suma una al modelo y color que toque."}</p>}
+              <button onClick={startCam} disabled={cam === "starting"} style={{ background: C.accent, color: "#fff", borderRadius: 999, padding: "12px 24px", fontWeight: 600, fontSize: 15, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.3)" }}>
+                {cam === "starting" ? "Abriendo cámara…" : cam === "error" ? "Probar otra vez" : registering ? "Abrir cámara" : "Escanear cajas"}
+              </button>
+            </div>
+          )}
+        </div>
+        {/* tarjeta de lectura: fuera del visor para poder ser más grande que él (Yomer, 21 dic: que se lean bien
+            modelo, marca y color, cada uno en su sitio, para pillar de un vistazo un color o una marca equivocados) */}
+        {cam === "on" && flash && flashCard({ top: 0 })}
+        </div>
+
+        {/* mandos: escribir · disparador · deshacer */}
+        {cam === "on" && (
+          <div className="flex items-center justify-between" style={{ marginTop: 10, padding: "0 10px" }}>
+            <button onClick={() => setTyping(true)} aria-label="Escribir código" className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: C.ink, ...WHITE_GLASS }}><Keyboard size={22} /></button>
+            {/* zona de pulsar: botón + etiqueta y bastante margen a los lados (Yomer, 21 dic: con el dedo un poco fuera, iOS
+                seleccionaba «Mantén pulsado» y sacaba Copiar/Traducir). Se captura el dedo: si se desliza, sigue leyendo hasta soltar. */}
+            <div className="flex flex-col items-center justify-center"
+              {...holdProps}
+              style={{ flex: 1, alignSelf: "stretch", margin: "-10px 8px", padding: "10px 0", gap: 6, touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", cursor: "pointer" }}>
+              <button
+                tabIndex={-1}
+                aria-label="Mantén pulsado para leer" aria-pressed={armed}
+                className={`flex items-center justify-center ${armed ? "sd-ring" : ""}`}
+                style={{ width: 84, height: 84, borderRadius: 999, background: "#fff", padding: 5, boxShadow: "0 4px 16px rgba(30,26,29,.18)", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
+                <span className="flex items-center justify-center w-full h-full" style={{ borderRadius: 999, background: armed ? "#3F1A36" : C.accent, color: "#fff", transform: armed ? "scale(.9)" : "none", transition: "transform .1s, background .1s", boxShadow: "inset 0 1px 0 rgba(255,255,255,.25)" }}>
+                  <Barcode size={32} weight={armed ? "bold" : "regular"} />
+                </span>
+              </button>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: armed ? C.accent : C.muted }}>{armed ? "Suelta para parar" : "Mantén pulsado"}</span>
+            </div>
+            <button onClick={() => { if (last) { undoOne(last); setToast(null); } }} disabled={!last || registering} aria-label="Deshacer la última caja"
+              className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: last && !registering ? C.ink : "#B8B0B5", visibility: registering ? "hidden" : "visible", ...WHITE_GLASS }}><ArrowCounterClockwise size={22} /></button>
+          </div>
+        )}
+        {/* sin «Última: …» (Yomer, 22 dic): la última ya va la primera de la lista, resaltada */}
+        {cam !== "on" && (
+          <div className="flex justify-end" style={{ marginTop: 10 }}>
+            <button onClick={() => setTyping(true)} className="flex items-center" style={{ gap: 6, fontSize: 13, color: C.muted, padding: "6px 4px" }}><Keyboard size={16} /> Escribir código</button>
+          </div>
+        )}
+
+        {registering && <RegisterCard cov={cov} recent={recent} hl={hl} />}
+
+        {/* lo escaneado */}
+        {/* sin el total grande (Yomer, 22 dic: «dice 35 dos veces»; ya está arriba y en la barra) */}
+        {!registering && <section style={{ marginTop: 10, padding: "12px 16px 14px", ...GLASS_CARD }}>
+          <div className="flex items-baseline justify-between" style={{ marginBottom: rows.length ? 4 : 0 }}>
+            <h2 style={{ fontSize: 12, fontWeight: 650, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em" }}>Escaneado</h2>
+            {rows.length > 0 && <span style={{ fontSize: 12.5, color: C.faint }}>{rows.length} {rows.length === 1 ? "modelo" : "modelos"}</span>}
+          </div>
+          {!rows.length && <p style={{ fontSize: 14, color: C.faint, marginTop: 4 }}>Todavía nada. Cada caja leída aparece aquí.</p>}
+          {rows.map((r) => {
+            const key = targetKey(r), lit = hl && !registering && hl.key === key;
+            return (
+              <div key={key} ref={lit ? hlRowRef : null} className={`flex items-center justify-between${lit ? " sd-hl" : ""}`}
+                style={{ padding: lit ? "8px 8px" : "8px 0", margin: lit ? "0 -8px" : 0, borderTop: "1px solid rgba(30,26,29,.07)", gap: 10, "--hl": lit && hl.isNew ? "rgba(94,39,80,.12)" : "rgba(46,139,87,.16)" }}>
+                <span className="flex items-center" style={{ gap: 10, minWidth: 0 }}>
+                  <Dot name={r.color} />
+                  <span style={{ fontSize: 15 }}>{r.model} <span style={{ color: C.muted }}>· {brandLabel(r.brand)}{r.color ? ` · ${r.color}` : ""}</span></span>
+                  {lit && <span key={hl.at} className="sd-in" style={{ fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "2px 8px", flexShrink: 0, ...(hl.isNew ? { background: C.accent, color: "#fff" } : { background: "#2E8B57", color: "#fff" }) }}>{hl.isNew ? "Nuevo" : "+1"}</span>}
+                </span>
+                <span className="flex items-center flex-shrink-0" style={{ gap: 10 }}>
+                  <button aria-label={`Quitar una ${targetLabel(r)}`} onClick={() => setTally((p) => bump(p, r, -1))} className="flex items-center justify-center" style={{ width: 32, height: 32, borderRadius: 999, color: C.muted, ...WHITE_GLASS }}><Minus size={14} weight="bold" /></button>
+                  <span style={{ minWidth: 22, textAlign: "right", fontWeight: 650, fontVariantNumeric: "tabular-nums", fontSize: 16 }}>{r.n}</span>
+                </span>
+              </div>
+            );
+          })}
+          {!!rows.length && (
+            <>
+              <div className="flex justify-center" style={{ gap: 18, marginTop: 14 }}>
+                <button onClick={copy} className="flex items-center" style={{ gap: 6, fontSize: 13.5, color: C.muted, padding: 4 }}>{copied ? <Check size={15} weight="bold" /> : <Copy size={15} />} {copied ? "Copiado" : "Copiar"}</button>
+                <button onClick={() => { arm(false); setDiscarding("stay"); }} className="flex items-center" style={{ gap: 6, fontSize: 13.5, color: C.muted, padding: 4 }}><Trash size={15} /> Descartar escaneos</button>
+              </div>
+            </>
+          )}
+        </section>}
+
+        {adminSections}
+        {canSwitch && <button onClick={() => setScreen("nueva")} className="w-full" style={{ marginTop: 12, padding: 10, fontSize: 14, color: C.muted }}>Probar la pantalla nueva</button>}
+        {!registering && <p style={{ fontSize: 12, color: C.faint, marginTop: 14, lineHeight: 1.5 }}>Prototipo. Lo escaneado no entra en tu conteo hasta que pulses «Sumar al conteo».</p>}
+      </div>
+
+      {notices}
       {/* siempre a la vista mientras haya cajas sin sumar, también en Registrar (Yomer, 22 dic: «no quiero que vuelva a pasar») */}
       {barOn && (
         <div className="fixed left-0 right-0 flex justify-center" style={{ bottom: "calc(14px + env(safe-area-inset-bottom))", zIndex: 45, padding: "0 12px", pointerEvents: "none" }}>
@@ -1208,27 +1353,7 @@ export default function ScanDemo() {
           </div>
         </div>
       )}
-      {leaving && (
-        <BottomSheet onClose={() => setLeaving(false)} label="Cajas sin sumar">
-          <h2 style={{ fontFamily: SERIF, fontSize: 26, fontWeight: 600, lineHeight: 1.15, marginTop: 6 }}>Tienes {total} {cajas(total)} sin sumar</h2>
-          <p style={{ fontSize: 15, color: C.muted, marginTop: 8, lineHeight: 1.45 }}>Están guardadas en este móvil y no se pierden, pero todavía no están en tu conteo.</p>
-          <button onClick={() => { setLeaving(false); setSending(true); }} className="w-full flex items-center justify-center" style={{ marginTop: 18, gap: 8, borderRadius: 999, padding: "15px 16px", background: C.accent, color: "#fff", fontWeight: 650, fontSize: 16, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.28)" }}>Sumar {total} al conteo <ArrowRight size={18} weight="bold" /></button>
-          <button onClick={() => setLeaving(false)} className="w-full" style={{ marginTop: 10, borderRadius: 999, padding: "14px 16px", fontWeight: 600, fontSize: 16, color: C.ink, ...WHITE_GLASS }}>Seguir escaneando</button>
-          <button onClick={() => { setLeaving(false); goBack(); }} className="w-full" style={{ marginTop: 6, padding: "12px 16px", fontSize: 14.5, color: C.muted }}>Salir sin sumar · las guardo para luego</button>
-          <button onClick={() => { setLeaving(false); setDiscarding("leave"); }} className="w-full flex items-center justify-center" style={{ gap: 6, padding: "6px 16px", fontSize: 14, color: C.danger }}><Trash size={15} /> Descartar escaneos</button>
-        </BottomSheet>
-      )}
-      {discarding && (
-        <BottomSheet onClose={() => setDiscarding(null)} label="Descartar escaneos">
-          <h2 style={{ fontFamily: SERIF, fontSize: 26, fontWeight: 600, lineHeight: 1.15, marginTop: 6 }}>¿Descartar {total} {cajas(total)} escaneada{total === 1 ? "" : "s"}?</h2>
-          <p style={{ fontSize: 15, color: C.muted, marginTop: 8, lineHeight: 1.45 }}>Se borran del escáner y no se suman. Tu conteo no cambia.</p>
-          <button onClick={() => discard(discarding)} className="w-full flex items-center justify-center" style={{ marginTop: 18, gap: 8, ...{ borderRadius: 999, padding: "15px 16px", background: C.danger, color: "#fff", fontWeight: 650, fontSize: 16 } }}><Trash size={18} weight="bold" /> Descartar {total} {cajas(total)}</button>
-          <button onClick={() => setDiscarding(null)} className="w-full" style={{ marginTop: 10, borderRadius: 999, padding: "14px 16px", fontWeight: 600, fontSize: 16, color: C.ink, ...WHITE_GLASS }}>Cancelar</button>
-        </BottomSheet>
-      )}
-      {unknown && <AssignSheet code={unknown} onPick={assign} onSkip={() => { report("desconocido", `${unknown} saltado`, modeRef.current); setUnknown(null); }} />}
-      {typing && <TypeSheet onClose={() => setTyping(false)} onCode={(c) => { setTyping(false); logTiming("tecleado", 0, c); handleCode(c); }} />}
-      {sending && <SendSheet total={total} zonesOn={zonesOn} onClose={() => setSending(false)} onSend={sendToCount} />}
+      {sheets}
     </div>
   );
 }
@@ -1269,11 +1394,11 @@ function BottomSheet({ children, onClose, label }) {
 }
 
 /* «Sumar al conteo»: ¿Mostrador o Depósito? (sin zonas en ajustes, un solo botón) */
-function SendSheet({ total, zonesOn, onClose, onSend }) {
+function SendSheet({ verb, total, zonesOn, onClose, onSend }) {
   return (
-    <BottomSheet onClose={onClose} label="Sumar al conteo">
-      <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600 }}>{zonesOn ? "¿Dónde las has escaneado?" : "Sumar al conteo"}</h2>
-      <p style={{ fontSize: 14, color: C.muted, margin: "4px 0 16px" }}>Se suman {total} {total === 1 ? "caja" : "cajas"} a lo que ya tengas contado y se abre la app para revisar y enviar.</p>
+    <BottomSheet onClose={onClose} label={`${verb} al conteo`}>
+      <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600 }}>{zonesOn ? "¿Dónde las has escaneado?" : `${verb} al conteo`}</h2>
+      <p style={{ fontSize: 14, color: C.muted, margin: "4px 0 16px" }}>Se {verb === "Añadir" ? "añaden" : "suman"} {total} {total === 1 ? "caja" : "cajas"} a lo que ya tengas contado y se abre la app para revisar y enviar.</p>
       {zonesOn ? (
         <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           {ZONES.map(([id, name, sub, Icon]) => (
@@ -1287,7 +1412,7 @@ function SendSheet({ total, zonesOn, onClose, onSend }) {
           ))}
         </div>
       ) : (
-        <button onClick={() => onSend("fuera")} className="w-full" style={{ borderRadius: 999, padding: "14px 16px", background: C.accent, color: "#fff", fontWeight: 650, fontSize: 16 }}>Sumar al conteo</button>
+        <button onClick={() => onSend("fuera")} className="w-full" style={{ borderRadius: 999, padding: "14px 16px", background: C.accent, color: "#fff", fontWeight: 650, fontSize: 16 }}>{verb} al conteo</button>
       )}
       <button onClick={onClose} style={{ marginTop: 14, width: "100%", padding: 10, fontSize: 14, color: C.muted }}>Seguir escaneando</button>
     </BottomSheet>
