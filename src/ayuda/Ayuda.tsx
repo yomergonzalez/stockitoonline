@@ -12,6 +12,8 @@ import chromeVideo from "./instalar-chrome.mp4";
 import chromePoster from "./portada-chrome.webp";
 
 const INK = "#1E1A1D", MUTED = "#625A60", ACCENT = "#5E2750", LINE = "1px solid rgba(30,26,29,.07)";
+// el subtítulo solo donde dice algo que el título no dice, y con cuerpo (Yomer, 26 dic 2026: fino y gris parecía el de cualquier app)
+const SUB = { fontSize: 14, lineHeight: 1.4, fontWeight: 500, color: "#453D43" };
 const CARD = { background: "#fff", borderRadius: 12, boxShadow: "var(--st-shadow)", overflow: "hidden" };
 
 const steps = (zones) => [
@@ -63,7 +65,7 @@ export function Video({ src, poster, title, sub, label }) {
       </span>
       <span className="flex flex-col min-w-0" style={{ gap: 3 }}>
         <span style={{ fontSize: 17, fontWeight: 650 }}>{title}</span>
-        <span role={failed ? "alert" : undefined} style={{ fontSize: 14, color: MUTED }}>{failed ? "No se pudo cargar. Mira si tienes conexión y toca otra vez." : sub}</span>
+        <span role={failed ? "alert" : undefined} style={SUB}>{failed ? "No se pudo cargar. Mira si tienes conexión y toca otra vez." : sub}</span>
       </span>
     </button>
   );
@@ -100,11 +102,11 @@ export function Compartir({ row = false }) {
     try { await navigator.clipboard.writeText(INSTALL_URL); setState("copied"); } catch (e) { setState("failed"); }
   };
   return (
-    <button onClick={share} className="linkbtn w-full flex items-center text-left" style={{ ...(row ? { background: "transparent", borderTop: LINE } : CARD), gap: 14, padding: "13px 16px", color: INK }}>
+    <button onClick={share} className="linkbtn w-full flex items-center text-left" style={{ ...(row ? { background: "transparent", borderTop: LINE } : CARD), gap: 14, minHeight: 56, padding: "13px 16px", color: INK }}>
       <Share size={26} style={{ color: ACCENT, flexShrink: 0 }} />
       <span className="flex flex-col flex-1 min-w-0" style={{ gap: 2 }}>
         <span style={{ fontSize: 16, fontWeight: 650 }}>Comparte Stockito</span>
-        <span role={state ? "status" : undefined} style={{ fontSize: 14, lineHeight: 1.4, color: MUTED, overflowWrap: "anywhere", userSelect: "text", WebkitUserSelect: "text" }}>{state === "copied" ? "Enlace copiado. Pégalo donde quieras." : state === "failed" ? INSTALL_URL : "Envía el enlace para instalarla"}</span>
+        {state && <span role="status" style={{ ...SUB, overflowWrap: "anywhere", userSelect: "text", WebkitUserSelect: "text" }}>{state === "copied" ? "Enlace copiado. Pégalo donde quieras." : INSTALL_URL}</span>}
       </span>
     </button>
   );
@@ -121,7 +123,7 @@ export function Instalar({ os, installed = false, open: start = false }) {
         <Phone size={26} style={{ color: ACCENT, flexShrink: 0 }} />
         <span className="flex flex-col flex-1 min-w-0" style={{ gap: 2 }}>
           <span style={{ fontSize: 16, fontWeight: 650 }}>Instala Stockito en el móvil</span>
-          <span style={{ fontSize: 14, lineHeight: 1.4, color: MUTED }}>{installed ? "Los pasos, para otro móvil" : os === "ios" ? "Mejor antes de contar" : "Se abre desde su icono, como una app"}</span>
+          <span style={SUB}>{installed ? "Los pasos, para otro móvil" : os === "ios" ? "Mejor antes de contar" : "Se abre desde su icono, como una app"}</span>
         </span>
         <CaretDown size={16} weight="bold" style={{ flexShrink: 0, color: MUTED, transform: open ? "rotate(180deg)" : "none", transition: "transform .15s ease" }} />
       </button>

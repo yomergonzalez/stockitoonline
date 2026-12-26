@@ -2727,7 +2727,7 @@ export default function InventarioNespresso() {
                 <Split size={22} />
                 <span className="flex-1 min-w-0 flex flex-col">
                   <span style={{ fontSize: 16, fontWeight: 600 }}>Separar mostrador y depósito</span>
-                  <span style={{ fontSize: 13, color: MUTED }}>{zonesOn ? "Cuentas cada zona por separado" : "Cuentas todo junto"}</span>
+                  {!flow && <span style={{ fontSize: 13, color: MUTED }}>{zonesOn ? "Cuentas cada zona por separado" : "Cuentas todo junto"}</span>}
                 </span>
                 <Toggle on={zonesOn} />
               </button>
@@ -2749,9 +2749,9 @@ export default function InventarioNespresso() {
                   right: visibleHistory.length ? String(visibleHistory.length) : null,
                   onClick: () => { setShowMenu(false); setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); } },
                 !flow && { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${shownCount}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
-                { icon: <User size={22} />, title: "Tu nombre", sub: nick || `Se pide al ${flow ? "registrar" : "guardar"} el primer conteo`, right: nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
-                flow && { icon: <Help size={22} />, title: "Ayuda", sub: "Cómo se cuenta y qué hacer si algo no va", onClick: () => setShowHelp(true) },
-                flow && problems && { icon: <Inbox size={22} />, title: "Problemas recibidos", sub: "Solo lo ves tú", right: String(problems.length), onClick: () => setShowProblems(true) },
+                { icon: <User size={22} />, title: "Tu nombre", sub: flow ? null : nick || "Se pide al guardar el primer conteo", right: flow && nick ? nick : nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
+                flow && { icon: <Help size={22} />, title: "Ayuda", onClick: () => setShowHelp(true) },
+                flow && problems && { icon: <Inbox size={22} />, title: "Problemas recibidos", right: String(problems.length), onClick: () => setShowProblems(true) },
               ].filter(Boolean).map((it, i) => (
                 <button key={it.title} onClick={it.onClick} className="linkbtn flex items-center gap-3.5 text-left"
                   style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
@@ -2760,7 +2760,7 @@ export default function InventarioNespresso() {
                     <span style={{ fontSize: 16, fontWeight: 600 }}>{it.title}</span>
                     {it.sub && <span className="flex items-center gap-1.5 truncate" style={{ fontSize: 13, color: MUTED }}>{it.sub}</span>}
                   </span>
-                  {it.right && <span className={/^[\d/]+$/.test(it.right) ? "st-num" : ""} style={{ fontSize: 14, fontWeight: 600, color: MUTED }}>{it.right}</span>}
+                  {it.right && <span className={`truncate${/^[\d/]+$/.test(it.right) ? " st-num" : ""}`} style={{ maxWidth: "45%", fontSize: flow ? 15 : 14, fontWeight: 600, color: MUTED }}>{it.right}</span>}
                   <CaretRight size={16} style={{ color: MUTED }} />
                 </button>
               ))}
