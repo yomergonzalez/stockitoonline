@@ -122,7 +122,8 @@ background for days): on open and every time the page comes back to the foregrou
 `no-store` and compares the Vite entry script hash; if it changed, it reloads, but never while the screen is busy
 (`setUpdateBusy`: any sheet open, a number being typed, undo toast; in the scanner also while reading or with the camera
 live, since a reload can re-ask camera permission on iOS). Pending updates apply when the sheet closes. `sw.js` fetches
-navigations with `cache: "no-cache"` because GitHub Pages sends `max-age=600`. A sessionStorage guard stops reload loops.
+navigations with `cache: "no-cache"` because GitHub Pages sends `max-age=600`. It has **no `skipWaiting`** (26 Dec 2026): replacing the
+previous worker with the app open could hang in Chrome a navigation made at that moment («Contar» 1-2 s after opening). A sessionStorage guard stops reload loops.
 When adding a new sheet/modal state, add it to `updBusy`.
 
 **Legacy VPS deploy:**
@@ -191,13 +192,13 @@ To ship a change:
   in `boxes` ([src/boxColors.ts](src/boxColors.ts)): `scan-demo-colores` in the scanner, then `boxes: { fuera, dentro }` in `conteo-actual` and in each history entry. It is never sent to the Sheet, so `syncNow` puts it back
   on what the Sheet returns. **The quantity always wins**: `persist` trims the colours to the machines of each zone (`fitZones`), and what has no colour (added by hand, older counts) shows as «Sin color».
   Only the new flow shows it, through `splitBoxes` (rows with `box`; pass them to `adjust` as they are). CitiZ and Lattissima One also have several codes and no colour in the catalogue: their colours are not known yet.
-- **New scan screen, on trial** (26 Dec 2026, Yomer): list on top (two-line rows, tap a row for − / +), camera below with round glass buttons over the image
+- **New scan screen** (26 Dec 2026, Yomer; for everyone since the same day): list on top (two-line rows, tap a row for − / +), camera below with round glass buttons over the image
   (`Lens`, the scan one in translucent plum; the whole lower strip of the camera reads when held, for left and right thumbs), «Revisar N máquinas» at the bottom (see the new flow below) and a «…» menu for the rest. Pieces in
-  [src/demo/pantallaNueva.tsx](src/demo/pantallaNueva.tsx). Only on Yomer's and Carlos's phones (`TESTERS`; Carlos since 26 Dec) or after `/demo/?pantalla=nueva` (`antigua` goes back; on the installed iPhone app use the scanner's «…» menu, since a link opens in Safari, with other data). Both screens share the
-  reader and read the same area of the image at the same size: the video is centred on the scan box (`useCamLayout`). Once approved for everyone, delete the old
-  screen and the flag.
-- **New flow, on trial** (26 Dec 2026, Yomer): home → scan → summary → «Registrar» → home. Same phones as the new scan screen (`useNewScreen`; «Volver a la pantalla anterior»
-  in the scanner's «…» menu, or `/demo/?pantalla=antigua`, turns both off); everyone else keeps the app as it was. Screens in [src/flujoNuevo.tsx](src/flujoNuevo.tsx),
+  [src/demo/pantallaNueva.tsx](src/demo/pantallaNueva.tsx). Everyone gets it by default (`FOR_ALL`), and nothing is stored on those phones.
+  **Way back for everyone:** `FOR_ALL = false` in that file and publish; Yomer and Carlos keep the new one (`TESTERS`). For one phone: `/demo/?pantalla=antigua` (`nueva` returns; a link opens in Safari, not in the installed iPhone app, which has other data). Both screens share the
+  reader and read the same area of the image at the same size: the video is centred on the scan box (`useCamLayout`). The old screen and app stay for now as the way back; delete them with the flag once the new flow has settled. `app.test.tsx` tests the old app.
+- **New flow** (26 Dec 2026, Yomer; for everyone since the same day): home → scan → summary → «Registrar» → home. Same switch as the new scan screen (`useNewScreen`, `FOR_ALL`): going back turns both off.
+  «Volver a la pantalla anterior» in the scanner's «…» menu only shows on phones that have the choice stored (Yomer, Carlos). Screens in [src/flujoNuevo.tsx](src/flujoNuevo.tsx),
   pure logic in [src/stock.ts](src/stock.ts); saving stays in the component (`register`, `adjust`).
   - **Home** shows the last saved count to answer «do we have the yellow one?»: search + colour chips, **one card per model** with its total and its colours inside
     (in one flat list the models were hard to tell apart). Wording: «N disponibles», «Última actualización», never «contadas». Fraunces only for the big total. No count at all → straight to the scanner, once per session.
@@ -228,7 +229,7 @@ To ship a change:
     White while swiping (Yomer, 26 Dec, installed app, now and then): `index.html` and `demo/index.html` set the background inline, so a page that loads again after the gesture is never white.
     The picture shown under the finger is iOS's own; WebKit draws plain white when it didn't take one and only the page colour when it dropped it to free memory (`ViewGestureControllerIOS.mm`). The page can't change that;
     the only way out would be our own edge gesture without browser history entries.
-  - Zones are switched off once on each phone that gets the flow (`conteo-flujo`), except where Depósito is in use (current count or Historial) and on Carlos's phones (`ZONE_DEVICES`).
+  - Zones are switched off once on each phone that gets the flow (`conteo-flujo`; if the old, already saved count was just emptied on load, only the setting changes: merging would bring it back as «sin registrar»), except where Depósito is in use (current count or Historial) and on Carlos's phones (`ZONE_DEVICES`).
     With zones on, the summary shows «Mostrador N · Depósito N», and the counter stays open in the zone just scanned (`openZone`), so what is added by hand there goes to that zone.
 - **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
   photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.

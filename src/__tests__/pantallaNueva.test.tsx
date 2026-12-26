@@ -56,13 +56,18 @@ describe("pantalla nueva del escáner (26 dic)", () => {
     expect(screen.queryByText("+3")).toBeNull();
   });
 
-  it("quien no la prueba sigue con la pantalla de siempre", async () => {
+  it("sale a todos sin guardar nada; quien volvió a la anterior sigue en ella", async () => {
     localStorage.clear();
     localStorage.setItem("conteo-dispositivo", "d0123456789abcdef01234567");
     const Probe = () => { const [on, can] = useNewScreen(); return <p>{on ? "nueva" : "antigua"} {can ? "cambia" : "fija"}</p>; };
-    render(<Probe />);
+    const first = render(<Probe />);
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.getByText("antigua fija")).toBeTruthy();
-    expect(localStorage.getItem(SCREEN_KEY)).toBeNull();
+    expect(screen.getByText("nueva fija")).toBeTruthy();
+    expect(localStorage.getItem(SCREEN_KEY)).toBeNull(); // si se guardara, apagar FOR_ALL no la quitaría
+    first.unmount();
+    localStorage.setItem(SCREEN_KEY, "antigua");
+    render(<Probe />);
+    expect(screen.getByText("antigua cambia")).toBeTruthy();
+    localStorage.clear();
   });
 });

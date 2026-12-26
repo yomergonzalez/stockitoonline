@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Flujo nuevo (26 dic): portada → «Registrar» → resumen, y que quien no lo prueba siga igual
+// Flujo nuevo (26 dic): portada → «Registrar» → resumen, y que quien volvió a la pantalla anterior siga igual
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -425,8 +425,44 @@ describe("flujo nuevo en la app", () => {
     expect(openZone(same, "dentro")).toEqual({ counts: buildCounts(), extras: [], reviewed: {}, zone: "dentro", other: a });
   });
 
-  it("quien no lo prueba no ve nada nuevo ni pierde las zonas", async () => {
+  /* la primera vez que lo abre quien contó con la app de antes (Leti y Nerea, 19 dic): sin `entry` y con la clave de pantalla vacía */
+  const before = (current, over = {}) => {
     localStorage.clear();
+    const e = { id: "1", at: weekAgo(), nick: "Nerea", synced: true, counts, extras: [], total: 34, zones: { fuera: { counts, extras: [] }, dentro: { counts: buildCounts(), extras: [] } }, zoneTotals: { fuera: 34, dentro: 0 }, ...over };
+    store.set("conteo-apodo", "Nerea");
+    store.set("conteo-historial", JSON.stringify([e]));
+    store.set("conteo-actual", JSON.stringify({ extras: [], reviewed: {}, savedAt: weekAgo(), ...current }));
+    return e;
+  };
+  const EMPTY_ZONE = { counts: buildCounts(), extras: [], reviewed: {} };
+
+  it.each([["nunca abrió Depósito", {}], ["entró en Depósito y volvió", { zone: "fuera", other: EMPTY_ZONE }], ["se quedó en Depósito", { counts: EMPTY_ZONE.counts, zone: "dentro", other: { counts, extras: [], reviewed: {} } }]])(
+    "conteo de otro día ya guardado (%s): sale en la portada y no vuelve como «sin registrar»", async (_, current) => {
+      const e = before({ counts, ...current });
+      render(<App />);
+      await screen.findByLabelText("Portada");
+      await waitFor(() => expect(store.get("conteo-flujo")).toBe("escaner"));
+      await waitFor(() => expect(allRows(saved("conteo-actual").counts).every((r) => r.n === 0)).toBe(true));
+      expect(btn(/^34 máquinas\. Última actualización/)).toBeTruthy();
+      expect(screen.queryByText("Conteo sin registrar")).toBeNull();
+      expect(saved("conteo-historial")[0]).toMatchObject({ id: e.id, nick: "Nerea", counts, total: 34 });
+      expect(saved("conteo-ajustes").zones).toBe(false);
+      expect(store.get("conteo-apodo")).toBe("Nerea");
+    });
+
+  it("un conteo a medias de la app de antes sale para revisarlo, sin perder nada", async () => {
+    const half = addTo(buildCounts(), MANGO, 5);
+    before({ counts: half, zone: "fuera", other: EMPTY_ZONE });
+    render(<App />);
+    await screen.findByText("Conteo sin registrar");
+    await waitFor(() => expect(saved("conteo-ajustes").zones).toBe(false));
+    expect(saved("conteo-actual").counts).toEqual(half);
+    fireEvent.click(btn("Revisar"));
+    expect(btn("Registrar 5 máquinas")).toBeTruthy();
+  });
+
+  it("quien volvió a la pantalla anterior no ve nada nuevo ni pierde las zonas", async () => {
+    localStorage.setItem("scan-demo-pantalla", "antigua");
     render(<App />);
     await screen.findByText("Resumen");
     expect(screen.queryByLabelText("Portada")).toBeNull();

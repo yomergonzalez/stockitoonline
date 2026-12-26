@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* Piezas de la pantalla nueva del escáner (Yomer, 26 dic 2026): lista arriba con filas de dos alturas, cámara abajo y
-   botones redondos de cristal encima de la imagen. Solo la ven los móviles de Yomer y Carlos hasta que se abra a todos (ver useNewScreen). */
+   botones redondos de cristal encima de la imagen. La ven todos los móviles desde el 26 dic (ver useNewScreen). */
 import { useEffect, useRef, useState } from "react";
 import { Minus, Plus } from "@phosphor-icons/react";
 import { BRANDS, swatchFor, shortHash } from "../InventarioNespresso";
@@ -9,8 +9,10 @@ import { targetKey, targetLabel } from "./scanLogic";
 
 const INK = "#1E1A1D", MUTED = "#625A60", FAINT = "#8C8389", ACCENT = "#5E2750", LINE = "1px solid rgba(30,26,29,.07)";
 
-/* ¿pantalla nueva? "nueva" | "antigua", guardado por móvil. Sin nada guardado: nueva solo en los móviles de Yomer y Carlos.
-   /demo/?pantalla=nueva (o antigua) lo cambia en cualquier móvil */
+/* ¿pantalla nueva (y con ella el flujo nuevo)? Para todos desde el 26 dic 2026 (Yomer).
+   Vuelta atrás para todos: FOR_ALL = false y publicar; Yomer y Carlos siguen con la nueva. Por eso a quien le llega por
+   defecto no se le guarda nada en SCREEN_KEY. Vuelta atrás en un solo móvil: /demo/?pantalla=antigua (o nueva) */
+export const FOR_ALL = true;
 export const SCREEN_KEY = "scan-demo-pantalla";
 // hash del id, como REGISTRAR_DEVICES: nunca el id
 export const ZONE_DEVICES = ["ddd24851b9450561", "baf4313df3bd2c5a"]; // Carlos: cuenta por zonas, no se le apagan al estrenar el flujo
@@ -24,11 +26,12 @@ export const useNewScreen = () => {
       u.searchParams.delete("pantalla");
       window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
     }
-    return localStorage.getItem(SCREEN_KEY) === "nueva";
+    const own = localStorage.getItem(SCREEN_KEY);
+    return own ? own === "nueva" : FOR_ALL;
   });
   useEffect(() => {
     const d = localStorage.getItem("conteo-dispositivo");
-    if (!d || localStorage.getItem(SCREEN_KEY)) return;
+    if (on || !d || localStorage.getItem(SCREEN_KEY)) return;
     shortHash(d).then((h) => { if (TESTERS.includes(h)) setScreen("nueva"); }).catch(() => {});
   }, []);
   return [on, !!localStorage.getItem(SCREEN_KEY)];

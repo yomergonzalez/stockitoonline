@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* Flujo nuevo (Yomer, 26 dic 2026): portada con el último conteo para consultar, escanear como forma principal de contar y
-   un resumen para revisar que acaba en «Registrar», el único guardado, y vuelve a la portada. Solo lo ven los móviles que tienen la pantalla nueva del escáner
+   un resumen para revisar que acaba en «Registrar», el único guardado, y vuelve a la portada. Lo ven todos salvo quien volvió a la pantalla anterior
    (useNewScreen en demo/pantallaNueva.tsx). Aquí solo hay pantallas: los datos y el guardado siguen en InventarioNespresso. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCounterClockwise, Copy, DotsThree, GearSix, Image as ImageIcon, MagnifyingGlass, Minus, PencilSimple, Plus, Trash, User, WhatsappLogo, X } from "@phosphor-icons/react";

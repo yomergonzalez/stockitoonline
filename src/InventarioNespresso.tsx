@@ -111,7 +111,7 @@ const FLOW_KEY = "conteo-flujo"; // "escaner" | "mano": cómo se cuenta; si exis
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
    JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
-const APP_VERSION = "2026-12-26-flujo";
+const APP_VERSION = "2026-12-26-todos";
 const USAGE_V = 6; // v5: scanned / scannedTimes (cajas que llegaron desde el escáner con «Sumar al conteo»); v6: plus / gaps / runs (ritmo de los toques en «+»)
 const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
   path: [], secs: {}, jumps: 0, maxScroll: 0,
@@ -627,8 +627,8 @@ export default function InventarioNespresso() {
      volver a la app. «Descartar escaneos» borra solo las del escáner, nunca el conteo, y se puede deshacer unos segundos */
   const [scanLeft, setScanLeft] = useState(0);
   const [scanLeftAt, setScanLeftAt] = useState(0); // cuándo se leyó la última de esas cajas
-  /* flujo nuevo (Yomer, 26 dic): portada → escanear → «Registrar» → resumen. Solo en los móviles con la pantalla nueva del
-     escáner; en los demás `flow` es false y nada cambia. «mano» = la lista de siempre */
+  /* flujo nuevo (Yomer, 26 dic): portada → escanear → «Registrar» → resumen. Todos los móviles desde el
+     26 dic, salvo los que volvieron a la pantalla anterior: en esos `flow` es false y nada cambia. «mano» = la lista de siempre */
   const [flow] = useNewScreen();
   // en el flujo nuevo se dice siempre «registrar», y la lista de conteos es el «Historial» (Yomer, 26 dic: «guardados» y «registrado» chocaban)
   const HIST = flow ? "Historial" : "Resúmenes guardados";
@@ -1604,6 +1604,7 @@ export default function InventarioNespresso() {
 
   /* al abrir otro día: si lo que hay en el contador ya está guardado, se empieza un conteo nuevo
      en 0 (sin pulsar Reiniciar). Lo que no está guardado nunca se borra. */
+  const emptiedRef = useRef(false);
   useEffect(() => {
     if (loading || autoNewRef.current) return;
     autoNewRef.current = true;
@@ -1612,6 +1613,7 @@ export default function InventarioNespresso() {
     if (flow && entryIdRef.current === "") return; // conteo nuevo sin registrar que da lo mismo que el anterior
     const same = JSON.stringify(linesOf(lastEntry.counts, lastEntry.extras)) === JSON.stringify(linesOf(allCounts, allExtras));
     if (!same) return;
+    emptiedRef.current = true;
     entryIdRef.current = "";
     markSeen(lastEntry.id); // no ofrecer «¿Seguir con el último conteo?» justo después
     persist(buildCounts(), allExtras.map((e) => ({ ...e, qty: 0 })), {}, "fuera", null);
@@ -1648,7 +1650,11 @@ export default function InventarioNespresso() {
         const f = await window.storage.get(FLOW_KEY);
         if (!(f && f.value) && zonesOn) {
           const usesDepot = zoneSum("dentro") > 0 || history.some((h) => h.zoneTotals && h.zoneTotals.dentro > 0);
-          if (!usesDepot && !ZONE_DEVICES.includes(await shortHash(deviceRef.current))) setZonesOn(false);
+          if (!usesDepot && !ZONE_DEVICES.includes(await shortHash(deviceRef.current))) {
+            // si el conteo de otro día se acaba de poner a 0 no queda nada que juntar: juntar lo de la carga lo devolvía
+            // al contador como «sin registrar»
+            if (emptiedRef.current) savePrefs({ ...prefs, zones: false }); else setZonesOn(false);
+          }
         }
         if (entryQuery || !(f && f.value)) setWay(entryQuery === "mano" ? "mano" : "escaner"); else setBy(f.value === "mano" ? "mano" : "escaner");
       } catch (e) {}

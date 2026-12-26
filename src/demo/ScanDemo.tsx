@@ -213,7 +213,7 @@ const takeBack = () => {
 };
 
 export default function ScanDemo() {
-  const [nueva, canSwitch] = useNewScreen(); // pantalla nueva (26 dic): de momento solo en los móviles de Yomer y Carlos
+  const [nueva, canSwitch] = useNewScreen(); // pantalla nueva (26 dic): para todos, ver FOR_ALL
   const camBox = useCamLayout();
   const box = nueva ? camBox.box : BOX, boxRef = useRef(box);
   boxRef.current = box;
