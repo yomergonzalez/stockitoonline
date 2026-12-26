@@ -280,6 +280,23 @@ describe("flujo nuevo en la app", () => {
     expect(m.queryByRole("radiogroup")).toBeNull();
   });
 
+  it("Ayuda: se abre desde Ajustes, el vídeo no se carga hasta tocarlo y al cerrar vuelve a Ajustes", async () => {
+    render(<App />);
+    fireEvent.click((await menu()).getByRole("button", { name: /^Ayuda/ }));
+    const h = within(screen.getByRole("dialog", { name: "Ayuda" }));
+    expect(h.getByRole("list", { name: "Cómo se cuenta" }).children).toHaveLength(4);
+    expect(h.queryByText(/Mostrador o Depósito/)).toBeNull();
+    fireEvent.click(h.getByRole("button", { name: "Una caja no se lee" }));
+    expect(h.getByText(/añádela a mano/)).toBeTruthy();
+    expect(document.querySelector("video")).toBeNull();
+    fireEvent.click(h.getByRole("button", { name: /Míralo en vídeo/ }));
+    fireEvent.error(h.getByLabelText("Vídeo: cómo se cuenta"));
+    expect(h.getByRole("alert").textContent).toMatch(/No se pudo cargar/);
+    fireEvent.click(h.getByRole("button", { name: "Cerrar" }));
+    expect(screen.queryByRole("dialog", { name: "Ayuda" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Más opciones" })).toBeTruthy();
+  });
+
   it("no hay modelos ocultos, tampoco los que se ocultaron antes: a mano, al buscar, en GESIMO y en WhatsApp", async () => {
     const ALL = CATEGORIES.flatMap((c) => c.models.map((m) => m.name));
     const prefs = { zones: false, hidden: { "original/Pixie": true, "vertuo/Next": true } };

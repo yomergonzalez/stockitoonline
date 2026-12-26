@@ -225,6 +225,10 @@ To ship a change:
     the stored `view` is not changed). «Reiniciar» became «Descartar conteo sin registrar» (`dropLeft`): shown only when there is one, it also empties the scanner's list and, unlike `doReset`, saves nothing to
     the Historial, since the home would show half a count as the stock. Phones without the flow keep the full Ajustes.
     «Ocultar modelos» left too (Yomer, 26 Dec: GESIMO needs every model, zeros included): in the flow no model is hidden, whatever was chosen before (`hiddenNow`; the stored `hidden` is kept for the old app).
+    **«Ayuda»** (Yomer, 26 Dec 2026; [src/ayuda/Ayuda.tsx](src/ayuda/Ayuda.tsx), flow only): a row there opens the 20 s video (1.8 MB, downloaded only when tapped, not cached offline: `sw.js` skips it), the four steps and
+    the usual problems. **Its texts name the buttons: when the flow changes, change them too.** No contact details (the repo is public).
+    **«Cuéntanos un problema»** (same day, no AI; [src/ayuda/avisos.ts](src/ayuda/avisos.ts)): a sentence plus the phone data shown on screen, sent to the worker (`/avisos`, table `avisos`). What is sent and what is shown must stay the same.
+    Only Yomer's phones (`OWNER_DEVICES`) get a dot on «Ajustes» and «Problemas recibidos»; «Ya está» hides one, nothing is deleted (they are the real questions for a possible help agent).
     Only «Añadir a mano» keeps the four `DEFAULT_HIDDEN` behind «Otro».
   - **Back gesture** (26 Dec, Yomer: swiping back in «Historial» did nothing): [src/atras.ts](src/atras.ts) keeps one browser history entry per open screen or sheet, so back closes the top one.
     **A new screen or sheet in the flow needs its `useBackLayer(open, close)`**, and moving between the app and the scanner goes through `nav()` / `goHome()`, never `location.href`. Entries hold `{ d, up }`

@@ -292,7 +292,7 @@ function Ficha({ r: one, rows, when, onPick, sheet = false }) {
 
 /* ───────── Portada: el último conteo, para consultar ───────── */
 const DONE_MS = 6000;
-export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, onEntry, onHistory, onMenu, onSheet }) {
+export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, onEntry, onHistory, onMenu, news = 0, onSheet }) {
   const [text, setText] = useState("");
   const [color, setColor] = useState("");
   const [view, setView] = useState("stock"); // «GESIMO»: el último conteo listo para copiar al formulario (Yomer, 26 dic)
@@ -325,7 +325,7 @@ export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, o
     <div className="flex items-center justify-between" style={{ ...CLEAR, height: 68, padding: "0 6px" }}>
       <Rim />
       {[["Historial", ClockCounterClockwise, onHistory], ["Ajustes", GearSix, onMenu]].map(([label, Icon, run]) => (
-        <button key={label} onClick={run} className="linkbtn flex flex-col items-center justify-center" style={{ position: "relative", width: "32%", height: 60, gap: 2, fontSize: 12.5, fontWeight: 600, color: C.ink }}><Icon size={23} />{label}</button>
+        <button key={label} onClick={run} className="linkbtn flex flex-col items-center justify-center" style={{ position: "relative", width: "32%", height: 60, gap: 2, fontSize: 12.5, fontWeight: 600, color: C.ink }}><Icon size={23} />{label}{news > 0 && run === onMenu && <span role="img" aria-label={`${news} sin mirar`} style={{ position: "absolute", top: 7, left: "calc(50% + 9px)", width: 10, height: 10, borderRadius: 99, background: C.accent, border: "2px solid #fff", boxSizing: "content-box" }} />}</button>
       ))}
       <span style={{ position: "absolute", left: "50%", top: -20, marginLeft: -46 }}>
         <Glass plum data-splash-target="" onClick={onCount} style={{ width: 92, height: 92, flexDirection: "column", gap: 1, fontSize: 13.5, fontWeight: 650 }}><Barcode size={34} />Contar</Glass>

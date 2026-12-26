@@ -14,6 +14,10 @@
  *   POST /lecturas/tiempo { device, mode, outcome, ms, torch } → una fila mínima por pulsación (sin foto), para las
  *                         métricas de lectura; se guardan las 5000 últimas. La lista devuelve el resumen de 30 días (stats).
  *   /lecturas y /lecturas/tiempo aceptan cualquier móvil con id (22 dic: el escáner es para todos). Se guardan como mucho 200 / 5000.
+ *   POST /avisos       { device, text, nick, app, os, installed, width } → «Cuéntanos un problema» de la Ayuda (26 dic).
+ *                      Cualquier móvil con id; 10 al día por móvil y 100 al día entre todos (si no, 429). No se borran.
+ *   POST /avisos/lista { device } (solo Yomer) → los que faltan por mirar
+ *   POST /avisos/hecho { device, id } (solo Yomer) → deja de salir en la lista, pero se conserva
  * La API nunca devuelve quién enseñó cada código (los ids de teléfono son llaves del historial).
  * Si alguien se equivoca, se corrige la fila en D1 a mano.
  */
@@ -217,6 +221,35 @@ const propuestas = async (req, env, path) => {
   return json(req, { ok: false, error: "No existe" }, 404);
 };
 
+/* Problemas contados desde la Ayuda (Yomer, 26 dic) */
+const avisos = async (req, env, path) => {
+  if (req.method !== "POST") return json(req, { ok: false, error: "Método no permitido" }, 405);
+  const body = await readBody(req);
+  if (!body) return json(req, { ok: false, error: "JSON no válido" }, 400);
+  const device = str(body.device, 41);
+  if (!DEVICE_RE.test(device)) return json(req, { ok: false, error: "Sin permiso" }, 403);
+  if (path === "/avisos") {
+    const text = str(body.text, 1000);
+    if (!text) return json(req, { ok: false, error: "Falta el texto" }, 400);
+    const hash = await shortHash(device);
+    const day = await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(device_hash = ?), 0) AS mine FROM avisos WHERE created_at >= datetime('now', '-1 day')").bind(hash).first();
+    if (day.n >= 100 || day.mine >= 10) return json(req, { ok: false, error: "Demasiados avisos" }, 429);
+    await env.DB.prepare("INSERT INTO avisos (text, nick, app, os, installed, width, device_hash) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(text, str(body.nick, 40), str(body.app, 40), str(body.os, 12), body.installed ? 1 : 0, Math.max(0, Math.min(9999, Math.round(Number(body.width) || 0))), hash).run();
+    return json(req, { ok: true });
+  }
+  if (!(await isOwner(device))) return json(req, { ok: false, error: "Sin permiso" }, 403);
+  if (path === "/avisos/lista") {
+    const { results } = await env.DB.prepare("SELECT id, created_at, text, nick, app, os, installed, width FROM avisos WHERE done = 0 ORDER BY id DESC LIMIT 100").all();
+    return json(req, { ok: true, items: results });
+  }
+  if (path === "/avisos/hecho") {
+    await env.DB.prepare("UPDATE avisos SET done = 1 WHERE id = ?").bind(Math.round(Number(body.id) || 0)).run();
+    return json(req, { ok: true });
+  }
+  return json(req, { ok: false, error: "No existe" }, 404);
+};
+
 const str = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 
 export default {
@@ -228,6 +261,9 @@ export default {
     }
     if (url.pathname.startsWith("/propuestas/")) {
       try { return await propuestas(req, env, url.pathname); } catch { return json(req, { ok: false, error: "Error interno" }, 500); }
+    }
+    if (url.pathname === "/avisos" || url.pathname.startsWith("/avisos/")) {
+      try { return await avisos(req, env, url.pathname); } catch { return json(req, { ok: false, error: "Error interno" }, 500); }
     }
     if (url.pathname !== "/codes") return json(req, { ok: false, error: "No existe" }, 404);
     try {
