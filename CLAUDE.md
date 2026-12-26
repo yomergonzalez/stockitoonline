@@ -234,6 +234,8 @@ To ship a change:
   - **Ajustes in the flow** (Yomer, 26 Dec: «Forma de contar» is no longer relevant): only zones and «Tu nombre». «Contar a mano» is always «Modelo a modelo» (`listView`;
     the stored `view` is not changed). «Reiniciar» became «Descartar conteo sin registrar» (`dropLeft`): shown only when there is one, it also empties the scanner's list and, unlike `doReset`, saves nothing to
     the Historial, since the home would show half a count as the stock. Phones without the flow keep the full Ajustes.
+    **One-line rows** (Yomer, 26 Dec: the thin grey subtitles looked like any app): in the flow's Ajustes no row has a subtitle and the name sits on the right. In Ayuda a subtitle stays only where it says
+    something the title doesn't (install, videos), darker and heavier (`SUB`).
     «Ocultar modelos» left too (Yomer, 26 Dec: GESIMO needs every model, zeros included): in the flow no model is hidden, whatever was chosen before (`hiddenNow`; the stored `hidden` is kept for the old app).
     **«Ayuda»** (Yomer, 26 Dec 2026; [src/ayuda/Ayuda.tsx](src/ayuda/Ayuda.tsx), flow only): a row there opens the 20 s video (1.8 MB, downloaded only when tapped, not cached offline: `sw.js` skips it), the four steps and
     the usual problems. **Its texts name the buttons: when the flow changes, change them too.** No contact details (the repo is public).
