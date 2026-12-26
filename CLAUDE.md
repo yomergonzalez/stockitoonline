@@ -206,7 +206,8 @@ To ship a change:
     previous count (`changesBetween`). A registered count has two tabs: «En stock» (only what there is, model cards in GESIMO order) and «GESIMO» (`GesimoList`, every box of the form with its zeros,
     hidden models too, to copy by hand). The summary has no GESIMO tab, before or after registering (Yomer, 26 Dec): the point there is to confirm and register. **Home has the same small toggle** next to the wordmark: «GESIMO» shows the last count ready to copy into the form, without WhatsApp or «Historial». Deleting is only inside a count (two taps); «Corregir» only for today's.
     Phones without the flow keep the old sheet.
-  - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin registrar») «· Seguir». «Seguir escaneando» in the summary moves the count back to the scanner's list (`backToScanner`), or it would look empty.
+  - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin registrar») with «Descartar» (asks first, `dropLeft`) and a button that names where it goes:
+    «Seguir escaneando» (boxes still in the scanner) or «Revisar» (the summary). The «Conteo registrado» notice goes away by itself after 6 s (`DONE_MS`) or on leaving the home; afterwards WhatsApp is behind the total. «Seguir escaneando» in the summary moves the count back to the scanner's list (`backToScanner`), or it would look empty.
   - «Contar» with a count already registered today asks whether to add to it or start a new one (counting everything again would add on top).
   - **What was added by hand must be seen** (Yomer, 26 Dec: only the total changed): after «Añadir a mano» the summary scrolls to the row (GESIMO order, often off screen) and marks it
     with «+N» for 4 s (`hit`, `.row-hit`). In the scanner the row says «+N» too, and ↺ removes all N (`last` = `{ t, n }`).

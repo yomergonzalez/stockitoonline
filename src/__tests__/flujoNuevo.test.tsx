@@ -130,7 +130,7 @@ describe("flujo nuevo en la app", () => {
     fix();
     fireEvent.click(btn("Inicio"));
     expect(screen.getByText("Cambios sin registrar")).toBeTruthy();
-    fireEvent.click(btn("Seguir"));
+    fireEvent.click(btn("Revisar"));
     expect(document.body.textContent).not.toMatch(/guardad|guardar/i);
     fireEvent.click(btn("Registrar cambios"));
     expect(await screen.findByText("Cambios registrados")).toBeTruthy();
@@ -188,7 +188,7 @@ describe("flujo nuevo en la app", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Cerrar" }));
     expect(screen.getByText("Conteo sin registrar")).toBeTruthy();
-    fireEvent.click(btn("Seguir"));
+    fireEvent.click(btn("Revisar"));
     fireEvent.click(btn("Registrar 34 máquinas"));
     expect(await screen.findByText("Conteo registrado")).toBeTruthy();
     expect(saved("conteo-historial").map((h) => h.total)).toEqual([34, 34]);
@@ -223,6 +223,46 @@ describe("flujo nuevo en la app", () => {
     expect(screen.getByRole("dialog", { name: "Ya hay un conteo de hoy" })).toBeTruthy();
   });
 
+  const confirmDrop = () => fireEvent.click(within(screen.getByRole("dialog", { name: /^Descartar/ })).getByRole("button", { name: "Descartar" }));
+
+  it("el aviso de «Conteo registrado» se va solo, y también al ir al Historial; WhatsApp sigue en el total", async () => {
+    await review();
+    fireEvent.click(btn("Registrar 3 máquinas"));
+    await screen.findByText("Conteo registrado");
+    fireEvent.click(btn("Historial"));
+    fireEvent.click(await screen.findByRole("button", { name: "Inicio" }));
+    expect(screen.queryByText("Conteo registrado")).toBeNull();
+    // otra vez, sin tocar nada
+    fireEvent.click(btn(/^3 máquinas\. Última/));
+    fireEvent.click(btn("Corregir")); fireEvent.click(btn("Añadir una Pop · De'Longhi · Mango"));
+    fireEvent.click(btn("Registrar cambios"));
+    await screen.findByText("Cambios registrados");
+    await waitFor(() => expect(screen.queryByText("Cambios registrados")).toBeNull(), { timeout: 8000 });
+    fireEvent.click(btn(/^4 máquinas\. Última/));
+    expect(screen.getByRole("link", { name: /WhatsApp/ })).toBeTruthy();
+  }, 15000);
+
+  it("el aviso pendiente se descarta desde la portada: cajas del escáner y cambios sobre el conteo de hoy", async () => {
+    store.set("scan-demo-conteo", JSON.stringify({ "vertuo/Pop/delonghi/Mango": 43 }));
+    await review();
+    fireEvent.click(btn("Registrar 3 máquinas"));
+    await screen.findByText("Conteo registrado");
+    fireEvent.click(btn("Cerrar aviso"));
+    expect(btn("Seguir escaneando")).toBeTruthy();
+    fireEvent.click(btn("Descartar"));
+    confirmDrop();
+    await waitFor(() => expect(saved("scan-demo-conteo")).toEqual({}));
+    fireEvent.click(btn(/^3 máquinas\. Última/));
+    fireEvent.click(btn("Corregir")); fireEvent.click(btn("Añadir una Pop · De'Longhi · Mango")); fireEvent.click(btn("Inicio"));
+    fireEvent.click(btn("Descartar"));
+    expect(screen.getByRole("dialog", { name: "Descartar los cambios" }).textContent).toContain("vuelve a 3 máquinas");
+    confirmDrop();
+    await waitFor(() => expect(screen.queryByText("Cambios sin registrar")).toBeNull());
+    expect(saved("conteo-actual").counts.vertuo.Pop.delonghi.Mango).toBe(3);
+    fireEvent.click(btn("Deshacer"));
+    expect(await screen.findByText("Cambios sin registrar")).toBeTruthy();
+  });
+
   const menu = async () => { fireEvent.click(await screen.findByRole("button", { name: "Ajustes" })); return within(screen.getByRole("dialog", { name: "Más opciones" })); };
 
   it("Ajustes: sin forma de contar, revisión ni Historial; a mano es siempre modelo a modelo", async () => {
@@ -250,7 +290,7 @@ describe("flujo nuevo en la app", () => {
     render(<App />);
     await screen.findByText("Conteo sin registrar");
     fireEvent.click((await menu()).getByRole("button", { name: "Descartar conteo sin registrar" }));
-    fireEvent.click(btn("Descartar"));
+    confirmDrop();
     await waitFor(() => expect(screen.queryByText("Conteo sin registrar")).toBeNull());
     expect(saved("scan-demo-conteo")).toEqual({});
     expect(saved("conteo-historial")).toHaveLength(1);
@@ -264,7 +304,7 @@ describe("flujo nuevo en la app", () => {
     render(<App />);
     await screen.findByText("5 máquinas", { exact: false });
     fireEvent.click((await menu()).getByRole("button", { name: "Descartar conteo sin registrar" }));
-    fireEvent.click(btn("Descartar"));
+    confirmDrop();
     await waitFor(() => expect(saved("conteo-actual").counts.vertuo.Pop.delonghi.Mango).toBe(0));
     expect(btn(/^34 máquinas\. Última actualización/)).toBeTruthy();
     expect(saved("conteo-historial")).toHaveLength(1);
