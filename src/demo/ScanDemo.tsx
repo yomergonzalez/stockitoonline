@@ -22,7 +22,7 @@ import { makeBoxReader } from "./boxReader";
 import { makeHelper } from "./readerHelper";
 import { loadZbar, readZbar } from "./zbar";
 import { AddSheet } from "../flujoNuevo";
-import { BACK_TO_SCAN, backToScan } from "../stock";
+import { BACK_TO_SCAN, backToScan, openZone } from "../stock";
 import { goHome, nav, useBack, useBackLayer } from "../atras";
 import { Lens, ScanList, setScreen, useCamLayout, useNewScreen } from "./pantallaNueva";
 
@@ -210,7 +210,7 @@ const takeBack = () => {
 };
 
 export default function ScanDemo() {
-  const [nueva, canSwitch] = useNewScreen(); // pantalla nueva (26 dic): de momento solo en los móviles de Yomer
+  const [nueva, canSwitch] = useNewScreen(); // pantalla nueva (26 dic): de momento solo en los móviles de Yomer y Carlos
   const camBox = useCamLayout();
   const box = nueva ? camBox.box : BOX, boxRef = useRef(box);
   boxRef.current = box;
@@ -707,7 +707,7 @@ export default function ScanDemo() {
   const zonesOn = (load("conteo-ajustes", {}) || {}).zones !== false;
   const sendToCount = (zone) => {
     const { next, resetFrom } = applyToCount(load("conteo-actual", null), load("conteo-historial", []), tally, zone, zonesOn);
-    localStorage.setItem("conteo-actual", JSON.stringify(next));
+    localStorage.setItem("conteo-actual", JSON.stringify(nueva && zonesOn ? openZone(next, zone) : next));
     // cuántas cajas del escáner llegan al conteo (Yomer, 22 dic: no se sabía si Carlos las sumó o las contó a mano).
     // Va en tiempos (sumado: ms = cajas, code = zona) y en el uso del conteo, que viaja con el conteo guardado
     const n = tallyTotal(tally), { device } = who();

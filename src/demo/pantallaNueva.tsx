@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* Piezas de la pantalla nueva del escáner (Yomer, 26 dic 2026): lista arriba con filas de dos alturas, cámara abajo y
-   botones redondos de cristal encima de la imagen. Solo la ven los móviles de Yomer hasta que la apruebe (ver useNewScreen). */
+   botones redondos de cristal encima de la imagen. Solo la ven los móviles de Yomer y Carlos hasta que se abra a todos (ver useNewScreen). */
 import { useEffect, useRef, useState } from "react";
 import { Minus, Plus } from "@phosphor-icons/react";
 import { BRANDS, swatchFor, shortHash } from "../InventarioNespresso";
@@ -9,10 +9,12 @@ import { targetKey, targetLabel } from "./scanLogic";
 
 const INK = "#1E1A1D", MUTED = "#625A60", FAINT = "#8C8389", ACCENT = "#5E2750", LINE = "1px solid rgba(30,26,29,.07)";
 
-/* ¿pantalla nueva? "nueva" | "antigua", guardado por móvil. Sin nada guardado: nueva solo en los móviles de Yomer.
+/* ¿pantalla nueva? "nueva" | "antigua", guardado por móvil. Sin nada guardado: nueva solo en los móviles de Yomer y Carlos.
    /demo/?pantalla=nueva (o antigua) lo cambia en cualquier móvil */
 export const SCREEN_KEY = "scan-demo-pantalla";
-const TESTERS = ["38ba2e4b1ff42cb1", "fb543fb0f549a783"]; // hash del id, como REGISTRAR_DEVICES: nunca el id
+// hash del id, como REGISTRAR_DEVICES: nunca el id
+export const ZONE_DEVICES = ["ddd24851b9450561", "baf4313df3bd2c5a"]; // Carlos: cuenta por zonas, no se le apagan al estrenar el flujo
+const TESTERS = ["38ba2e4b1ff42cb1", "fb543fb0f549a783", ...ZONE_DEVICES];
 export const setScreen = (v) => { localStorage.setItem(SCREEN_KEY, v); window.location.reload(); };
 export const useNewScreen = () => {
   const [on] = useState(() => {

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App, { CATEGORIES, buildCounts } from "../InventarioNespresso";
 import { AddSheet, Registered } from "../flujoNuevo";
-import { addTo, allRows, backToScan, byModel, changesBetween, findStock, sameStock, stockRows, tallyOf, whenLabel } from "../stock";
+import { addTo, allRows, backToScan, byModel, changesBetween, findStock, openZone, sameStock, stockRows, tallyOf, whenLabel } from "../stock";
 import { applyToCount } from "../demo/scanLogic";
 import { store } from "./setup";
 
@@ -380,6 +380,32 @@ describe("flujo nuevo en la app", () => {
     fireEvent.click(btn("Registrar 3 máquinas"));
     await screen.findByText("Conteo registrado");
     expect(sessionStorage.getItem("st-vuelta")).toBeNull();
+  });
+
+  it("quien cuenta en Depósito conserva las zonas, su conteo y los modelos ocultos al estrenar el flujo", async () => {
+    const zones = { fuera: { counts: addTo(buildCounts(), MANGO, 16), extras: [] }, dentro: { counts: addTo(buildCounts(), MANGO, 63), extras: [] } };
+    const entry = { id: "1", at: new Date().toISOString(), nick: "Yomer", synced: true, counts: addTo(buildCounts(), MANGO, 79), extras: [], total: 79, zones, zoneTotals: { fuera: 16, dentro: 63 } };
+    store.set("conteo-historial", JSON.stringify([entry]));
+    store.set("conteo-ajustes", JSON.stringify({ zones: true, hidden: { "original/CitiZ": true } }));
+    const live = JSON.stringify({ ...zones.dentro, reviewed: {}, zone: "dentro", other: { ...zones.fuera, reviewed: {} }, entry: "1" });
+    store.set("conteo-actual", live);
+    render(<App />);
+    await screen.findByLabelText("Portada");
+    await waitFor(() => expect(store.get("conteo-flujo")).toBe("escaner"));
+    expect(saved("conteo-ajustes")).toEqual({ zones: true, hidden: { "original/CitiZ": true } });
+    expect(store.get("conteo-actual")).toBe(live);
+    fireEvent.click(btn(/^79 máquinas/));
+    expect(screen.getByText("Registrado")).toBeTruthy();
+    expect(document.body.textContent).toContain("Mostrador 16 · Depósito 63");
+    expect(decodeURIComponent(screen.getByRole("link", { name: /WhatsApp/ }).getAttribute("href"))).toContain("Mostrador 16 · Depósito 63");
+  });
+
+  it("el contador se abre en la zona escaneada sin perder la otra", () => {
+    const a = { counts: addTo(buildCounts(), MANGO, 2), extras: [], reviewed: {} }, b = { counts: addTo(buildCounts(), MANGO, 3), extras: [], reviewed: {} };
+    expect(openZone({ ...a, zone: "fuera", other: b, entry: "" }, "dentro")).toEqual({ ...b, zone: "dentro", other: a, entry: "" });
+    const same = { ...a, zone: "fuera", other: null };
+    expect(openZone(same, "fuera")).toBe(same);
+    expect(openZone(same, "dentro")).toEqual({ counts: buildCounts(), extras: [], reviewed: {}, zone: "dentro", other: a });
   });
 
   it("quien no lo prueba no ve nada nuevo ni pierde las zonas", async () => {
