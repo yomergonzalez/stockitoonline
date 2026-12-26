@@ -190,7 +190,7 @@ To ship a change:
   Titan for the read card. The catalogue, the count and the summary keep one Pixie per brand, as in the GESIMO form.
 - **New scan screen, on trial** (26 Dec 2026, Yomer): list on top (two-line rows, tap a row for − / +), camera below with round glass buttons over the image
   (`Lens`, the scan one in translucent plum; the whole lower strip of the camera reads when held, for left and right thumbs), «Revisar N máquinas» at the bottom (see the new flow below) and a «…» menu for the rest. Pieces in
-  [src/demo/pantallaNueva.tsx](src/demo/pantallaNueva.tsx). Only on Yomer's phones (`TESTERS`) or after `/demo/?pantalla=nueva` (`antigua` goes back). Both screens share the
+  [src/demo/pantallaNueva.tsx](src/demo/pantallaNueva.tsx). Only on Yomer's and Carlos's phones (`TESTERS`; Carlos since 26 Dec) or after `/demo/?pantalla=nueva` (`antigua` goes back; on the installed iPhone app use the scanner's «…» menu, since a link opens in Safari, with other data). Both screens share the
   reader and read the same area of the image at the same size: the video is centred on the scan box (`useCamLayout`). Once approved for everyone, delete the old
   screen and the flag.
 - **New flow, on trial** (26 Dec 2026, Yomer): home → scan → summary → «Registrar» → home. Same phones as the new scan screen (`useNewScreen`; «Volver a la pantalla anterior»
@@ -223,7 +223,8 @@ To ship a change:
     White while swiping (Yomer, 26 Dec, installed app, now and then): `index.html` and `demo/index.html` set the background inline, so a page that loads again after the gesture is never white.
     The picture shown under the finger is iOS's own; WebKit draws plain white when it didn't take one and only the page colour when it dropped it to free memory (`ViewGestureControllerIOS.mm`). The page can't change that;
     the only way out would be our own edge gesture without browser history entries.
-  - Zones are switched off once on each phone that gets the flow (`conteo-flujo`). **Before opening it to everyone, don't switch them off for phones that count in Depósito (Carlos).**
+  - Zones are switched off once on each phone that gets the flow (`conteo-flujo`), except where Depósito is in use (current count or Historial) and on Carlos's phones (`ZONE_DEVICES`).
+    With zones on, the summary shows «Mostrador N · Depósito N», and the counter stays open in the zone just scanned (`openZone`), so what is added by hand there goes to that zone.
 - **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
   photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.
 - **De'Longhi labels print EAN bars ~1/3 too thin** (Pixie EN127, Pop ENV90; measured 23 Dec 2026). ZXing assumes bars and gaps
