@@ -50,6 +50,22 @@ describe("cuándo se puede abrir la cámara sin un toque", () => {
   });
 });
 
+describe("sin permiso, los pasos son los de ese móvil", () => {
+  const text = async (ua, standalone = false) => {
+    Object.defineProperty(navigator, "userAgent", { configurable: true, value: ua });
+    Object.defineProperty(navigator, "standalone", { configurable: true, value: standalone });
+    try { return (await import("../demo/camara")).noCamText(); } finally { delete navigator.standalone; }
+  };
+  const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko)";
+  it("Android explica Chrome y nunca Safari; el iPhone, según esté instalada o no", async () => {
+    expect(await text(`${ANDROID} Chrome/143.0.0.0 Mobile Safari/537.36`)).toMatch(/Abre Chrome: .*stockito\.online › Permitir/);
+    const samsung = await text(`${ANDROID} SamsungBrowser/29.0 Chrome/136.0.0.0 Mobile Safari/537.36`);
+    expect(samsung).toMatch(/ajustes de tu navegador/); expect(samsung).not.toMatch(/Safari|Chrome/);
+    expect(await text(IPHONE)).toMatch(/En Safari/);
+    expect(await text(IPHONE, true)).toMatch(/«Probar otra vez»/);
+  });
+});
+
 describe("portada y escáner en la misma página", () => {
   const counts = addTo(buildCounts(), { cat: "vertuo", model: "Pop", brand: "delonghi", color: "Mango" }, 16);
   beforeEach(() => {
