@@ -109,6 +109,13 @@ export const backToScan = (stored, tally, usage) => {
   };
 };
 
+/* con zonas, el contador queda abierto en la que se acaba de escanear: lo que se añada o corrija en el resumen va a esa */
+export const openZone = (stored, zone) => {
+  if (stored.zone === zone) return stored;
+  const { counts, extras, reviewed } = stored, o = stored.other || {};
+  return { ...stored, zone, counts: buildCounts(o.counts || {}), extras: o.extras || [], reviewed: o.reviewed || {}, other: { counts, extras, reviewed } };
+};
+
 /* «hoy, 10:26» · «ayer, 10:26» · «sáb 19 dic, 10:41» */
 export const whenLabel = (iso, now = Date.now()) => {
   const d = new Date(iso), yest = new Date(now);

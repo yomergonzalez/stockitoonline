@@ -403,7 +403,7 @@ export function Home({ entry, hidden, left, onLeft, onDrop, done, onDone, wa, on
 
 /* ───────── Resumen: se revisa y se corrige antes de registrar. También enseña el conteo de hoy ya registrado (se abre
    desde la portada); al corregirlo, el botón pasa a «Registrar cambios» ───────── */
-export function Registered({ counts, extras, hidden, total, savedAt, fixing, byHand, onChange, onHome, onGoOn, onDiscard, onRegister, wa, onCopy, copied, onImage, imaged, unnamed, onName }) {
+export function Registered({ counts, extras, hidden, total, zones = [], savedAt, fixing, byHand, onChange, onHome, onGoOn, onDiscard, onRegister, wa, onCopy, copied, onImage, imaged, unnamed, onName }) {
   const [edit, setEdit] = useState(false);
   const [adding, setAdding] = useState(false);
   useBackLayer(adding, () => setAdding(false));
@@ -436,6 +436,7 @@ export function Registered({ counts, extras, hidden, total, savedAt, fixing, byH
               </span>
             )}
           </div>
+          {zones.length > 0 && <div style={{ marginTop: 8, fontSize: 14.5, ...num }}>{zones.map(([name, n], i) => <span key={name}>{i > 0 && " · "}{name} <b style={{ fontWeight: 650 }}>{n}</b></span>)}</div>}
           {savedAt && unnamed && <button onClick={onName} className="linkbtn" style={{ marginTop: 6, minHeight: 32, fontSize: 14.5, fontWeight: 600, color: C.accent }}>Está sin nombre, solo en este móvil. Poner nombre</button>}
         </div>
         <div className="flex items-center" style={{ gap: 8, padding: "0 2px 0 4px" }}>

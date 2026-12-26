@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { MachineIcon } from "./machines";
 import { setUpdateBusy, updateWhenFree } from "./autoUpdate";
-import { useNewScreen } from "./demo/pantallaNueva";
+import { ZONE_DEVICES, useNewScreen } from "./demo/pantallaNueva";
 import { Home, HistoryPage, Registered, AgainSheet, ManualBar } from "./flujoNuevo";
 import { BACK_TO_SCAN, addTo } from "./stock";
 import { becomeHome, goHome, nav, useBack, useBackLayer } from "./atras";
@@ -1621,11 +1621,14 @@ export default function InventarioNespresso() {
     if (loading || !flow || flowRef.current) return;
     flowRef.current = true;
     (async () => {
-      // las zonas empiezan apagadas (Yomer, 26 dic); se vuelven a encender en Ajustes. Antes de abrir el flujo a todos:
-      // no apagarlas a quien cuenta en Depósito (Carlos)
+      // las zonas empiezan apagadas (Yomer, 26 dic); se vuelven a encender en Ajustes. A quien ya cuenta en Depósito no se le
+      // tocan (Carlos): apagarlas juntaría sus dos zonas en una
       try {
         const f = await window.storage.get(FLOW_KEY);
-        if (!(f && f.value) && zonesOn) setZonesOn(false);
+        if (!(f && f.value) && zonesOn) {
+          const usesDepot = zoneSum("dentro") > 0 || history.some((h) => h.zoneTotals && h.zoneTotals.dentro > 0);
+          if (!usesDepot && !ZONE_DEVICES.includes(await shortHash(deviceRef.current))) setZonesOn(false);
+        }
         if (entryQuery || !(f && f.value)) setWay(entryQuery === "mano" ? "mano" : "escaner"); else setBy(f.value === "mano" ? "mano" : "escaner");
       } catch (e) {}
     })();
@@ -2300,7 +2303,7 @@ export default function InventarioNespresso() {
           onHistory={() => { setUndo(null); setDone(""); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} />
       )}
       {flow && !showHistory && page === "resumen" && (
-        <Registered counts={allCounts} extras={allExtras} hidden={prefs.hidden} total={grandTotal} savedAt={isSaved ? lastEntry.at : null} fixing={unsaved} byHand={by === "mano"}
+        <Registered counts={allCounts} extras={allExtras} hidden={prefs.hidden} total={grandTotal} zones={zonesOn ? ZONES.map(([z, n]) => [n, zoneSum(z)]).filter(([, n]) => n > 0) : []} savedAt={isSaved ? lastEntry.at : null} fixing={unsaved} byHand={by === "mano"}
           onChange={adjust} onHome={() => openPage("inicio")} onGoOn={() => (by === "mano" ? openPage("mano") : backToScanner())} onDiscard={discardFix}
           onRegister={withName(registerAndGo)} wa={wa} onCopy={withName(() => copySummary())} copied={copied} onImage={withName(() => shareImage())} imaged={imgDone}
           unnamed={!nick} onName={() => { setNickDraft(""); setShowNick(true); }} />
