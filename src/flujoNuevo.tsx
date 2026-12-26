@@ -332,16 +332,15 @@ function Ficha({ r: one, rows, when, onPick, sheet = false }) {
 }
 
 /* la portada sin ningún conteo registrado (Yomer, 26 dic 2026): antes se abría el escáner solo y lo primero que recibía alguien
-   nuevo era el permiso de la cámara. Ahora se pide al tocar «Contar», y aquí se dice para qué es */
+   nuevo era el permiso de la cámara. Ahora se pide al tocar «Contar».
+   Una frase y sin párrafo ni Fraunces: Yomer descartó las dos cosas al verlas */
 const Welcome = ({ left, onHelp }) => (
-  <section className="flex flex-col items-center" style={{ ...CARD, padding: "26px 22px 24px", textAlign: "center" }}>
-    <div aria-hidden="true" className="flex items-end justify-center" style={{ marginBottom: 18 }}>
-      {[["Pixie", "", 84], ["Pop", "Mango", 112], ["Vertuo Up", "BLK", 84]].map(([model, color, size]) => <MachineIcon key={model} model={model} color={color} tint={swatchFor(color) || "#E8E3DD"} size={size} />)}
+  <section className="flex flex-col items-center justify-center" style={{ minHeight: left ? "46dvh" : "62dvh", textAlign: "center" }}>
+    <div aria-hidden="true" className="flex items-end justify-center">
+      {[["Pixie", "", 92], ["Pop", "Mango", 126], ["Vertuo Up", "BLK", 92]].map(([model, color, size]) => <MachineIcon key={model} model={model} color={color} tint={swatchFor(color) || "#E8E3DD"} size={size} />)}
     </div>
-    <h1 style={{ margin: 0, textWrap: "balance", ...big(30), lineHeight: 1.1, letterSpacing: "-.02em" }}>{left ? "Aún no hay ningún conteo registrado" : "Aún no hay ningún conteo"}</h1>
-    <p style={{ margin: "12px 0 0", textWrap: "pretty", fontSize: 16, lineHeight: 1.45 }}>{left ? "Cuando lo registres, aquí verás qué hay de cada máquina."
-      : "Toca «Contar» y escanea las cajas. El móvil te pedirá permiso para usar la cámara: es para leer los códigos."}</p>
-    <button onClick={onHelp} className="linkbtn flex items-center" style={{ gap: 8, marginTop: 20, height: 46, padding: "0 20px 0 16px", borderRadius: 99, fontSize: 15.5, fontWeight: 600, ...WHITE }}><PlayCircle size={22} />Ver cómo funciona</button>
+    <h1 style={{ margin: "24px 0 22px", fontSize: 22, fontWeight: 700, letterSpacing: "-.025em", lineHeight: 1.15 }}>{left ? "Registra tu primer conteo" : "Escanea tu primera caja"}</h1>
+    <button onClick={onHelp} className="linkbtn flex items-center" style={{ gap: 8, height: 46, padding: "0 20px 0 16px", borderRadius: 99, fontSize: 15.5, fontWeight: 600, ...WHITE }}><PlayCircle size={22} />Ver cómo funciona</button>
   </section>
 );
 

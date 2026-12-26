@@ -206,8 +206,8 @@ To ship a change:
   «Volver a la pantalla anterior» in the scanner's «…» menu only shows on phones that have the choice stored (Yomer, Carlos). Screens in [src/flujoNuevo.tsx](src/flujoNuevo.tsx),
   pure logic in [src/stock.ts](src/stock.ts); saving stays in the component (`register`, `adjust`).
   - **Home** shows the last saved count to answer «do we have the yellow one?»: search + colour chips, **one card per model** with its total and its colours inside
-    (in one flat list the models were hard to tell apart). Wording: «N disponibles», «Última actualización», never «contadas». Fraunces only for the big total. No registered count → a welcome (`Welcome`): what «Contar» does, why the camera is needed and
-    «Ver cómo funciona» (opens «Ayuda»). **The app never opens the scanner by itself** (Yomer, 26 Dec, evening: it used to, and the first thing a new person got was the camera permission).
+    (in one flat list the models were hard to tell apart). Wording: «N disponibles», «Última actualización», never «contadas». Fraunces only for the big total. No registered count → a welcome (`Welcome`): three machines, one sentence and
+    «Ver cómo funciona» (opens «Ayuda»); Yomer rejected a paragraph and a Fraunces headline there, and the empty scanner uses Geist too. **The app never opens the scanner by itself** (Yomer, 26 Dec, evening: it used to, and the first thing a new person got was the camera permission).
     Tapping a machine opens its card (`Ficha`) in a sheet over the home (Yomer, 26 Dec: it used to fill the search box and replace the list, and it wasn't clear how to leave). The search box is only for searching;
     a search with a single result still shows the card in place, as the answer. The sheet reports itself with `onSheet` (`homeSheet` in `updBusy`).
   - **«Registrar» is the only save, and it comes last** (Yomer, 26 Dec: a summary that is already saved left its buttons without a purpose). The scanner's «Revisar N máquinas» adds the boxes to

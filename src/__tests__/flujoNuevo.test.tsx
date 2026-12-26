@@ -94,7 +94,7 @@ describe("flujo nuevo en la app", () => {
     store.clear();
     const len = window.history.length;
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "Aún no hay ningún conteo" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Escanea tu primera caja" })).toBeTruthy();
     await waitFor(() => expect(store.get("conteo-flujo")).toBeTruthy());
     expect(sessionStorage.getItem("st-casa")).toBeNull(); // nav() la deja al salir hacia el escáner
     expect(window.history.length).toBe(len);
@@ -109,7 +109,7 @@ describe("flujo nuevo en la app", () => {
     store.clear();
     store.set("scan-demo-conteo", JSON.stringify({ "vertuo/Pop/delonghi/Mango": 3 }));
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "Aún no hay ningún conteo registrado" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Registra tu primer conteo" })).toBeTruthy();
     expect(await screen.findByText("Conteo sin registrar")).toBeTruthy();
     expect(btn("Seguir escaneando")).toBeTruthy();
   });
