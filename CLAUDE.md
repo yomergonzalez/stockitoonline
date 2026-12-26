@@ -35,8 +35,7 @@ Live at **https://stockito.online**.
   its bars merge into the four tally strokes and the light itself stays as the slash; then the plum shrinks into the count button, whichever element has
   `data-splash-target` (without one it closes at the bottom). It sits on top of the app, only animates transform/opacity, and leaves when the app is loaded and
   0.9 s have passed. Skipped with prefers-reduced-motion and on reloads in the same session. On the very first use the scanner opens at once and it is hardly seen.
-- App icon (same day): the tally inside the scan frame of the «Contar» button, on its plum gradient. `public/icon.svg` is the source; the PNGs are renders of it.
-  iPhones keep the old icon until the app is removed and added to the Home Screen again (removing it deletes its data).
+- App icon: the plain tally on flat plum stays (Yomer, 26 Dec 2026, after seeing two alternatives). iPhones only change the icon if the app is removed and added again, which deletes its data.
 - **Cristal** (20 Dec 2026, Yomer): bottom bar is a floating glass capsule (list scrolls under it) with a big raised plum scan button in the centre,
   the bar's only plum (Yomer, 22 Dec 2026; «Resumen» is white glass there, `BAR_GLASS`; both sides are equal width so it stays centred), zone switch is a
   glass pill with a white thumb, sticky bars are translucent, model cards use `GLASS_CARD` over soft plum/sand blobs
