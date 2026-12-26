@@ -1,0 +1,175 @@
+// @ts-nocheck
+// Flujo nuevo (26 dic): portada → «Registrar» → resumen, y que quien no lo prueba siga igual
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import App, { buildCounts } from "../InventarioNespresso";
+import { AddSheet } from "../flujoNuevo";
+import { addTo, byModel, findStock, stockRows, tallyOf, whenLabel } from "../stock";
+import { applyToCount } from "../demo/scanLogic";
+import { store } from "./setup";
+
+const T = (cat, model, brand, color) => ({ cat, model, brand, color });
+const MANGO = T("vertuo", "Pop", "delonghi", "Mango");
+const counts = [[MANGO, 16], [T("vertuo", "Pop", "krups", "Roja"), 8], [T("vertuo", "Vertuo Up", "nespresso", "BLK"), 4], [T("original", "Pixie", "krups", ""), 6]]
+  .reduce((c, [t, n]) => addTo(c, t, n), buildCounts());
+const weekAgo = () => new Date(Date.now() - 7 * 864e5).toISOString();
+const saved = (k) => JSON.parse(store.get(k));
+const btn = (name) => screen.getByRole("button", { name });
+
+describe("consultar el último conteo", () => {
+  const rows = stockRows(counts, [{ name: "Tazas", qty: 5 }]);
+  const names = (q) => findStock(rows, q).filter((r) => r.n).map((r) => `${r.model} ${r.color}`.trim());
+  it("encuentra por color como lo pide un cliente, sin mirar género, plural ni tildes", () => {
+    for (const text of ["amarillo", "Amarilla", "amarillas", "mango", "pop amarilla"]) expect(names({ text })).toEqual(["Pop Mango"]);
+    expect(names({ text: "negro" })).toEqual(["Vertuo Up BLK"]);
+    expect(names({ color: "roja" })).toEqual(["Pop Roja"]);
+    expect(names({ text: "pixie krups" })).toEqual(["Pixie"]);
+    expect(names({ text: "tazas" })).toEqual(["Tazas"]);
+    expect(names({ text: "nada" })).toEqual([]);
+  });
+  it("agrupa por modelo y deja fuera los ocultos que están a 0", () => {
+    const g = byModel(rows);
+    expect(g.find((x) => x.model === "Pop").n).toBe(24);
+    expect(g.some((x) => x.model === "Lattissima Touch")).toBe(false);
+  });
+  it("lo contado vuelve a la lista del escáner sin perder lo que hubiera", () => {
+    expect(tallyOf(counts, { "vertuo/Pop/delonghi/Mango": 2 })).toEqual({ "vertuo/Pop/delonghi/Mango": 18, "vertuo/Pop/krups/Roja": 8, "vertuo/Vertuo Up/nespresso/BLK": 4, "original/Pixie/krups/": 6 });
+  });
+  it("dice hoy, ayer o el día", () => {
+    const now = new Date(2026, 11, 26, 12, 0).getTime();
+    expect(whenLabel(new Date(2026, 11, 26, 10, 26).toISOString(), now)).toBe("hoy, 10:26");
+    expect(whenLabel(new Date(2026, 11, 25, 10, 26).toISOString(), now)).toBe("ayer, 10:26");
+    expect(whenLabel(new Date(2026, 11, 19, 10, 41).toISOString(), now)).toBe("sáb 19 dic, 10:41");
+  });
+});
+
+it("lo escaneado sobre un contador vacío es un conteo nuevo, aunque dé lo mismo que el anterior", () => {
+  const hist = [{ id: "1", at: weekAgo(), counts, extras: [] }];
+  const tally = tallyOf(counts);
+  expect(applyToCount(null, hist, tally, "fuera", false).next.entry).toBe("");
+  expect(applyToCount({ counts, extras: [], entry: "1" }, hist, tally, "fuera", false).next.entry).toBe("");
+  expect(applyToCount({ counts: addTo(counts, MANGO, 1), extras: [], entry: "9" }, hist, tally, "fuera", false).next.entry).toBe("9");
+});
+
+describe("flujo nuevo en la app", () => {
+  beforeEach(() => {
+    localStorage.clear(); sessionStorage.clear();
+    localStorage.setItem("scan-demo-pantalla", "nueva");
+    store.set("conteo-apodo", "Yomer");
+    store.set("conteo-historial", JSON.stringify([{ id: "1", at: weekAgo(), nick: "Yomer", synced: true, counts, extras: [], total: 34 }]));
+  });
+  afterEach(() => { localStorage.clear(); window.history.replaceState(null, "", "/"); });
+
+  it("la portada enseña el último conteo y responde «16 disponibles»", async () => {
+    render(<App />);
+    await screen.findByLabelText("Portada");
+    expect(btn(/^34 máquinas\. Última actualización/)).toBeTruthy();
+    fireEvent.click(btn("Amarilla"));
+    expect(within(screen.getByRole("region", { name: "Pop · De'Longhi · Mango" })).getByText("16")).toBeTruthy();
+    expect(screen.getByText("disponibles")).toBeTruthy();
+    expect(screen.getByText("Pop en otros colores")).toBeTruthy();
+    await waitFor(() => expect(saved("conteo-ajustes").zones).toBe(false));
+  });
+
+  const review = async (n = 3) => {
+    window.history.replaceState(null, "", "/?revisar=1");
+    store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, n), extras: [], reviewed: {}, entry: "" }));
+    render(<App />);
+    await screen.findByLabelText("Resumen");
+  };
+
+  it("el resumen no guarda nada hasta «Registrar», que vuelve a la portada con los datos nuevos", async () => {
+    await review();
+    expect(window.location.search).toBe("");
+    fireEvent.click(btn("Corregir"));
+    fireEvent.click(btn("Quitar una Pop · De'Longhi · Mango"));
+    expect(saved("conteo-historial")).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: /WhatsApp/ })).toBeNull();
+    fireEvent.click(btn("Registrar 2 máquinas"));
+    expect(await screen.findByText("Conteo registrado")).toBeTruthy();
+    expect(btn(/^2 máquinas\. Última actualización hoy/)).toBeTruthy();
+    expect(saved("conteo-historial").map((h) => h.total)).toEqual([2, 34]);
+    expect(decodeURIComponent(screen.getByRole("link", { name: /WhatsApp/ }).getAttribute("href"))).toContain("*Total máquinas: 2*");
+  });
+
+  it("corregir el conteo de hoy: «Registrar cambios» actualiza el mismo y «Descartar» lo deja como estaba", async () => {
+    await review();
+    fireEvent.click(btn("Registrar 3 máquinas"));
+    await screen.findByText("Conteo registrado");
+    const id = saved("conteo-historial")[0].id;
+    const fix = () => { fireEvent.click(btn(/^3 máquinas\. Última/)); fireEvent.click(btn("Corregir")); fireEvent.click(btn("Añadir una Pop · De'Longhi · Mango")); };
+    fix();
+    fireEvent.click(btn("Descartar cambios"));
+    expect(screen.getByText("Registrado")).toBeTruthy();
+    fireEvent.click(btn("Inicio"));
+    fix();
+    fireEvent.click(btn("Inicio"));
+    expect(screen.getByText("Cambios sin registrar")).toBeTruthy();
+    fireEvent.click(btn("Seguir"));
+    expect(document.body.textContent).not.toMatch(/guardad|guardar/i);
+    fireEvent.click(btn("Registrar cambios"));
+    expect(await screen.findByText("Cambios registrados")).toBeTruthy();
+    expect(saved("conteo-historial").map((h) => [h.id, h.total])).toEqual([[id, 4], ["1", 34]]);
+    expect(document.body.textContent).not.toMatch(/guardad|guardar/i);
+    fireEvent.click(btn("Historial"));
+    expect((await screen.findByRole("dialog", { name: "Historial" })).textContent).not.toMatch(/guardad|guardar/i);
+  });
+
+  it("un conteo nuevo igual al de la semana pasada no se borra ni se da por registrado", async () => {
+    window.history.replaceState(null, "", "/?revisar=1");
+    store.set("conteo-actual", JSON.stringify({ counts, extras: [], reviewed: {}, entry: "" }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cerrar" }));
+    expect(screen.getByText("Conteo sin registrar")).toBeTruthy();
+    fireEvent.click(btn("Seguir"));
+    fireEvent.click(btn("Registrar 34 máquinas"));
+    expect(await screen.findByText("Conteo registrado")).toBeTruthy();
+    expect(saved("conteo-historial").map((h) => h.total)).toEqual([34, 34]);
+  });
+
+  it("sin nombre, lo pide antes de registrar", async () => {
+    store.delete("conteo-apodo"); store.delete("conteo-historial");
+    await review();
+    fireEvent.click(btn("Registrar 3 máquinas"));
+    const ask = await screen.findByRole("dialog", { name: "¿Quién firma el conteo?" });
+    fireEvent.click(ask.parentElement);
+    expect(store.has("conteo-historial")).toBe(false);
+    fireEvent.click(btn("Registrar 3 máquinas"));
+    fireEvent.click(await screen.findByRole("button", { name: /Ahora no/ }));
+    expect(await screen.findByText("Conteo registrado")).toBeTruthy();
+    expect(saved("conteo-historial")).toHaveLength(1);
+  });
+
+  it("avisa de lo escaneado sin registrar", async () => {
+    store.set("scan-demo-conteo", JSON.stringify({ "vertuo/Pop/delonghi/Mango": 43 }));
+    store.set("scan-demo-orden", JSON.stringify({ "vertuo/Pop/delonghi/Mango": Date.now() }));
+    render(<App />);
+    expect(await screen.findByText("Conteo sin registrar")).toBeTruthy();
+    expect(await screen.findByText(/43 cajas, hoy a las/)).toBeTruthy();
+  });
+
+  it("«Contar» con un conteo ya registrado hoy pregunta antes de sumar encima", async () => {
+    await review();
+    fireEvent.click(btn("Registrar 3 máquinas"));
+    await screen.findByText("Conteo registrado");
+    fireEvent.click(btn("Contar"));
+    expect(screen.getByRole("dialog", { name: "Ya hay un conteo de hoy" })).toBeTruthy();
+  });
+
+  it("quien no lo prueba no ve nada nuevo ni pierde las zonas", async () => {
+    localStorage.clear();
+    render(<App />);
+    await screen.findByText("Resumen");
+    expect(screen.queryByLabelText("Portada")).toBeNull();
+    expect(screen.getByRole("group", { name: "Zona que estás contando" })).toBeTruthy();
+    expect(store.has("conteo-flujo")).toBe(false);
+  });
+});
+
+it("«Añadir a mano»: modelo, marca, color y cuántas", () => {
+  const onAdd = vi.fn();
+  render(<AddSheet hidden={{}} onClose={() => {}} onAdd={onAdd} />);
+  fireEvent.click(btn("Pop")); fireEvent.click(btn("De'Longhi")); fireEvent.click(btn("Mango")); fireEvent.click(btn("Una más"));
+  fireEvent.click(btn("Añadir 2"));
+  expect(onAdd).toHaveBeenCalledWith(MANGO, 2);
+});

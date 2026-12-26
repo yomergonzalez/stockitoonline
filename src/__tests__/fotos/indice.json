@@ -1,0 +1,77 @@
+{
+  "Inissia De'Longhi Negra": {
+    "codigos": ["8004399327924", "55N0000078"],
+    "lee": ["169", "171", "165", "166", "170", "172", "167", "237", "262", "264"],
+    "pendiente": ["168"]
+  },
+  "Inissia Krups Blanca": {
+    "codigos": ["0010942216223"],
+    "lee": ["174"],
+    "pendiente": []
+  },
+  "Inissia De'Longhi Crema": {
+    "codigos": ["8004399327931", "55N0000195"],
+    "lee": ["176"],
+    "pendiente": []
+  },
+  "Pixie Krups Verde": {
+    "codigos": ["8432322550406"],
+    "lee": ["177"],
+    "pendiente": ["178"]
+  },
+  "Pixie De'Longhi Azul": {
+    "codigos": ["8004399028760", "55N0000291", "7630751764932"],
+    "lee": ["180", "181", "182", "184", "186", "21dic-pixie-azul-1", "21dic-pixie-azul-2", "179", "183", "187"],
+    "pendiente": ["190"]
+  },
+  "Pixie Krups Titan": {
+    "codigos": ["8432322550390"],
+    "lee": ["188", "189"],
+    "pendiente": []
+  },
+  "Pop Krups Blanca": {
+    "codigos": ["3045380022010"],
+    "lee": ["191", "192", "193", "194", "198", "199", "200"],
+    "pendiente": []
+  },
+  "Pop Krups Roja": {
+    "codigos": ["3045380022096"],
+    "lee": ["195"],
+    "pendiente": ["196", "201"]
+  },
+  "Pop De'Longhi Mango": {
+    "codigos": ["8004399024649", "55N0000124"],
+    "lee": ["203", "205", "21dic-pop-mango", "197", "202", "204"],
+    "pendiente": []
+  },
+  "Pop De'Longhi Negra": {
+    "codigos": ["8004399024632", "55N0000123"],
+    "lee": ["21dic-pop-negra"],
+    "pendiente": []
+  },
+  "Vertuo Up Gris": {
+    "codigos": ["8004399037137", "55N0000404"],
+    "lee": ["21dic-vertuo-up-gris", "206"],
+    "pendiente": []
+  },
+  "Vertuo Up BLK": {
+    "codigos": ["3045380404380"],
+    "lee": ["208", "209", "207"],
+    "pendiente": []
+  },
+  "CitiZ De'Longhi": {
+    "codigos": ["8004399331389", "7630054426421", "55N0000052"],
+    "lee": ["212", "21dic-citiz", "21dic-citiz-01-a", "211"],
+    "pendiente": ["210", "213", "21dic-citiz-01-b"]
+  },
+  "Essenza Mini De'Longhi Negra": {
+    "codigos": ["8004399332928"],
+    "lee": ["214"],
+    "pendiente": []
+  },
+  "Pixie De'Longhi Plata": {
+    "codigos": ["8004399028753", "55N0000290", "7630751764918"],
+    "lee": ["215", "217", "220", "218", "219", "221"],
+    "pendiente": ["216"]
+  }
+}
