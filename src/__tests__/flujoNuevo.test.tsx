@@ -63,7 +63,7 @@ describe("flujo nuevo en la app", () => {
     window.history.replaceState(null, "", "/?registrado=1");
     store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, 3), extras: [], reviewed: {}, entry: "" }));
     render(<App />);
-    await screen.findByText(/Conteo registrado/);
+    await screen.findByText("Registrado");
     expect(window.location.search).toBe("");
     expect(saved("conteo-historial").map((h) => h.total)).toEqual([3, 34]);
     const id = saved("conteo-historial")[0].id;
@@ -79,10 +79,10 @@ describe("flujo nuevo en la app", () => {
     window.history.replaceState(null, "", "/?registrado=1");
     store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, 3), extras: [], reviewed: {}, entry: "" }));
     render(<App />);
-    await screen.findByText(/Conteo registrado/);
+    await screen.findByText("Registrado");
     fireEvent.click(btn("Corregir"));
     fireEvent.click(btn("Añadir una Pop · De'Longhi · Mango"));
-    fireEvent.click(btn("Cerrar"));
+    fireEvent.click(btn("Inicio"));
     await waitFor(() => expect(saved("conteo-historial")[0].total).toBe(4), { timeout: 400 });
     expect(btn(/^4 máquinas\. Última/)).toBeTruthy();
   });
@@ -93,11 +93,11 @@ describe("flujo nuevo en la app", () => {
     store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, 3), extras: [], reviewed: {} }));
     render(<App />);
     const ask = await screen.findByRole("dialog", { name: "¿Quién firma el conteo?" });
-    expect(screen.queryByText(/Conteo registrado/)).toBeNull();
+    expect(screen.queryByText("Registrado")).toBeNull();
     fireEvent.click(ask.parentElement);
     fireEvent.click(btn("Registrar 3 máquinas"));
     fireEvent.click(await screen.findByRole("button", { name: /Ahora no/ }));
-    await screen.findByText(/Conteo registrado/);
+    await screen.findByText("Registrado");
     expect(saved("conteo-historial")).toHaveLength(1);
   });
 
@@ -113,8 +113,8 @@ describe("flujo nuevo en la app", () => {
     window.history.replaceState(null, "", "/?registrado=1");
     store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, 3), extras: [], reviewed: {}, entry: "" }));
     render(<App />);
-    await screen.findByText(/Conteo registrado/);
-    fireEvent.click(btn("Cerrar"));
+    await screen.findByText("Registrado");
+    fireEvent.click(btn("Inicio"));
     fireEvent.click(btn("Contar"));
     expect(screen.getByRole("dialog", { name: "Ya hay un conteo de hoy" })).toBeTruthy();
   });

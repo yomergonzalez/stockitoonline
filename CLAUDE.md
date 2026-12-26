@@ -199,7 +199,8 @@ To ship a change:
   - **Home** shows the last saved count to answer «do we have the yellow one?»: search + colour chips, **one card per model** with its total and its colours inside
     (in one flat list the models were hard to tell apart). Wording: «N disponibles», «Última actualización», never «contadas». Fraunces only for the big total. No count at all → straight to the scanner, once per session.
   - **«Registrar N máquinas» is the only save.** The scanner adds the boxes to `conteo-actual` and opens `../?registrado=1`, where the app saves and shows the summary. In the summary, «Corregir» and
-    «Añadir» save by themselves (0.7 s after the last tap, or on leaving). Leaving the scanner asks nothing: the boxes stay and the home says «Conteo sin registrar · Seguir».
+    «Añadir» save by themselves (0.7 s after the last tap, or on leaving). The way out is the main button, plum «Inicio»; WhatsApp, copy and image are one-tap
+    glass circles beside it, and «Registrado, hoy 10:26» is just a fact next to the total (Yomer, 26 Dec: WhatsApp as the star made it look like the only thing left to do). Leaving the scanner asks nothing: the boxes stay and the home says «Conteo sin registrar · Seguir».
   - «Contar» with a count already registered today asks whether to add to it or start a new one (counting everything again would add on top).
   - The full list by hand is `?mano=1` («Contar a mano», shown in the scanner while empty); single machines go through the keyboard button, «Añadir a mano».
   - Zones are switched off once on each phone that gets the flow (`conteo-flujo`). **Before opening it to everyone, don't switch them off for phones that count in Depósito (Carlos).**

@@ -3,7 +3,7 @@
    «Registrar» como único guardado, que lleva al resumen. Solo lo ven los móviles que tienen la pantalla nueva del escáner
    (useNewScreen en demo/pantallaNueva.tsx). Aquí solo hay pantallas: los datos y el guardado siguen en InventarioNespresso. */
 import { useState } from "react";
-import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCounterClockwise, Copy, DotsThree, GearSix, Image as ImageIcon, MagnifyingGlass, Minus, PencilSimple, Plus, WhatsappLogo, X } from "@phosphor-icons/react";
+import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCounterClockwise, Copy, DotsThree, GearSix, House, Image as ImageIcon, MagnifyingGlass, Minus, PencilSimple, Plus, WhatsappLogo, X } from "@phosphor-icons/react";
 import { CATEGORIES, isHiddenIn, swatchFor } from "./InventarioNespresso";
 import { MachineIcon } from "./machines";
 import { COLOR_GROUPS, brandLabel, byModel, byStock, findStock, stockRows, variantsOf, whenLabel } from "./stock";
@@ -231,20 +231,20 @@ export function Registered({ counts, extras, hidden, total, savedAt, fixed, onCh
       <Page label="Resumen" top={<>
         <div className="flex items-center justify-between" style={{ height: 40 }}>
           <Glass onClick={onScan} style={{ gap: 4, height: 40, padding: "0 16px 0 11px", fontSize: 14.5, fontWeight: 600 }}><CaretLeft size={14} weight="bold" /> Seguir escaneando</Glass>
-          <Glass onClick={onClose} aria-label="Cerrar" style={{ width: 40, height: 40 }}><X size={18} /></Glass>
+          {!savedAt && <Glass onClick={onClose} aria-label="Cerrar" style={{ width: 40, height: 40 }}><X size={18} /></Glass>}
         </div>
         <div style={{ padding: "4px 4px 2px" }}>
+          {/* registrado es un dato junto al total, como la fecha en la portada; no compite con los botones (Yomer, 26 dic) */}
           <div className="flex items-baseline" style={{ gap: 10 }}>
-            <span style={{ ...big(80), lineHeight: 0.9, letterSpacing: "-.03em" }}>{total}</span>
+            <span style={{ ...big(76), lineHeight: 0.9, letterSpacing: "-.03em" }}>{total}</span>
             <span style={big(20, true)}>{total === 1 ? "máquina" : "máquinas"}</span>
+            {savedAt && (
+              <span role="status" style={{ marginLeft: "auto", textAlign: "right", fontSize: 14, lineHeight: 1.4, whiteSpace: "nowrap" }}>
+                <span className="flex items-center justify-end" style={{ gap: 5, fontWeight: 650, color: C.green }}><CheckCircle size={17} weight="fill" className="saved-in" />{fixed ? "Cambio guardado" : "Registrado"}</span>
+                <span style={{ color: C.muted, ...num }}>{whenLabel(savedAt)}</span>
+              </span>
+            )}
           </div>
-          {savedAt ? (
-            <div role="status" className="flex items-center" style={{ gap: 7, marginTop: 12, minHeight: 24, fontSize: 15.5, fontWeight: 600, color: C.green }}>
-              <CheckCircle size={21} weight="fill" /> {fixed ? "Cambio guardado" : "Conteo registrado"} <span style={{ fontWeight: 500, color: C.muted, ...num }}>{whenLabel(savedAt).replace(/^hoy, /, fixed ? "" : "hoy, ")}</span>
-            </div>
-          ) : (
-            <button onClick={onRegister} className="linkbtn flex items-center" style={{ gap: 8, marginTop: 10, height: 40, padding: "0 16px 0 12px", borderRadius: 99, fontSize: 15, fontWeight: 650, ...WHITE, color: C.accent }}><Check size={17} weight="bold" /> Registrar {nMachines(total)}</button>
-          )}
           {savedAt && unnamed && <button onClick={onName} className="linkbtn" style={{ marginTop: 6, minHeight: 32, fontSize: 14.5, fontWeight: 600, color: C.accent }}>Está sin nombre, solo en este móvil. Poner nombre</button>}
         </div>
         <div className="flex items-center" style={{ gap: 8, padding: "0 2px 0 4px" }}>
@@ -256,9 +256,12 @@ export function Registered({ counts, extras, hidden, total, savedAt, fixed, onCh
         </div>
       </>} floor={
         <div className="flex" style={{ gap: 9 }}>
-          <Glass as="a" plum href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" style={{ flex: 1, height: 62, gap: 9, fontSize: 15.5, fontWeight: 650 }}><WhatsappLogo size={22} />Enviar por WhatsApp</Glass>
-          <Glass onClick={onCopy} aria-label={copied ? "Copiado" : "Copiar"} style={{ width: 62, height: 62 }}>{copied ? <Check size={24} color={C.green} /> : <Copy size={24} />}</Glass>
-          <Glass onClick={onImage} aria-label="Imagen" style={{ width: 62, height: 62 }}>{imaged ? <Check size={24} color={C.green} /> : <ImageIcon size={24} />}</Glass>
+          <Glass as="a" href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" aria-label="Enviar por WhatsApp" style={{ width: 60, height: 60 }}><WhatsappLogo size={26} /></Glass>
+          <Glass onClick={onCopy} aria-label={copied ? "Copiado" : "Copiar"} style={{ width: 60, height: 60 }}>{copied ? <Check size={24} color={C.green} /> : <Copy size={24} />}</Glass>
+          <Glass onClick={onImage} aria-label="Enviar como imagen" style={{ width: 60, height: 60 }}>{imaged ? <Check size={24} color={C.green} /> : <ImageIcon size={24} />}</Glass>
+          {savedAt
+            ? <Glass plum onClick={onClose} style={{ flex: 1, height: 60, gap: 8, fontSize: 17, fontWeight: 650 }}><House size={22} />Inicio</Glass>
+            : <Glass plum onClick={onRegister} aria-label={`Registrar ${nMachines(total)}`} style={{ flex: 1, height: 60, gap: 7, fontSize: 16.5, fontWeight: 650 }}><Check size={19} weight="bold" />Registrar</Glass>}
         </div>}>
         <Models groups={groups} onChange={edit ? (r, d) => { setSeen((s) => ({ ...s, [r.key]: true })); onChange(r, d); } : null} />
       </Page>
