@@ -130,6 +130,8 @@ background for days): on open and every time the page comes back to the foregrou
 live, since a reload can re-ask camera permission on iOS). Pending updates apply when the sheet closes. `sw.js` fetches
 navigations with `cache: "no-cache"` because GitHub Pages sends `max-age=600`. It has **no `skipWaiting`** (26 Dec 2026): replacing the
 previous worker with the app open could hang in Chrome a navigation made at that moment («Contar» 1-2 s after opening). A sessionStorage guard stops reload loops.
+A page the server redirected must never be returned by `sw.js` as it is (26 Dec 2026): the browser rejects it, and `/instalar` gave ERR_FAILED to whoever had opened the app before.
+`public/ayuda.html` and `public/instalar.html` exist so that the links without the final slash are not redirected (phones that still have the old worker); a new page to share needs its own.
 When adding a new sheet/modal state, add it to `updBusy`.
 
 **Legacy VPS deploy:**
