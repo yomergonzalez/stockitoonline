@@ -71,6 +71,7 @@ const step = { width: 40, height: 40, borderRadius: 999, background: "#fff", bor
 export function ScanList({ rows, total, cajas, note, hl, onChange, card }) {
   const [edit, setEdit] = useState(null);
   const boxRef = useRef(null);
+  const models = new Set(rows.map((r) => `${r.cat}/${r.model}`)).size;
   // la última leída va la primera: volver arriba para que se vea, y cerrar la corrección
   useEffect(() => { if (hl) { boxRef.current?.scrollTo({ top: 0 }); setEdit(null); } }, [hl]);
   return (
@@ -78,12 +79,12 @@ export function ScanList({ rows, total, cajas, note, hl, onChange, card }) {
       <div style={{ padding: "10px 14px 8px", borderBottom: LINE }}>
         <div className="flex items-baseline justify-between" style={{ gap: 8 }}>
           <h2 style={{ fontSize: 15, fontWeight: 650, color: INK, fontVariantNumeric: "tabular-nums" }}>{total} {cajas(total)}</h2>
-          {rows.length > 0 && <span style={{ fontSize: 13.5, color: MUTED }}>{rows.length} {rows.length === 1 ? "modelo" : "modelos"}</span>}
+          {models > 0 && <span style={{ fontSize: 13.5, color: MUTED }}>{models} {models === 1 ? "modelo" : "modelos"}</span>}
         </div>
         {note && <p style={{ fontSize: 12.5, color: MUTED, marginTop: 2 }}>{note}</p>}
       </div>
       <div ref={boxRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
-        {!rows.length && <p style={{ fontSize: 14.5, color: MUTED, padding: 14, lineHeight: 1.45 }}>Todavía nada. Cada caja leída aparece aquí.</p>}
+        {!rows.length && <p style={{ fontFamily: "'Fraunces Variable', Fraunces, Georgia, serif", fontVariationSettings: "'SOFT' 100", fontSize: 30, fontWeight: 500, letterSpacing: "-.02em", lineHeight: 1.1, color: INK, padding: "18px 16px" }}>Escanea la primera caja</p>}
         {rows.map((r, i) => {
           const key = targetKey(r), lit = hl?.key === key, open = edit === key, brand = BRANDS.find((b) => b.id === r.brand)?.label || r.brand;
           return (

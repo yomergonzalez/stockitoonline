@@ -1,0 +1,338 @@
+// @ts-nocheck
+/* Flujo nuevo (Yomer, 26 dic 2026): portada con el último conteo para consultar, escanear como forma principal de contar y
+   «Registrar» como único guardado, que lleva al resumen. Solo lo ven los móviles que tienen la pantalla nueva del escáner
+   (useNewScreen en demo/pantallaNueva.tsx). Aquí solo hay pantallas: los datos y el guardado siguen en InventarioNespresso. */
+import { useState } from "react";
+import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCounterClockwise, Copy, DotsThree, GearSix, Image as ImageIcon, MagnifyingGlass, Minus, PencilSimple, Plus, WhatsappLogo, X } from "@phosphor-icons/react";
+import { CATEGORIES, isHiddenIn, swatchFor } from "./InventarioNespresso";
+import { MachineIcon } from "./machines";
+import { COLOR_GROUPS, brandLabel, byModel, byStock, findStock, stockRows, variantsOf, whenLabel } from "./stock";
+
+const C = { bg: "#ECE8E3", ink: "#1E1A1D", muted: "#625A60", faint: "#8C8389", accent: "#5E2750", green: "#2E6B3C", warn: "#B7791F" };
+const LINE = "1px solid rgba(30,26,29,.07)";
+const SAFE = "env(safe-area-inset-bottom, 0px)";
+const CARD = { background: "rgba(255,255,255,.74)", border: "1px solid rgba(255,255,255,.9)", borderRadius: 20, boxShadow: "inset 0 1px 0 #fff, 0 6px 20px rgba(30,26,29,.07)" };
+const WHITE = { background: "rgba(255,255,255,.92)", border: "1px solid rgba(255,255,255,.9)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)", color: C.ink };
+const DARK = { background: "rgba(30,26,29,.88)", border: "1px solid transparent", color: "#fff" };
+const big = (size, italic = false) => ({ fontFamily: "'Fraunces Variable', Fraunces, Georgia, serif", fontSize: size, fontWeight: 500, fontStyle: italic ? "italic" : "normal", fontVariationSettings: "'SOFT' 100", fontVariantNumeric: "lining-nums tabular-nums" });
+const num = { fontVariantNumeric: "tabular-nums" };
+const mid = "flex items-center justify-center flex-shrink-0";
+const nMachines = (n) => `${n} ${n === 1 ? "máquina" : "máquinas"}`;
+const nModels = (n) => `${n} ${n === 1 ? "modelo" : "modelos"}`;
+
+/* cristal: solo en lo que flota encima de la lista (la regla de la pantalla de escaneo) */
+const RIM = "conic-gradient(from 315deg, #fff 0deg, rgba(255,255,255,.95) 35deg, rgba(255,255,255,.18) 85deg, rgba(255,255,255,.25) 120deg, #fff 172deg, rgba(255,255,255,.9) 200deg, rgba(255,255,255,.18) 255deg, rgba(255,255,255,.3) 300deg, #fff 360deg)";
+const Rim = () => <span aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: 999, padding: 1.5, pointerEvents: "none", background: RIM, WebkitMask: "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)", WebkitMaskComposite: "xor", maskComposite: "exclude" }} />;
+const CLEAR = { position: "relative", borderRadius: 999, color: C.ink, WebkitBackdropFilter: "blur(10px) saturate(180%)", backdropFilter: "blur(10px) saturate(180%)", background: "rgba(255,255,255,.5)", boxShadow: "inset 0 0 12px rgba(255,255,255,.6), 0 8px 24px rgba(30,26,29,.16)" };
+const PLUM = { position: "relative", borderRadius: 999, color: "#fff", WebkitBackdropFilter: "blur(6px) saturate(170%)", backdropFilter: "blur(6px) saturate(170%)", background: "linear-gradient(165deg, rgba(134,66,117,.88), rgba(94,39,80,.88) 55%, rgba(120,58,106,.84))", boxShadow: "inset 2px 3px 6px -2px rgba(255,255,255,.6), inset -2px -3px 6px -2px rgba(255,255,255,.42), inset 0 0 16px rgba(255,200,235,.22), 0 10px 26px rgba(94,39,80,.34), 0 2px 5px rgba(20,12,18,.14)" };
+const Glass = ({ as: Tag = "button", plum, style, children, ...rest }) => <Tag {...rest} className="linkbtn flex items-center justify-center flex-shrink-0" style={{ ...(plum ? PLUM : CLEAR), textDecoration: "none", ...style }}><Rim />{children}</Tag>;
+
+const Dot = ({ name, size = 12 }) => <span aria-hidden="true" style={{ width: size, height: size, borderRadius: 99, flexShrink: 0, background: swatchFor(name) || "#DCD6CF", boxShadow: "inset 0 0 0 1.5px rgba(0,0,0,.22)" }} />;
+const Pic = ({ r, size = 44 }) => (
+  <span className={mid} style={{ width: size, height: size, borderRadius: size > 80 ? 18 : 13, background: "#fff", border: LINE }}>
+    <MachineIcon model={r.model} color={r.color} tint={swatchFor(r.color) || "#E8E3DD"} size={size - 6} />
+  </span>
+);
+const fullName = (r) => [r.model, brandLabel(r.brand), r.color].filter(Boolean).join(" · ");
+
+/* página con cabecera fija arriba, lista que se desliza y lo flotante abajo */
+const Page = ({ label, top, floor, children }) => (
+  <main aria-label={label} className="flex flex-col" style={{ position: "relative", zIndex: 1, flex: 1, minHeight: 0, width: "100%", maxWidth: 480, margin: "0 auto", color: C.ink }}>
+    <div className="flex flex-col flex-shrink-0" style={{ padding: "calc(8px + env(safe-area-inset-top, 0px)) 14px 0", gap: 10 }}>{top}</div>
+    <div className="st-under" style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: `10px 14px calc(124px + ${SAFE})` }}>{children}</div>
+    <div className="st-under" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: `40px 14px calc(14px + ${SAFE})`, pointerEvents: "none", background: "linear-gradient(rgba(236,232,227,0), rgba(236,232,227,.8) 60%, #ECE8E3 92%)" }}>
+      <div style={{ pointerEvents: "auto" }}>{floor}</div>
+    </div>
+  </main>
+);
+
+/* un bloque por modelo (Yomer, 26 dic: en una lista seguida los modelos no se distinguían). El nombre y el total del modelo
+   mandan; dentro van sus colores. Con una sola variante sin color, todo cabe en la cabecera */
+function ModelCard({ g, onPick, onChange }) {
+  const lone = g.rows.length === 1 && !g.rows[0].color ? g.rows[0] : null;
+  const Step = ({ r }) => (
+    <span className="flex items-center flex-shrink-0" style={{ gap: 2 }}>
+      <button aria-label={`Quitar una ${fullName(r)}`} disabled={!r.n} onClick={() => onChange(r, -1)} className={`linkbtn ${mid}`} style={{ width: 40, height: 40, borderRadius: 99, ...WHITE, opacity: r.n ? 1 : 0.4 }}><Minus size={16} weight="bold" /></button>
+      <b style={{ width: 36, textAlign: "center", fontSize: 20, fontWeight: 650, ...num }}>{r.n}</b>
+      <button aria-label={`Añadir una ${fullName(r)}`} onClick={() => onChange(r, 1)} className={`linkbtn ${mid}`} style={{ width: 40, height: 40, borderRadius: 99, ...DARK }}><Plus size={16} weight="bold" /></button>
+    </span>
+  );
+  const Line = ({ r, children, style }) => (onPick
+    ? <button onClick={() => onPick(r)} aria-label={`${fullName(r)}: ${r.n}`} className="rowbtn flex items-center w-full" style={{ gap: 12, textAlign: "left", color: C.ink, ...style }}>{children}</button>
+    : <div className="flex items-center" style={{ gap: 12, ...style }}>{children}</div>);
+  if (lone) {
+    return (
+      <section aria-label={g.model} style={{ ...CARD, overflow: "hidden" }}>
+        <Line r={lone} style={{ minHeight: 64, padding: onChange ? "8px 8px 8px 12px" : "8px 16px 8px 12px" }}>
+          <Pic r={lone} />
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span className="truncate" style={{ display: "block", fontSize: 19, fontWeight: 700, letterSpacing: "-.015em", lineHeight: 1.2 }}>{g.model}</span>
+            {lone.brand && <span style={{ fontSize: 14, color: C.muted }}>{brandLabel(lone.brand)}</span>}
+          </span>
+          {onChange ? <Step r={lone} /> : <span style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-.02em", ...num }}>{lone.n}</span>}
+        </Line>
+      </section>
+    );
+  }
+  return (
+    <section aria-label={g.model} style={{ ...CARD, overflow: "hidden" }}>
+      <div className="flex items-baseline justify-between" style={{ gap: 10, padding: "11px 16px 7px" }}>
+        <h3 className="truncate" style={{ margin: 0, fontSize: 19, fontWeight: 700, letterSpacing: "-.015em", lineHeight: 1.2 }}>{g.model}</h3>
+        <span style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1, ...num }}>{g.n}</span>
+      </div>
+      {g.rows.map((r) => (
+        <Line key={r.key} r={r} style={{ minHeight: 50, padding: onChange ? "4px 8px 4px 12px" : "4px 16px 4px 12px", borderTop: LINE }}>
+          <Pic r={r} size={40} />
+          <span className="flex items-center" style={{ flex: 1, minWidth: 0, gap: 7, fontSize: 15.5, whiteSpace: "nowrap" }}>
+            {r.color && <Dot name={r.color} size={13} />}
+            <span className="truncate" style={{ fontWeight: 550 }}>{r.color || brandLabel(r.brand)}</span>
+            {r.color && <span className="truncate" style={{ fontSize: 14, color: C.muted }}>{brandLabel(r.brand)}</span>}
+          </span>
+          {onChange ? <Step r={r} /> : <span style={{ fontSize: 17, fontWeight: 550, ...num }}>{r.n}</span>}
+        </Line>
+      ))}
+    </section>
+  );
+}
+const Models = ({ groups, ...rest }) => <div className="flex flex-col" style={{ gap: 10 }}>{groups.map((g) => <ModelCard key={g.id} g={g} {...rest} />)}</div>;
+
+/* ───────── Portada: el último conteo, para consultar ───────── */
+export function Home({ entry, hidden, left, onLeft, onCount, onEntry, onHistory, onMenu }) {
+  const [text, setText] = useState("");
+  const [color, setColor] = useState("");
+  const [pick, setPick] = useState(null); // clave de la máquina tocada en la lista
+  const rows = entry ? stockRows(entry.counts, entry.extras, hidden) : [];
+  const clear = () => { setText(""); setColor(""); setPick(null); };
+  const picked = pick && rows.find((r) => r.key === pick);
+  const asking = !!(picked || text.trim() || color);
+  const hits = picked ? [picked] : asking ? findStock(rows, { text, color }) : [];
+  // con solo un color, lo que está a 0 estorba; escribiendo el modelo sí se enseña el 0
+  const found = !text.trim() && color && hits.some((r) => r.n) ? hits.filter((r) => r.n) : hits;
+  const one = found.length === 1 ? found[0] : null;
+  const siblings = one ? rows.filter((r) => r.cat === one.cat && r.model === one.model && r.key !== one.key).sort((a, b) => b.n - a.n) : [];
+  const when = entry ? whenLabel(entry.at) : "";
+  const chips = COLOR_GROUPS.filter((g) => rows.some((r) => g.colors.includes(r.color))).sort((a, b) => (b.id === color) - (a.id === color));
+  const choose = (r) => { setPick(r.key); setText(""); setColor(""); };
+  const foundTotal = found.reduce((s, r) => s + r.n, 0);
+
+  const floor = (
+    <div className="flex items-center justify-between" style={{ ...CLEAR, height: 68, padding: "0 6px" }}>
+      <Rim />
+      {[["Guardados", ClockCounterClockwise, onHistory], ["Ajustes", GearSix, onMenu]].map(([label, Icon, run]) => (
+        <button key={label} onClick={run} className="linkbtn flex flex-col items-center justify-center" style={{ position: "relative", width: "32%", height: 60, gap: 2, fontSize: 12.5, fontWeight: 600, color: C.ink }}><Icon size={23} />{label}</button>
+      ))}
+      <span style={{ position: "absolute", left: "50%", top: -20, marginLeft: -46 }}>
+        <Glass plum onClick={onCount} style={{ width: 92, height: 92, flexDirection: "column", gap: 1, fontSize: 13.5, fontWeight: 650 }}><Barcode size={34} />Contar</Glass>
+      </span>
+    </div>
+  );
+
+  return (
+    <Page label="Portada" floor={floor} top={<>
+      <div className="flex items-center justify-center" style={{ height: 34, fontSize: 14, fontWeight: 700, letterSpacing: "0.14em" }}>STOCKITO</div>
+      {left && !asking && (
+        <div role="status" className="flex items-center" style={{ ...CARD, gap: 12, padding: "10px 10px 10px 16px" }}>
+          <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 9, background: C.warn, flexShrink: 0 }} />
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: "block", fontSize: 16, fontWeight: 650 }}>Conteo sin registrar</span>
+            <span style={{ fontSize: 14, color: C.muted, ...num }}>{left.boxes ? `${left.n} ${left.n === 1 ? "caja" : "cajas"}` : nMachines(left.n)}{left.at ? `, ${whenLabel(left.at).replace(", ", " a las ")}` : ""}</span>
+          </span>
+          <button onClick={onLeft} className="linkbtn" style={{ height: 38, padding: "0 16px", borderRadius: 99, fontSize: 14.5, fontWeight: 600, ...DARK }}>Seguir</button>
+        </div>
+      )}
+      {entry && !asking && (
+        <button onClick={onEntry} aria-label={`${nMachines(entry.total)}. Última actualización ${when}. Ver el conteo`} className="linkbtn flex items-baseline" style={{ gap: 9, padding: "2px 4px", color: C.ink, textAlign: "left" }}>
+          <span style={{ ...big(64), lineHeight: 0.9, letterSpacing: "-.03em" }}>{entry.total}</span>
+          <span style={big(19, true)}>{entry.total === 1 ? "máquina" : "máquinas"}</span>
+          <span style={{ marginLeft: "auto", textAlign: "right", fontSize: 13.5, lineHeight: 1.35, color: C.muted }}>Última actualización<br />
+            <b className="flex items-center justify-end" style={{ gap: 3, fontWeight: 650, color: C.ink, ...num }}>{when}<CaretRight size={12} weight="bold" /></b></span>
+        </button>
+      )}
+      {entry && <>
+        <div className="flex items-center" style={{ gap: 9, height: 48, padding: "0 6px 0 16px", borderRadius: 99, ...WHITE }}>
+          <MagnifyingGlass size={20} color={C.muted} style={{ flexShrink: 0 }} />
+          <input value={picked ? [picked.model, picked.color || brandLabel(picked.brand)].filter(Boolean).join(" ") : text} onChange={(e) => { setPick(null); setText(e.target.value); }}
+            aria-label="Busca un modelo o un color" placeholder="Busca un modelo o un color" enterKeyHint="search" autoComplete="off" autoCorrect="off"
+            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+            style={{ flex: 1, minWidth: 0, height: 46, border: 0, outline: "none", background: "transparent", fontSize: 16.5, color: C.ink }} />
+          {(picked || text) && <button onClick={() => { setText(""); setPick(null); }} aria-label="Borrar la búsqueda" className={`linkbtn ${mid}`} style={{ width: 40, height: 40, color: C.muted }}><X size={18} /></button>}
+        </div>
+        <div className="chips flex" style={{ gap: 7, margin: "0 -14px", padding: "2px 14px", overflowX: "auto", scrollbarWidth: "none" }}>
+          {chips.map((g) => { const on = g.id === color; return (
+            <button key={g.id} aria-pressed={on} onClick={(e) => { setPick(null); setColor(on ? "" : g.id); e.currentTarget.parentElement?.scrollTo?.({ left: 0 }); }} className="linkbtn flex items-center flex-shrink-0"
+              style={{ gap: 7, height: 38, padding: "0 13px 0 10px", borderRadius: 99, fontSize: 14.5, fontWeight: 600, ...WHITE, ...(on ? { color: C.accent, boxShadow: `inset 0 0 0 2.5px ${C.accent}` } : {}) }}>
+              <Dot name={g.dot} size={16} />{g.label}{on && <X size={14} weight="bold" />}
+            </button>); })}
+        </div>
+      </>}
+    </>}>
+      {!entry ? (
+        <section style={{ ...CARD, padding: "26px 22px" }}>
+          <h1 style={{ margin: 0, ...big(30), lineHeight: 1.1, letterSpacing: "-.02em" }}>Aún no hay ningún conteo</h1>
+          <p style={{ margin: "10px 0 0", fontSize: 15.5, lineHeight: 1.45 }}>Toca «Contar» y escanea las cajas. Al registrarlo, aquí verás qué hay de cada máquina.</p>
+        </section>
+      ) : !asking ? <Models groups={byStock(byModel(rows.filter((r) => r.n > 0)))} onPick={choose} />
+      : !found.length ? (
+        <section style={{ ...CARD, padding: "20px 18px" }}>
+          <p style={{ margin: 0, fontSize: 17, fontWeight: 650 }}>No encuentro esa máquina</p>
+          <button onClick={clear} className="linkbtn" style={{ marginTop: 12, height: 40, padding: "0 16px", borderRadius: 99, fontSize: 14.5, fontWeight: 600, ...WHITE }}>Ver todas</button>
+        </section>
+      ) : one ? <>
+        <section aria-label={fullName(one)} style={{ ...CARD, overflow: "hidden" }}>
+          <div className="flex items-center" style={{ gap: 16, padding: 16 }}>
+            <Pic r={one} size={122} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h2 style={{ margin: 0, fontSize: 23, fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1.15 }}>{one.model}</h2>
+              {one.brand && <div className="flex items-center" style={{ gap: 6, fontSize: 15.5, marginTop: 2 }}>{brandLabel(one.brand)}{one.color && <> · <Dot name={one.color} size={14} /><span className="truncate">{one.color}</span></>}</div>}
+              <div className="flex items-baseline flex-wrap" style={{ gap: "4px 8px", marginTop: 12 }}>
+                <span style={{ fontSize: 50, fontWeight: 700, lineHeight: 0.85, letterSpacing: "-.045em", ...num }}>{one.n}</span>
+                <span style={{ fontSize: 17, fontWeight: 600 }}>{one.n === 1 ? "disponible" : "disponibles"}</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center" style={{ gap: 9, padding: "12px 16px", borderTop: LINE, fontSize: 15, fontWeight: 500 }}>
+            <ClockCounterClockwise size={18} color={C.muted} />Última actualización<b style={{ marginLeft: "auto", fontWeight: 650, ...num }}>{when}</b>
+          </div>
+        </section>
+        {siblings.length > 0 && <>
+          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 650, padding: "16px 6px 10px" }}>{one.model} en otros colores</h3>
+          <section style={{ ...CARD, overflow: "hidden" }}>
+            {siblings.map((r, i) => (
+              <button key={r.key} onClick={() => choose(r)} aria-label={`${fullName(r)}: ${r.n}`} className="rowbtn flex items-center w-full" style={{ gap: 12, minHeight: 56, padding: "5px 16px 5px 12px", textAlign: "left", color: C.ink, borderTop: i ? LINE : "none" }}>
+                <Pic r={r} />
+                <span className="flex items-center" style={{ flex: 1, minWidth: 0, gap: 7, fontSize: 16 }}>{r.color && <Dot name={r.color} size={13} />}<span style={{ fontWeight: 600 }}>{r.color || brandLabel(r.brand)}</span>{r.color && <span style={{ fontSize: 14, color: C.muted }}>{brandLabel(r.brand)}</span>}</span>
+                <span style={{ fontSize: 20, fontWeight: 650, ...num }}>{r.n}</span>
+              </button>
+            ))}
+          </section>
+        </>}
+      </> : <>
+        <div className="flex items-baseline" style={{ gap: 8, padding: "2px 6px 12px" }}>
+          <span style={{ fontSize: 34, fontWeight: 700, lineHeight: 0.9, letterSpacing: "-.04em", ...num }}>{foundTotal}</span>
+          <span style={{ fontSize: 16, fontWeight: 600 }}>{foundTotal === 1 ? "disponible" : "disponibles"}</span>
+          <span style={{ marginLeft: "auto", fontSize: 14, fontWeight: 600, ...num }}>{when}</span>
+        </div>
+        <Models groups={byStock(byModel(found))} onPick={choose} />
+      </>}
+    </Page>
+  );
+}
+
+/* ───────── Resumen de lo registrado ───────── */
+export function Registered({ counts, extras, hidden, total, savedAt, fixed, onChange, onAdd, onClose, onScan, onRegister, wa, onCopy, copied, onImage, imaged, unnamed, onName }) {
+  const [edit, setEdit] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [seen, setSeen] = useState({}); // lo que se baja a 0 corrigiendo sigue a la vista hasta «Listo»
+  const rows = stockRows(counts, extras, hidden).filter((r) => r.n > 0 || (edit && seen[r.key]));
+  const groups = byModel(rows);
+  const pill = { gap: 6, height: 38, padding: "0 14px 0 11px", borderRadius: 99, fontSize: 14.5, fontWeight: 600 };
+  return (
+    <>
+      <Page label="Resumen" top={<>
+        <div className="flex items-center justify-between" style={{ height: 40 }}>
+          <Glass onClick={onScan} style={{ gap: 4, height: 40, padding: "0 16px 0 11px", fontSize: 14.5, fontWeight: 600 }}><CaretLeft size={14} weight="bold" /> Seguir escaneando</Glass>
+          <Glass onClick={onClose} aria-label="Cerrar" style={{ width: 40, height: 40 }}><X size={18} /></Glass>
+        </div>
+        <div style={{ padding: "4px 4px 2px" }}>
+          <div className="flex items-baseline" style={{ gap: 10 }}>
+            <span style={{ ...big(80), lineHeight: 0.9, letterSpacing: "-.03em" }}>{total}</span>
+            <span style={big(20, true)}>{total === 1 ? "máquina" : "máquinas"}</span>
+          </div>
+          {savedAt ? (
+            <div role="status" className="flex items-center" style={{ gap: 7, marginTop: 12, minHeight: 24, fontSize: 15.5, fontWeight: 600, color: C.green }}>
+              <CheckCircle size={21} weight="fill" /> {fixed ? "Cambio guardado" : "Conteo registrado"} <span style={{ fontWeight: 500, color: C.muted, ...num }}>{whenLabel(savedAt).replace(/^hoy, /, fixed ? "" : "hoy, ")}</span>
+            </div>
+          ) : (
+            <button onClick={onRegister} className="linkbtn flex items-center" style={{ gap: 8, marginTop: 10, height: 40, padding: "0 16px 0 12px", borderRadius: 99, fontSize: 15, fontWeight: 650, ...WHITE, color: C.accent }}><Check size={17} weight="bold" /> Registrar {nMachines(total)}</button>
+          )}
+          {savedAt && unnamed && <button onClick={onName} className="linkbtn" style={{ marginTop: 6, minHeight: 32, fontSize: 14.5, fontWeight: 600, color: C.accent }}>Está sin nombre, solo en este móvil. Poner nombre</button>}
+        </div>
+        <div className="flex items-center" style={{ gap: 8, padding: "0 2px 0 4px" }}>
+          <b style={{ marginRight: "auto", fontSize: 15.5, fontWeight: 650, ...num }}>{nModels(groups.filter((g) => g.n).length)}</b>
+          {edit
+            ? <button onClick={() => { setEdit(false); setSeen({}); }} className="linkbtn flex items-center" style={{ ...pill, padding: "0 16px", ...DARK }}>Listo</button>
+            : <button onClick={() => setEdit(true)} className="linkbtn flex items-center" style={{ ...pill, ...WHITE }}><PencilSimple size={16} weight="bold" />Corregir</button>}
+          <button onClick={() => setAdding(true)} className="linkbtn flex items-center" style={{ ...pill, ...WHITE }}><Plus size={16} weight="bold" />Añadir</button>
+        </div>
+      </>} floor={
+        <div className="flex" style={{ gap: 9 }}>
+          <Glass as="a" plum href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" style={{ flex: 1, height: 62, gap: 9, fontSize: 15.5, fontWeight: 650 }}><WhatsappLogo size={22} />Enviar por WhatsApp</Glass>
+          <Glass onClick={onCopy} aria-label={copied ? "Copiado" : "Copiar"} style={{ width: 62, height: 62 }}>{copied ? <Check size={24} color={C.green} /> : <Copy size={24} />}</Glass>
+          <Glass onClick={onImage} aria-label="Imagen" style={{ width: 62, height: 62 }}>{imaged ? <Check size={24} color={C.green} /> : <ImageIcon size={24} />}</Glass>
+        </div>}>
+        <Models groups={groups} onChange={edit ? (r, d) => { setSeen((s) => ({ ...s, [r.key]: true })); onChange(r, d); } : null} />
+      </Page>
+      {adding && <AddSheet hidden={hidden} onClose={() => setAdding(false)} onAdd={(t, n) => { setAdding(false); onAdd(t, n); }} />}
+    </>
+  );
+}
+
+export const Bottom = ({ label, onClose, children }) => (
+  <div className="fixed inset-0 flex items-end justify-center" style={{ zIndex: 60, background: "rgba(30,26,29,.45)" }} onClick={onClose}>
+    <div role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()} className="st-sheet sd-in flex flex-col" style={{ width: "100%", maxWidth: 480, maxHeight: "92dvh", overflowY: "auto", gap: 14, background: C.bg, color: C.ink, borderRadius: "26px 26px 0 0", padding: `10px 16px calc(20px + ${SAFE})` }}>
+      <div aria-hidden="true" style={{ width: 38, height: 5, borderRadius: 3, background: "#CFC8C1", margin: "0 auto", flexShrink: 0 }} />
+      {children}
+    </div>
+  </div>
+);
+const PLUM_BTN = { height: 54, borderRadius: 999, fontSize: 17, fontWeight: 650, background: C.accent, color: "#fff", boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.28)" };
+
+/* ───────── «Añadir a mano»: sin caja, o si el código no se lee. En el escáner y en el resumen ───────── */
+export function AddSheet({ hidden, onClose, onAdd, onCode }) {
+  const [sel, setSel] = useState(null); // { cat, model }
+  const [brand, setBrand] = useState("");
+  const [color, setColor] = useState(null);
+  const [n, setN] = useState(1);
+  const [all, setAll] = useState(false);
+  const models = CATEGORIES.flatMap((c) => c.models.map((m) => ({ cat: c.id, catName: c.name, model: m.name })));
+  const shown = models.filter((m) => all || !isHiddenIn(hidden, `${m.cat}/${m.model}`));
+  const variants = sel ? variantsOf(sel.cat, sel.model) : [];
+  const v = variants.find((x) => x.id === brand);
+  const pickBrand = (x) => { setBrand(x.id); setColor(x.colors.length === 1 ? x.colors[0] : null); };
+  const pickModel = (m) => { const vs = variantsOf(m.cat, m.model); setSel(m); setN(1); if (vs.length === 1) pickBrand(vs[0]); else { setBrand(""); setColor(null); } };
+  const ready = !!(sel && v && color !== null);
+  const opt = (on) => ({ background: "#fff", color: on ? C.accent : C.ink, boxShadow: on ? `inset 0 0 0 2.5px ${C.accent}` : "inset 0 0 0 1px rgba(30,26,29,.09)" });
+  return (
+    <Bottom label="Añadir a mano" onClose={onClose}>
+      <div className="flex items-center justify-between"><h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, letterSpacing: "-.02em" }}>Añadir a mano</h2>
+        <button onClick={onClose} aria-label="Cerrar" className={`linkbtn ${mid}`} style={{ width: 40, height: 40, borderRadius: 99, ...WHITE }}><X size={18} /></button></div>
+      <div className="grid" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+        {shown.map((m) => { const on = sel && sel.cat === m.cat && sel.model === m.model; return (
+          <button key={m.cat + m.model} aria-pressed={!!on} onClick={() => pickModel(m)} className="linkbtn flex flex-col items-center" style={{ gap: 4, padding: "8px 2px 9px", borderRadius: 18, fontSize: 12.5, lineHeight: 1.15, fontWeight: on ? 700 : 550, ...opt(on) }}>
+            <MachineIcon model={m.model} size={54} />{m.model}</button>); })}
+        {!all && shown.length < models.length && <button onClick={() => setAll(true)} className="linkbtn flex flex-col items-center justify-center" style={{ gap: 4, minHeight: 88, borderRadius: 18, border: "1.5px dashed rgba(30,26,29,.22)", fontSize: 13, fontWeight: 550, color: C.muted }}><DotsThree size={26} weight="bold" />Otro</button>}
+      </div>
+      {variants.length > 1 && <div role="group" aria-label="Marca" className="flex" style={{ gap: 8 }}>{variants.map((x) => <button key={x.id} aria-pressed={brand === x.id} onClick={() => pickBrand(x)} className="linkbtn" style={{ flex: 1, height: 46, borderRadius: 99, fontSize: 15.5, fontWeight: 600, ...opt(brand === x.id) }}>{x.label}</button>)}</div>}
+      {v && v.colors.length > 1 && <div role="group" aria-label="Color" className="flex flex-wrap" style={{ gap: 8 }}>{v.colors.map((c) => <button key={c} aria-pressed={color === c} onClick={() => setColor(c)} className="linkbtn flex items-center" style={{ gap: 7, height: 44, padding: "0 15px 0 12px", borderRadius: 99, fontSize: 15, fontWeight: 600, ...opt(color === c) }}><Dot name={c} size={16} />{c}</button>)}</div>}
+      {ready && (
+        <div className="flex items-center justify-between" style={{ ...CARD, padding: "8px 8px 8px 16px" }}>
+          <span style={{ fontSize: 16, fontWeight: 600 }}>Cuántas</span>
+          <span className="flex items-center" style={{ gap: 4 }}>
+            <button aria-label="Una menos" disabled={n < 2} onClick={() => setN(n - 1)} className={`linkbtn ${mid}`} style={{ width: 44, height: 44, borderRadius: 99, ...WHITE, opacity: n < 2 ? 0.4 : 1 }}><Minus size={17} weight="bold" /></button>
+            <b aria-live="polite" style={{ width: 40, textAlign: "center", fontSize: 22, fontWeight: 650, ...num }}>{n}</b>
+            <button aria-label="Una más" onClick={() => setN(n + 1)} className={`linkbtn ${mid}`} style={{ width: 44, height: 44, borderRadius: 99, ...DARK }}><Plus size={17} weight="bold" /></button>
+          </span>
+        </div>
+      )}
+      <button disabled={!ready} onClick={() => onAdd({ cat: sel.cat, model: sel.model, brand, color }, n)} className="linkbtn flex-shrink-0" style={{ ...PLUM_BTN, position: "sticky", bottom: 0, zIndex: 1, ...(ready ? {} : { background: "#CDBFC8", boxShadow: "none" }) }}>{ready ? `Añadir ${n}` : sel ? (v ? "Elige el color" : "Elige la marca") : "Elige el modelo"}</button>
+      {onCode && <button onClick={onCode} className="linkbtn" style={{ minHeight: 40, fontSize: 14.5, fontWeight: 600, color: C.ink }}>Escribir el código de la caja</button>}
+    </Bottom>
+  );
+}
+
+/* «Contar» cuando hoy ya hay un conteo registrado: sin preguntar, las cajas nuevas se sumarían encima al volver a contar todo */
+export const AgainSheet = ({ entry, onClose, onAdd, onNew }) => (
+  <Bottom label="Ya hay un conteo de hoy" onClose={onClose}>
+    <h2 style={{ margin: "4px 0 0", ...big(26), lineHeight: 1.15, letterSpacing: "-.015em" }}>Hoy ya registraste {nMachines(entry.total)}</h2>
+    <button onClick={onAdd} className="linkbtn flex items-center justify-center flex-shrink-0" style={{ ...PLUM_BTN, gap: 8 }}>Añadir más a ese conteo <ArrowRight size={18} weight="bold" /></button>
+    <button onClick={onNew} className="linkbtn flex-shrink-0" style={{ height: 52, borderRadius: 999, fontSize: 16, fontWeight: 600, ...WHITE }}>Empezar uno nuevo desde cero</button>
+  </Bottom>
+);
+
+/* barra de «Contar a mano» (la lista de siempre) dentro del flujo nuevo */
+export const ManualBar = ({ total, onHome, onRegister }) => (
+  <div className="flex" style={{ gap: 9 }}>
+    <Glass onClick={onHome} style={{ gap: 4, height: 60, padding: "0 20px 0 14px", fontSize: 15.5, fontWeight: 600 }}><CaretLeft size={15} weight="bold" />Inicio</Glass>
+    <Glass plum onClick={onRegister} disabled={!total} style={{ flex: 1, height: 60, gap: 8, fontSize: 16, fontWeight: 650, opacity: total ? 1 : 0.5 }}><Check size={19} weight="bold" />{total ? `Registrar ${nMachines(total)}` : "Registrar"}</Glass>
+  </div>
+);

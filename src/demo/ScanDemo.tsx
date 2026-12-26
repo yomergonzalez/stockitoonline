@@ -9,6 +9,7 @@ import zbarUrl from "@undecaf/zbar-wasm/dist/zbar.wasm?url";
 import {
   Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus, CaretLeft, CaretRight, PencilSimple,
   SpeakerHigh, SpeakerSlash, Plus, DotsThree,
+  ListNumbers,
 } from "@phosphor-icons/react";
 import { CATEGORIES, BRANDS, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_KEY, shortHash } from "../InventarioNespresso";
 import { MachineIcon, MACHINE_CSS, preloadMachines } from "../machines";
@@ -20,6 +21,7 @@ import {
 import { makeBoxReader } from "./boxReader";
 import { makeHelper } from "./readerHelper";
 import { loadZbar, readZbar } from "./zbar";
+import { AddSheet } from "../flujoNuevo";
 import { Lens, ScanList, setScreen, useCamLayout, useNewScreen } from "./pantallaNueva";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
@@ -219,6 +221,7 @@ export default function ScanDemo() {
   const [last, setLast] = useState(null); // última caja sumada, para «Deshacer»
   const [unknown, setUnknown] = useState(null); // código sin dueño → hoja «¿Qué máquina es?»
   const [typing, setTyping] = useState(false);
+  const [adding, setAdding] = useState(false); // pantalla nueva: hoja «Añadir a mano»
   const [showCodes, setShowCodes] = useState(false);
   const [hard, setHard] = useState(null); // lecturas difíciles (null = sin pedir); solo móviles con permiso
   const [hardOk, setHardOk] = useState(false); // el servidor deja ver la lista a este móvil
@@ -698,7 +701,8 @@ export default function ScanDemo() {
     localStorage.setItem(TALLY_KEY, "{}");
     setTally({});
     stopCam();
-    window.location.href = "../";
+    // pantalla nueva: la app registra el conteo al abrirse y enseña el resumen (Yomer, 26 dic)
+    window.location.href = nueva ? "../?registrado=1" : "../";
   };
 
   // la última sumada arriba (Yomer, 21 dic: abajo se perdía); las de antes de este cambio, en orden GESIMO detrás
@@ -708,7 +712,7 @@ export default function ScanDemo() {
   const goBack = () => { leaveOkRef.current = true; document.querySelector('a[href="../"]')?.click(); };
   const onBack = (e) => {
     // con cajas sin sumar, primero preguntar (22 dic: Carlos no sabía si su conteo se había perdido)
-    if (total > 0 && !leaveOkRef.current) { e.preventDefault(); arm(false); setLeaving(true); return; }
+    if (total > 0 && !leaveOkRef.current && !nueva) { e.preventDefault(); arm(false); setLeaving(true); return; }
     // venimos de la app: atrás del navegador la recupera al instante (sin recargar)
     try { if (window.history.length > 1 && document.referrer && new URL(document.referrer).origin === window.location.origin && !new URL(document.referrer).pathname.includes("/demo/")) { e.preventDefault(); window.history.back(); } } catch {}
   };
@@ -727,7 +731,7 @@ export default function ScanDemo() {
     if (!q.has("sumar")) return;
     q.delete("sumar");
     window.history.replaceState(null, "", window.location.pathname + (q.toString() ? `?${q}` : "") + window.location.hash);
-    if (total > 0) setSending(true);
+    if (total > 0 && !nueva) setSending(true);
   }, []);
   leftRef.current = total;
   // lo que ya hay en el conteo de la app (se lee de nuevo en cada render: es barato y así está al día al volver)
@@ -745,7 +749,7 @@ export default function ScanDemo() {
   // versión nueva publicada: recarga sola al volver a la página, pero nunca leyendo una caja, con una hoja
   // abierta o con la cámara funcionando (recargar puede volver a pedir permiso de cámara en iOS)
   const camLive = () => { const tr = streamRef.current?.getVideoTracks()[0]; return !!tr && tr.readyState === "live"; };
-  const updBusy = !!(armed || unknown || sending || leaving || discarding || typing || showCodes || showHard || menu || bigImg || toast || known || flash);
+  const updBusy = !!(armed || unknown || sending || leaving || discarding || typing || adding || showCodes || showHard || menu || bigImg || toast || known || flash);
   const updBusyRef = useRef(updBusy);
   updBusyRef.current = updBusy;
   useEffect(() => { setUpdateBusy(() => updBusyRef.current || camLive()); }, []);
@@ -1064,6 +1068,8 @@ export default function ScanDemo() {
       )}
       {unknown && <AssignSheet code={unknown} onPick={assign} onSkip={() => { report("desconocido", `${unknown} saltado`, modeRef.current); setUnknown(null); }} />}
       {typing && <TypeSheet onClose={() => setTyping(false)} onCode={(c) => { setTyping(false); logTiming("tecleado", 0, c); handleCode(c); }} />}
+      {adding && <AddSheet hidden={(load("conteo-ajustes", {}) || {}).hidden || {}} onClose={() => setAdding(false)} onCode={() => { setAdding(false); setTyping(true); }}
+        onAdd={(t, n) => { setAdding(false); addOne(t); if (n > 1) setTally((p) => bump(p, t, n - 1)); }} />}
       {sending && <SendSheet verb={verb} total={total} zonesOn={zonesOn} onClose={() => setSending(false)} onSend={sendToCount} />}
   </>);
 
@@ -1087,7 +1093,7 @@ export default function ScanDemo() {
           {registering ? (
             <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
               <div className="flex items-center justify-between" style={{ gap: 8, padding: "2px 4px 0" }}>
-                <span style={{ fontSize: 15 }}><b style={{ fontWeight: 650 }}>Registrar modelo</b> <span style={{ color: C.muted }}>· {cov.done} de {cov.total}</span></span>
+                <span style={{ fontSize: 15 }}><b style={{ fontWeight: 650 }}>Enseñar un código</b> <span style={{ color: C.muted }}>· {cov.done} de {cov.total}</span></span>
                 <button onClick={() => { arm(false); setMode("contar"); }} style={{ height: 34, padding: "0 13px", borderRadius: 999, fontSize: 14, fontWeight: 600, ...WHITE_GLASS }}>Contar cajas</button>
               </div>
               <RegisterCard cov={cov} recent={recent} hl={hl} />
@@ -1123,7 +1129,7 @@ export default function ScanDemo() {
                   <Lens plum size={camBox.d} pressed={armed} tabIndex={-1} aria-label="Mantén pulsado para leer" aria-pressed={armed}><Barcode size={42} weight={armed ? "bold" : "regular"} /></Lens>
                   <span className="absolute left-0 right-0 text-center" style={{ bottom: camBox.bottom > 34 ? 14 : 8, fontSize: 13, fontWeight: 600, color: "#fff", textShadow: "0 1px 5px rgba(0,0,0,.6)" }}>{armed ? "Leyendo…" : "Mantén pulsado"}</span>
                 </div>
-                <Lens dark size={54} onClick={() => setTyping(true)} aria-label="Escribir código" style={{ position: "absolute", left: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><Keyboard size={23} /></Lens>
+                <Lens dark size={54} onClick={() => (registering ? setTyping(true) : setAdding(true))} aria-label={registering ? "Escribir código" : "Añadir a mano"} style={{ position: "absolute", left: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><Keyboard size={23} /></Lens>
                 {!registering && <Lens dark size={54} onClick={() => { if (last) { undoOne(last); setToast(null); } }} disabled={!last} aria-label="Deshacer la última caja" style={{ position: "absolute", right: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><ArrowCounterClockwise size={23} style={{ opacity: last ? 1 : 0.45 }} /></Lens>}
               </>}
               {cam !== "on" && (
@@ -1131,7 +1137,7 @@ export default function ScanDemo() {
                   <div className={round} style={{ width: 52, height: 52, borderRadius: 999, background: C.accentSoft, color: C.accent }}><Barcode size={28} /></div>
                   <p style={{ fontSize: 14.5, maxWidth: 300, color: C.muted, lineHeight: 1.4 }}>{cam === "error" ? camErr : registering ? "Escanea una caja y elige qué modelo y color es. No suma nada al conteo." : "Escanea cada caja y suma una al modelo y color que toque."}</p>
                   <button onClick={startCam} disabled={cam === "starting"} style={{ background: C.accent, color: "#fff", borderRadius: 999, padding: "12px 24px", fontWeight: 600, fontSize: 15 }}>{cam === "starting" ? "Abriendo cámara…" : cam === "error" ? "Probar otra vez" : "Abrir cámara"}</button>
-                  <button onClick={() => setTyping(true)} className="flex items-center" style={{ gap: 6, fontSize: 14, color: C.muted, padding: 4 }}><Keyboard size={16} /> Escribir código</button>
+                  <button onClick={() => (registering ? setTyping(true) : setAdding(true))} className="flex items-center" style={{ gap: 6, fontSize: 14, color: C.muted, padding: 4 }}><Keyboard size={16} /> {registering ? "Escribir código" : "Añadir a mano"}</button>
                 </div>
               )}
             </div>
@@ -1139,17 +1145,17 @@ export default function ScanDemo() {
             {cam === "on" && flash && flashCard({ bottom: camBox.cardBottom })}
           </div>
 
-          {/* el número en el botón es el aviso de que esas cajas aún no están en el conteo (Yomer, 26 dic). Sin cajas se queda
-              apagado en su sitio, para que la cámara no se mueva al leer la primera */}
-          <button onClick={() => { arm(false); setSending(true); }} disabled={!total} className={`${round} flex-shrink-0`}
-            style={{ gap: 8, height: 52, borderRadius: 999, fontSize: 17, fontWeight: 650, color: total ? C.accent : C.faint, ...WHITE_GLASS, background: total ? "rgba(255,255,255,.8)" : "rgba(255,255,255,.4)" }}>
-            {total ? `Añadir ${total} al conteo` : "Añadir al conteo"} <ArrowRight size={18} weight="bold" />
+          {/* «Registrar» guarda el conteo y abre el resumen (Yomer, 26 dic). Sin cajas, el mismo sitio lleva a la lista de siempre,
+              y así la cámara no se mueve al leer la primera */}
+          <button onClick={() => { arm(false); if (!total) { stopCam(); window.location.href = "../?mano=1"; } else if (zonesOn) setSending(true); else sendToCount("fuera"); }} className={`${round} flex-shrink-0`}
+            style={{ gap: 8, height: 52, borderRadius: 999, fontSize: 17, fontWeight: 650, color: total ? C.accent : C.ink, ...WHITE_GLASS, background: "rgba(255,255,255,.8)" }}>
+            {total ? <><Check size={19} weight="bold" /> Registrar {total} {total === 1 ? "máquina" : "máquinas"}</> : <><ListNumbers size={20} /> Contar a mano</>}
           </button>
         </div>
 
         {menu && (
           <BottomSheet onClose={() => setMenu(false)} label="Más opciones">
-            {canRegister && <button className="flex items-center" style={{ ...item, borderTop: "none" }} onClick={() => { setMode(registering ? "contar" : "registrar"); setMenu(false); }}><Barcode size={20} /> {registering ? "Contar cajas" : "Registrar modelo"}</button>}
+            {canRegister && <button className="flex items-center" style={{ ...item, borderTop: "none" }} onClick={() => { setMode(registering ? "contar" : "registrar"); setMenu(false); }}><Barcode size={20} /> {registering ? "Contar cajas" : "Enseñar un código"}</button>}
             {total > 0 && <button className="flex items-center" style={item} onClick={copy}>{copied ? <Check size={20} /> : <Copy size={20} />} {copied ? "Copiado" : "Copiar la lista"}</button>}
             {total > 0 && <button className="flex items-center" style={{ ...item, color: C.danger }} onClick={() => { setMenu(false); setDiscarding("stay"); }}><Trash size={20} /> Descartar escaneos</button>}
             {hardOk && lensChoice && <button className="flex items-center" style={item} onClick={toggleLens}><Flashlight size={20} /> {lens === "auto" ? "Lente: automática" : "Lente: principal (1×)"}</button>}
