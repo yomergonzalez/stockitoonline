@@ -105,10 +105,10 @@ const Models = ({ groups, ...rest }) => <div className="flex flex-col" style={{ 
    todas las casillas del formulario en su orden, también los ceros, para copiarlas a mano ───────── */
 const VIEWS = [["stock", "En stock"], ["gesimo", "GESIMO"]];
 const ViewTabs = ({ view, onView }) => (
-  <div role="group" aria-label="Qué mostrar" className="flex" style={{ padding: 3, borderRadius: 99, background: "rgba(30,26,29,.08)" }}>
+  <div role="group" aria-label="Qué mostrar" className="flex flex-shrink-0" style={{ padding: 2, borderRadius: 99, background: "rgba(30,26,29,.08)" }}>
     {VIEWS.map(([id, label]) => (
       <button key={id} aria-pressed={view === id} onClick={() => onView(id)} className="linkbtn"
-        style={{ flex: 1, height: 40, borderRadius: 99, fontSize: 15, fontWeight: 600, ...(view === id ? WHITE : { background: "transparent", color: C.muted, border: "1px solid transparent" }) }}>{label}</button>
+        style={{ height: 32, padding: "0 13px", borderRadius: 99, fontSize: 13.5, fontWeight: 600, ...(view === id ? WHITE : { background: "transparent", color: C.muted, border: "1px solid transparent" }) }}>{label}</button>
     ))}
   </div>
 );
@@ -233,7 +233,7 @@ function EntryPage({ entry, back, onBack, onFix, onDelete, asking, pending }) {
         {z && z.dentro > 0 && z.fuera > 0 && <div style={{ marginTop: 8, fontSize: 14.5, ...num }}>Mostrador <b style={{ fontWeight: 650 }}>{z.fuera}</b> · Depósito <b style={{ fontWeight: 650 }}>{z.dentro}</b></div>}
         {pending && <div className="flex items-center" style={{ marginTop: 8, gap: 6, fontSize: 14 }}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 8, background: C.warn }} />Sin enviar a Sheets</div>}
       </div>
-      <ViewTabs view={view} onView={setView} />
+      <div className="flex items-center justify-between" style={{ padding: "0 2px 0 4px" }}><b style={{ fontSize: 15.5, fontWeight: 650, ...num }}>{nModels(groups.length)}</b><ViewTabs view={view} onView={setView} /></div>
     </>}>
       {view === "gesimo" ? <GesimoList counts={entry.counts} extras={entry.extras} /> : groups.length ? <Models groups={groups} /> : <p style={{ margin: 0, padding: "8px 6px", fontSize: 16 }}>Este conteo no tiene ninguna máquina.</p>}
     </Page>
@@ -244,6 +244,8 @@ function EntryPage({ entry, back, onBack, onFix, onDelete, asking, pending }) {
 export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, onEntry, onHistory, onMenu }) {
   const [text, setText] = useState("");
   const [color, setColor] = useState("");
+  const [view, setView] = useState("stock"); // «GESIMO»: el último conteo listo para copiar al formulario (Yomer, 26 dic)
+  const gesimo = !!entry && view === "gesimo";
   const [pick, setPick] = useState(null); // clave de la máquina tocada en la lista
   const rows = entry ? stockRows(entry.counts, entry.extras, hidden) : [];
   const clear = () => { setText(""); setColor(""); setPick(null); };
@@ -272,8 +274,11 @@ export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, o
   );
 
   return (
-    <Page label="Portada" floor={floor} top={<>
-      <div className="flex items-center justify-center" style={{ height: 34, fontSize: 14, fontWeight: 700, letterSpacing: "0.14em" }}>STOCKITO</div>
+    <Page label="Portada" view={view} floor={floor} top={<>
+      <div className="flex items-center justify-between" style={{ height: 36, padding: "0 0 0 4px" }}>
+        <span style={{ fontSize: 14, fontWeight: 700, letterSpacing: "0.14em" }}>STOCKITO</span>
+        {entry && <ViewTabs view={view} onView={(v) => { clear(); setView(v); }} />}
+      </div>
       {done && !asking && (
         <div className="toast flex items-center" style={{ ...CARD, gap: 8, padding: "10px 4px 10px 12px" }}>
           <CheckCircle size={26} weight="fill" color={C.green} className="saved-in" style={{ flexShrink: 0 }} />
@@ -300,7 +305,7 @@ export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, o
             <b className="flex items-center justify-end" style={{ gap: 3, fontWeight: 650, color: C.ink, ...num }}>{when}<CaretRight size={12} weight="bold" /></b></span>
         </button>
       )}
-      {entry && <>
+      {entry && !gesimo && <>
         <div className="flex items-center" style={{ gap: 9, height: 48, padding: "0 6px 0 16px", borderRadius: 99, ...WHITE }}>
           <MagnifyingGlass size={20} color={C.muted} style={{ flexShrink: 0 }} />
           <input value={picked ? [picked.model, picked.color || brandLabel(picked.brand)].filter(Boolean).join(" ") : text} onChange={(e) => { setPick(null); setText(e.target.value); }}
@@ -323,7 +328,8 @@ export function Home({ entry, hidden, left, onLeft, done, onDone, wa, onCount, o
           <h1 style={{ margin: 0, ...big(30), lineHeight: 1.1, letterSpacing: "-.02em" }}>Aún no hay ningún conteo</h1>
           <p style={{ margin: "10px 0 0", fontSize: 15.5, lineHeight: 1.45 }}>Toca «Contar» y escanea las cajas. Al registrarlo, aquí verás qué hay de cada máquina.</p>
         </section>
-      ) : !asking ? <Models groups={byStock(byModel(rows.filter((r) => r.n > 0)))} onPick={choose} />
+      ) : gesimo ? <GesimoList counts={entry.counts} extras={entry.extras} />
+      : !asking ? <Models groups={byStock(byModel(rows.filter((r) => r.n > 0)))} onPick={choose} />
       : !found.length ? (
         <section style={{ ...CARD, padding: "20px 18px" }}>
           <p style={{ margin: 0, fontSize: 17, fontWeight: 650 }}>No encuentro esa máquina</p>

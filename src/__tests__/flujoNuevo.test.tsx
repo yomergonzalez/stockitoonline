@@ -83,6 +83,18 @@ describe("flujo nuevo en la app", () => {
     await waitFor(() => expect(saved("conteo-ajustes").zones).toBe(false));
   });
 
+  it("la portada enseña el último conteo en GESIMO, sin buscador, y vuelve a «En stock»", async () => {
+    render(<App />);
+    await screen.findByLabelText("Portada");
+    fireEvent.click(btn("Amarilla"));
+    fireEvent.click(btn("GESIMO"));
+    expect(screen.getByText("CitiZ")).toBeTruthy();
+    expect(screen.queryByLabelText("Busca un modelo o un color")).toBeNull();
+    fireEvent.click(btn("En stock"));
+    expect(screen.queryByText("CitiZ")).toBeNull();
+    expect(btn("Amarilla").getAttribute("aria-pressed")).toBe("false");
+  });
+
   const review = async (n = 3) => {
     window.history.replaceState(null, "", "/?revisar=1");
     store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, n), extras: [], reviewed: {}, entry: "" }));

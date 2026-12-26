@@ -204,7 +204,7 @@ To ship a change:
   - **One word, «registrar»**, and the list of counts is «Historial» (`HIST`; Yomer, 26 Dec: «Guardados» clashed with «Conteo registrado»). Phones without the flow keep «guardar» / «Resúmenes guardados».
   - **«Historial» and a registered count** (26 Dec, Yomer; `HistoryPage` / `EntryPage`): full screens, not sheets. The list is grouped by month; each card says which models changed since the
     previous count (`changesBetween`). A registered count has two tabs: «En stock» (only what there is, model cards in GESIMO order) and «GESIMO» (`GesimoList`, every box of the form with its zeros,
-    hidden models too, to copy by hand). The summary has no GESIMO tab, before or after registering (Yomer, 26 Dec): it is only in «Historial». Deleting is only inside a count (two taps); «Corregir» only for today's.
+    hidden models too, to copy by hand). The summary has no GESIMO tab, before or after registering (Yomer, 26 Dec): the point there is to confirm and register. **Home has the same small toggle** next to the wordmark: «GESIMO» shows the last count ready to copy into the form, without WhatsApp or «Historial». Deleting is only inside a count (two taps); «Corregir» only for today's.
     Phones without the flow keep the old sheet.
   - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin registrar») «· Seguir». «Seguir escaneando» in the summary moves the count back to the scanner's list (`backToScanner`), or it would look empty.
   - «Contar» with a count already registered today asks whether to add to it or start a new one (counting everything again would add on top).
