@@ -646,6 +646,7 @@ export default function InventarioNespresso() {
   const [base, setBase] = useState(page); // la pantalla con la que se abrió esta página: lo que hay antes en el navegador
   const [overManual, setOverManual] = useState(entryQuery === "mano"); // el resumen se abrió desde «Contar a mano»: atrás vuelve allí
   const [askAgain, setAskAgain] = useState(false);
+  const [homeSheet, setHomeSheet] = useState(false); // la ficha de una máquina, abierta sobre la portada
   const [by, setBy] = useState(entryQuery === "mano" ? "mano" : "escaner"); // cómo se cuenta: a dónde vuelve «Seguir» desde el resumen
   const [done, setDone] = useState(() => { try { return window.sessionStorage.getItem(DONE_KEY) || ""; } catch (e) { return ""; } }); // aviso de la portada al registrar: "Conteo registrado" | "Cambios registrados"
   const [scanTally, setScanTally] = useState({}); // { "cat/modelo/marca/color": n }, para «Ver escaneados» sin abrir la cámara
@@ -1988,7 +1989,7 @@ export default function InventarioNespresso() {
   // ni con un número a medio escribir (ver autoUpdate.ts). El conteo ya está guardado en storage.
   const updBusy = !!(scanAsk || showSummary || showReset || showHistory || openEntry || removeExtraName || addingExtra
     || editing !== null || undo || showNick || offerLoad || showMenu || showReview || showHidden || openModel || loading
-    || (flow && (askAgain || page === "resumen")));
+    || (flow && (askAgain || homeSheet || page === "resumen")));
   /* gesto de atrás (ver atras.ts): cada pantalla y cada hoja, con lo mismo que hace su botón de volver */
   useBack(flow, base === "inicio");
   useBackLayer(base !== "mano" && (page === "mano" || (page === "resumen" && overManual)), () => openPage("inicio"), 1);
@@ -2327,7 +2328,7 @@ export default function InventarioNespresso() {
       {flow && !showHistory && page === "inicio" && (
         <Home entry={lastEntry} left={left} onLeft={() => (scanLeft > 0 ? openScanner() : openPage("resumen"))} onDrop={() => setShowReset(true)} done={done} onDone={() => setDone("")} wa={wa} onCount={startCount}
           onEntry={() => { if (isSaved) openPage("resumen"); else { setDone(""); setShowHistory(true); setEntryDirect(true); setOpenEntry(lastEntry.id); track("historyOpens"); } }}
-          onHistory={() => { setUndo(null); setDone(""); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} />
+          onHistory={() => { setUndo(null); setDone(""); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} onSheet={setHomeSheet} />
       )}
       {flow && !showHistory && page === "resumen" && (
         <Registered counts={allCounts} extras={allExtras} boxes={allBoxes(boxes)} total={grandTotal} zones={zonesOn ? ZONES.map(([z, n]) => [n, zoneSum(z)]).filter(([, n]) => n > 0) : []} savedAt={isSaved ? lastEntry.at : null} fixing={unsaved} byHand={by === "mano"}

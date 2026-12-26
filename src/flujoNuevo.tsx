@@ -253,9 +253,46 @@ function EntryPage({ entry, back, onBack, onFix, onDelete, asking, pending }) {
   );
 }
 
+/* la ficha de una máquina: foto, cuántas hay y sus otros colores. Al tocarla en la lista sale en una hoja (`sheet`, con el modelo ya en el
+   título); si la búsqueda da una sola, ahí mismo como respuesta */
+function Ficha({ r: one, rows, when, onPick, sheet = false }) {
+  const siblings = rows.filter((r) => r.cat === one.cat && r.model === one.model && r.key !== one.key).sort((a, b) => b.n - a.n);
+  const noColor = one.model === "Pixie" && !one.color && one.n > 0;
+  return <>
+    <section aria-label={fullName(one)} style={{ ...CARD, overflow: "hidden" }}>
+      <div className="flex items-center" style={{ gap: 16, padding: 16 }}>
+        <Pic r={one} size={122} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {!sheet && <h2 style={{ margin: 0, fontSize: 23, fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1.15 }}>{one.model}</h2>}
+          {one.brand && <div className="flex items-center" style={{ gap: 6, fontSize: sheet ? 16.5 : 15.5, fontWeight: sheet ? 600 : 400, marginTop: 2 }}>{brandLabel(one.brand)}{one.color && <> · <Dot name={one.color} size={14} /><span className="truncate">{one.color}</span></>}{noColor && <span className="truncate" style={{ fontWeight: 400, color: C.muted }}>· color sin apuntar</span>}</div>}
+          <div className="flex items-baseline flex-wrap" style={{ gap: "4px 8px", marginTop: 12 }}>
+            <span style={{ fontSize: 50, fontWeight: 700, lineHeight: 0.85, letterSpacing: "-.045em", ...num }}>{one.n}</span>
+            <span style={{ fontSize: 17, fontWeight: 600 }}>{one.n === 1 ? "disponible" : "disponibles"}</span>
+          </div>
+        </div>
+      </div>
+      <div className="flex items-center" style={{ gap: 9, padding: "12px 16px", borderTop: LINE, fontSize: 15, fontWeight: 500 }}>
+        <ClockCounterClockwise size={18} color={C.muted} />Última actualización<b style={{ marginLeft: "auto", fontWeight: 650, ...num }}>{when}</b>
+      </div>
+    </section>
+    {siblings.length > 0 && <>
+      <h3 style={{ margin: 0, fontSize: 16, fontWeight: 650, padding: "16px 6px 10px" }}>{one.model} en otros colores</h3>
+      <section style={{ ...CARD, overflow: "hidden" }}>
+        {siblings.map((r, i) => (
+          <button key={r.key} onClick={(e) => { e.currentTarget.closest("[role=dialog]")?.scrollTo?.(0, 0); onPick(r); }} aria-label={`${fullName(r)}: ${r.n}`} className="rowbtn flex items-center w-full" style={{ gap: 12, minHeight: 56, padding: "5px 16px 5px 12px", textAlign: "left", color: C.ink, borderTop: i ? LINE : "none" }}>
+            <Pic r={r} />
+            <span className="flex items-center" style={{ flex: 1, minWidth: 0, gap: 7, fontSize: 16 }}>{r.color && <Dot name={r.color} size={13} />}<span style={{ fontWeight: 600 }}>{r.color || (r.box === "" ? "Sin color" : brandLabel(r.brand))}</span>{(r.color || r.box === "") && <span style={{ fontSize: 14, color: C.muted }}>{brandLabel(r.brand)}</span>}</span>
+            <span style={{ fontSize: 20, fontWeight: 650, ...num }}>{r.n}</span>
+          </button>
+        ))}
+      </section>
+    </>}
+  </>;
+}
+
 /* ───────── Portada: el último conteo, para consultar ───────── */
 const DONE_MS = 6000;
-export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, onEntry, onHistory, onMenu }) {
+export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, onEntry, onHistory, onMenu, onSheet }) {
   const [text, setText] = useState("");
   const [color, setColor] = useState("");
   const [view, setView] = useState("stock"); // «GESIMO»: el último conteo listo para copiar al formulario (Yomer, 26 dic)
@@ -264,23 +301,24 @@ export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, o
   const closeDone = useRef(onDone);
   closeDone.current = onDone;
   useEffect(() => { if (!done) return; const t = setTimeout(() => closeDone.current(), DONE_MS); return () => clearTimeout(t); }, [done]);
-  const [pick, setPick] = useState(null); // clave de la máquina tocada en la lista
+  const [pick, setPick] = useState(null); // clave de la máquina tocada: su ficha se abre en una hoja, sin salir de la portada
   // con todas las Pixie de una marca con color, el que falta sale a 0, como en los demás modelos
   const rows = entry ? splitBoxes(allRows(entry.counts, entry.extras), allBoxes(entry.boxes), (r, { any, rest }) => !!r.box && any && !rest) : [];
-  const [came, setCame] = useState(null); // la búsqueda desde la que se tocó una máquina: atrás vuelve a ella
-  const clear = () => { setText(""); setColor(""); setPick(null); setCame(null); };
-  const picked = pick && rows.find((r) => r.key === pick);
-  const asking = !!(picked || text.trim() || color);
-  const hits = picked ? [picked] : asking ? findStock(rows, { text, color }) : [];
+  const clear = () => { setText(""); setColor(""); };
+  const picked = pick ? rows.find((r) => r.key === pick) : null;
+  const asking = !!(text.trim() || color);
+  const hits = asking ? findStock(rows, { text, color }) : [];
   // con solo un color, lo que está a 0 estorba; escribiendo el modelo sí se enseña el 0
   const found = !text.trim() && color && hits.some((r) => r.n) ? hits.filter((r) => r.n) : hits;
   const one = found.length === 1 ? found[0] : null;
-  const siblings = one ? rows.filter((r) => r.cat === one.cat && r.model === one.model && r.key !== one.key).sort((a, b) => b.n - a.n) : [];
   const when = entry ? whenLabel(entry.at) : "";
   const chips = COLOR_GROUPS.filter((g) => rows.some((r) => g.colors.includes(r.color))).sort((a, b) => (b.id === color) - (a.id === color));
-  const choose = (r) => { if (asking && !picked) setCame({ text, color }); setPick(r.key); setText(""); setColor(""); };
+  const choose = (r) => { document.activeElement?.blur?.(); setPick(r.key); }; // sin el teclado de la búsqueda encima de la hoja
+  const close = () => setPick(null);
   useBackLayer(asking, clear, 5);
-  useBackLayer(picked && came, () => { setText(came.text); setColor(came.color); setPick(null); setCame(null); }, 6);
+  useBackLayer(picked, close, 6);
+  // con la hoja abierta la app no se recarga sola (ver autoUpdate.ts)
+  useEffect(() => { if (!picked) return; onSheet?.(true); return () => onSheet?.(false); }, [!!picked]);
   const foundTotal = found.reduce((s, r) => s + r.n, 0);
 
   const floor = (
@@ -295,7 +333,7 @@ export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, o
     </div>
   );
 
-  return (
+  return (<>
     <Page label="Portada" view={view} floor={floor} top={<>
       <div className="flex items-center justify-between" style={{ height: 36, padding: "0 0 0 4px" }}>
         <span style={{ fontSize: 14, fontWeight: 700, letterSpacing: "0.14em" }}>STOCKITO</span>
@@ -336,15 +374,15 @@ export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, o
       {entry && !gesimo && <>
         <div className="flex items-center" style={{ gap: 9, height: 48, padding: "0 6px 0 16px", borderRadius: 99, ...WHITE }}>
           <MagnifyingGlass size={20} color={C.muted} style={{ flexShrink: 0 }} />
-          <input value={picked ? [picked.model, picked.color || brandLabel(picked.brand)].filter(Boolean).join(" ") : text} onChange={(e) => { setPick(null); setCame(null); setText(e.target.value); }}
+          <input value={text} onChange={(e) => setText(e.target.value)}
             aria-label="Busca un modelo o un color" placeholder="Busca un modelo o un color" enterKeyHint="search" autoComplete="off" autoCorrect="off"
             onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
             style={{ flex: 1, minWidth: 0, height: 46, border: 0, outline: "none", background: "transparent", fontSize: 16.5, color: C.ink }} />
-          {(picked || text) && <button onClick={() => { setText(""); setPick(null); setCame(null); }} aria-label="Borrar la búsqueda" className={`linkbtn ${mid}`} style={{ width: 40, height: 40, color: C.muted }}><X size={18} /></button>}
+          {text && <button onClick={() => setText("")} aria-label="Borrar la búsqueda" className={`linkbtn ${mid}`} style={{ width: 40, height: 40, color: C.muted }}><X size={18} /></button>}
         </div>
         <div className="chips flex" style={{ gap: 7, margin: "0 -14px", padding: "2px 14px", overflowX: "auto", scrollbarWidth: "none" }}>
           {chips.map((g) => { const on = g.id === color; return (
-            <button key={g.id} aria-pressed={on} onClick={(e) => { setPick(null); setCame(null); setColor(on ? "" : g.id); e.currentTarget.parentElement?.scrollTo?.({ left: 0 }); }} className="linkbtn flex items-center flex-shrink-0"
+            <button key={g.id} aria-pressed={on} onClick={(e) => { setColor(on ? "" : g.id); e.currentTarget.parentElement?.scrollTo?.({ left: 0 }); }} className="linkbtn flex items-center flex-shrink-0"
               style={{ gap: 7, height: 38, padding: "0 13px 0 10px", borderRadius: 99, fontSize: 14.5, fontWeight: 600, ...WHITE, ...(on ? { color: C.accent, boxShadow: `inset 0 0 0 2.5px ${C.accent}` } : {}) }}>
               <Dot name={g.dot} size={16} />{g.label}{on && <X size={14} weight="bold" />}
             </button>); })}
@@ -363,36 +401,7 @@ export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, o
           <p style={{ margin: 0, fontSize: 17, fontWeight: 650 }}>No encuentro esa máquina</p>
           <button onClick={clear} className="linkbtn" style={{ marginTop: 12, height: 40, padding: "0 16px", borderRadius: 99, fontSize: 14.5, fontWeight: 600, ...WHITE }}>Ver todas</button>
         </section>
-      ) : one ? <>
-        <section aria-label={fullName(one)} style={{ ...CARD, overflow: "hidden" }}>
-          <div className="flex items-center" style={{ gap: 16, padding: 16 }}>
-            <Pic r={one} size={122} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <h2 style={{ margin: 0, fontSize: 23, fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1.15 }}>{one.model}</h2>
-              {one.brand && <div className="flex items-center" style={{ gap: 6, fontSize: 15.5, marginTop: 2 }}>{brandLabel(one.brand)}{one.color && <> · <Dot name={one.color} size={14} /><span className="truncate">{one.color}</span></>}{one.model === "Pixie" && !one.color && one.n > 0 && <span className="truncate" style={{ color: C.muted }}>· color sin apuntar</span>}</div>}
-              <div className="flex items-baseline flex-wrap" style={{ gap: "4px 8px", marginTop: 12 }}>
-                <span style={{ fontSize: 50, fontWeight: 700, lineHeight: 0.85, letterSpacing: "-.045em", ...num }}>{one.n}</span>
-                <span style={{ fontSize: 17, fontWeight: 600 }}>{one.n === 1 ? "disponible" : "disponibles"}</span>
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center" style={{ gap: 9, padding: "12px 16px", borderTop: LINE, fontSize: 15, fontWeight: 500 }}>
-            <ClockCounterClockwise size={18} color={C.muted} />Última actualización<b style={{ marginLeft: "auto", fontWeight: 650, ...num }}>{when}</b>
-          </div>
-        </section>
-        {siblings.length > 0 && <>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 650, padding: "16px 6px 10px" }}>{one.model} en otros colores</h3>
-          <section style={{ ...CARD, overflow: "hidden" }}>
-            {siblings.map((r, i) => (
-              <button key={r.key} onClick={() => choose(r)} aria-label={`${fullName(r)}: ${r.n}`} className="rowbtn flex items-center w-full" style={{ gap: 12, minHeight: 56, padding: "5px 16px 5px 12px", textAlign: "left", color: C.ink, borderTop: i ? LINE : "none" }}>
-                <Pic r={r} />
-                <span className="flex items-center" style={{ flex: 1, minWidth: 0, gap: 7, fontSize: 16 }}>{r.color && <Dot name={r.color} size={13} />}<span style={{ fontWeight: 600 }}>{r.color || (r.box === "" ? "Sin color" : brandLabel(r.brand))}</span>{(r.color || r.box === "") && <span style={{ fontSize: 14, color: C.muted }}>{brandLabel(r.brand)}</span>}</span>
-                <span style={{ fontSize: 20, fontWeight: 650, ...num }}>{r.n}</span>
-              </button>
-            ))}
-          </section>
-        </>}
-      </> : <>
+      ) : one ? <Ficha r={one} rows={rows} when={when} onPick={choose} /> : <>
         <div className="flex items-baseline" style={{ gap: 8, padding: "2px 6px 12px" }}>
           <span style={{ fontSize: 34, fontWeight: 700, lineHeight: 0.9, letterSpacing: "-.04em", ...num }}>{foundTotal}</span>
           <span style={{ fontSize: 16, fontWeight: 600 }}>{foundTotal === 1 ? "disponible" : "disponibles"}</span>
@@ -401,7 +410,16 @@ export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, o
         <Models groups={byStock(byModel(found))} onPick={choose} />
       </>}
     </Page>
-  );
+    {picked && (
+      <Bottom label={picked.model} onClose={close} tall="80dvh">{/* más baja, para que se vea el inicio detrás */}
+        <div className="flex items-center justify-between" style={{ gap: 10 }}>
+          <h2 className="truncate" style={{ margin: 0, paddingLeft: 4, fontSize: 25, fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1.2 }}>{picked.model}</h2>
+          <button onClick={close} aria-label="Cerrar" className={`linkbtn ${mid}`} style={{ width: 44, height: 44, borderRadius: 99, ...WHITE }}><X size={18} /></button>
+        </div>
+        <div><Ficha r={picked} rows={rows} when={when} onPick={choose} sheet /></div>
+      </Bottom>
+    )}
+  </>);
 }
 
 /* ───────── Resumen: se revisa y se corrige antes de registrar. También enseña el conteo de hoy ya registrado (se abre
@@ -465,9 +483,9 @@ export function Registered({ counts, extras, boxes, total, zones = [], savedAt, 
   );
 }
 
-export const Bottom = ({ label, onClose, children }) => (
+export const Bottom = ({ label, onClose, tall = "92dvh", children }) => (
   <div className="fixed inset-0 flex items-end justify-center" style={{ zIndex: 60, background: "rgba(30,26,29,.45)" }} onClick={onClose}>
-    <div role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()} className="st-sheet sd-in flex flex-col" style={{ width: "100%", maxWidth: 480, maxHeight: "92dvh", overflowY: "auto", gap: 14, background: C.bg, color: C.ink, borderRadius: "26px 26px 0 0", padding: `10px 16px calc(20px + ${SAFE})` }}>
+    <div role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()} className="st-sheet sd-in flex flex-col" style={{ width: "100%", maxWidth: 480, maxHeight: tall, overflowY: "auto", overscrollBehavior: "contain", gap: 14, background: C.bg, color: C.ink, borderRadius: "26px 26px 0 0", padding: `10px 16px calc(20px + ${SAFE})` }}>
       <div aria-hidden="true" style={{ width: 38, height: 5, borderRadius: 3, background: "#CFC8C1", margin: "0 auto", flexShrink: 0 }} />
       {children}
     </div>

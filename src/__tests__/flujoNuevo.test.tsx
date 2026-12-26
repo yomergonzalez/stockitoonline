@@ -374,10 +374,30 @@ describe("flujo nuevo en la app", () => {
     const box = screen.getByLabelText("Busca un modelo o un color");
     fireEvent.change(box, { target: { value: "pop" } });
     fireEvent.click(btn("Pop · De'Longhi · Mango: 16"));
-    expect(box.value).toBe("Pop Mango");
-    await back(); await waitFor(() => expect(box.value).toBe("pop"));
+    expect(screen.getByRole("dialog", { name: "Pop" })).toBeTruthy();
+    await back(); await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(box.value).toBe("pop");
     await back(); await waitFor(() => expect(box.value).toBe(""));
     await main("Portada");
+  });
+
+  it("tocar una máquina abre su ficha en una hoja sobre la portada; otro color cambia la ficha y se cierra de una vez", async () => {
+    render(<App />);
+    await main("Portada");
+    const box = screen.getByLabelText("Busca un modelo o un color"), list = btn("Vertuo Up · Nespresso · BLK: 4");
+    const sheet = () => screen.queryByRole("dialog", { name: "Pop" });
+    fireEvent.click(btn("Pop · De'Longhi · Mango: 16"));
+    expect(within(sheet()).getByRole("region", { name: "Pop · De'Longhi · Mango" })).toBeTruthy();
+    expect([box.value, list.isConnected]).toEqual(["", true]); // el inicio sigue detrás, tal cual
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Pop · Krups · Roja: 8" }));
+    expect(within(sheet()).getByRole("region", { name: "Pop · Krups · Roja" })).toBeTruthy();
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Cerrar" }));
+    expect(sheet()).toBeNull();
+    await waitFor(() => expect(window.history.state.st.d).toBe(0));
+    fireEvent.click(btn("Pop · Krups · Roja: 8"));
+    fireEvent.click(sheet().parentElement); // tocar fuera
+    expect(sheet()).toBeNull();
+    expect(list.isConnected).toBe(true);
   });
 
   it("atrás desde el resumen no pierde lo contado sin registrar", async () => {
