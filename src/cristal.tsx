@@ -1,20 +1,56 @@
 // @ts-nocheck
-/* Cristal bajo lo que se queda fijo mientras la lista se desliza (Yomer, 26 dic 2026: en la Ayuda la lista se cortaba en seco bajo
-   el título). La cabecera va DENTRO de lo que se desliza, pegada arriba (sticky), y así el contenido pasa por debajo sin medir alturas.
+/* Cristal bajo lo que se queda fijo mientras la lista se desliza (Yomer, 26 dic 2026: en el Historial la lista se cortaba en seco
+   bajo el título). La cabecera va ENCIMA de lo que se desliza, no dentro: con la cabecera dentro (PR 118) el iPhone lavaba
+   «STOCKITO» y el selector. Causa probable, sin confirmar: iOS 26 difumina el borde de lo que se desliza pegado al de la pantalla.
    El desenfoque va en una capa aparte, no en la cabecera: si no, los botones de cristal de dentro se quedarían sin el suyo */
-const FILTER = "blur(22px) saturate(180%)";
-export const Veil = ({ up = false }) => {
-  const fade = `linear-gradient(to ${up ? "top" : "bottom"}, #000 calc(100% - 22px), transparent)`; // el borde se deshace, sin línea
-  return <span aria-hidden="true" className="st-veil" style={{ position: "absolute", left: 0, right: 0, [up ? "bottom" : "top"]: 0, [up ? "top" : "bottom"]: -18, zIndex: -1, pointerEvents: "none",
-    background: "rgba(236,232,227,.5)", WebkitBackdropFilter: FILTER, backdropFilter: FILTER, WebkitMaskImage: fade, maskImage: fade }} />;
+import { useLayoutEffect, useRef } from "react";
+
+const FILTER = "blur(14px) saturate(180%)";
+/* cerca de su borde el desenfoque pierde fuerza y dejaba ver las letras de debajo: la capa sigue EDGE px más y la máscara esconde lo que sobra */
+const EDGE = 28;
+/* `drop`: cuánto asoma por debajo de la cabecera; corto donde la primera fila va pegada a ella, para no velarla en reposo */
+export const Veil = ({ up = false, drop = 18, tint = "rgba(236,232,227,.66)" }) => {
+  const fade = `linear-gradient(to ${up ? "top" : "bottom"}, #000 calc(100% - ${EDGE + drop + 4}px), transparent calc(100% - ${EDGE}px))`; // el borde se deshace, sin línea
+  return <span aria-hidden="true" className="st-veil" style={{ position: "absolute", left: 0, right: 0, [up ? "bottom" : "top"]: 0, [up ? "top" : "bottom"]: -drop - EDGE, zIndex: -1, pointerEvents: "none",
+    background: tint, WebkitBackdropFilter: FILTER, backdropFilter: FILTER, WebkitMaskImage: fade, maskImage: fade }} />;
 };
-export const stuck = (z = 10) => ({ position: "sticky", top: 0, zIndex: z, flexShrink: 0 });
+
+/* lo que se desliza (`children`) con una cabecera y, si hay, un pie de cristal encima. Su alto se mide y se deja libre arriba y
+   abajo con --top y --bottom, sin pasar por React: la cabecera de la portada cambia de alto (aviso, búsqueda) */
+export const GlassScroll = ({ top, bottom, topStyle, bottomStyle, drop, tint, scrollRef, className = "", style = {}, children, ...rest }) => {
+  const own = useRef(null), head = useRef(null), foot = useRef(null);
+  const list = scrollRef || own;
+  useLayoutEffect(() => {
+    const fit = () => {
+      list.current?.style.setProperty("--top", `${head.current?.offsetHeight || 0}px`);
+      list.current?.style.setProperty("--bottom", `${foot.current?.offsetHeight || 0}px`);
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(fit);
+    for (const el of [head.current, foot.current]) if (el) ro.observe(el);
+    return () => ro.disconnect();
+  }, [!!bottom]);
+  return (
+    <div className="st-under flex flex-col" style={{ position: "relative", flex: "1 1 auto", minHeight: 0 }}>
+      <div ref={head} style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 10, ...topStyle }}><Veil drop={drop} tint={tint} />{top}</div>
+      <div ref={list} className={className} {...rest} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch",
+        paddingTop: "var(--top)", paddingBottom: "var(--bottom)", scrollPadding: "var(--top) 0 var(--bottom)", ...style }}>{children}</div>
+      {bottom && <div ref={foot} style={{ position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 10, ...bottomStyle }}><Veil up drop={drop} tint={tint} />{bottom}</div>}
+    </div>
+  );
+};
+
+/* título de las hojas que se deslizan enteras (relleno lateral de 16 px): se queda arriba, con su botón de cerrar */
+export const stuck = () => ({ position: "sticky", top: 0, zIndex: 10, flexShrink: 0 });
+export const SheetHead = ({ children }) => <div style={{ ...stuck(), margin: "-8px -16px 0", padding: "8px 16px 0" }}><Veil drop={12} />{children}</div>;
 
 /* cuerpo de una hoja con título y botón fijos; empieza debajo del tirador de la hoja (13 px) */
 export const SheetScroll = ({ title, footer, children }) => (
-  <div className="flex-1 overflow-y-auto flex flex-col" style={{ marginTop: -13, minHeight: 0, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", scrollPadding: "76px 0 100px" }}>
-    <div style={{ ...stuck(), padding: "27px 20px 6px" }}><Veil /><h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{title}</h2></div>
-    <div className="flex flex-col gap-3 *:shrink-0" style={{ flex: "1 0 auto", padding: "8px 12px 16px" }}>{children}</div>
-    <div style={{ position: "sticky", bottom: 0, zIndex: 10, flexShrink: 0, padding: "12px 16px calc(16px + env(safe-area-inset-bottom, 0px))" }}><Veil up />{footer}</div>
+  <div className="flex flex-col" style={{ marginTop: -13, flex: "1 1 auto", minHeight: 0 }}>
+    <GlassScroll top={<h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{title}</h2>} topStyle={{ padding: "27px 20px 6px" }}
+      bottom={footer} bottomStyle={{ padding: "12px 16px calc(16px + env(safe-area-inset-bottom, 0px))" }}>
+      <div className="flex flex-col gap-3" style={{ padding: "8px 12px 16px" }}>{children}</div>
+    </GlassScroll>
   </div>
 );

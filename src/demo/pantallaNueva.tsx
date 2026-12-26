@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Minus, Package, Plus, Storefront } from "@phosphor-icons/react";
 import { BRANDS, swatchFor, shortHash } from "../InventarioNespresso";
+import { GlassScroll } from "../cristal";
 import { MachineIcon } from "../machines";
 import { targetKey, targetLabel } from "./scanLogic";
 
@@ -98,7 +99,11 @@ export function ScanList({ rows, total, cajas, note, hl, onChange, card, zones =
   useEffect(() => { if (hl) { boxRef.current?.scrollTo({ top: 0 }); setEdit(null); } }, [hl]);
   useEffect(() => { boxRef.current?.scrollTo?.({ top: 0 }); setEdit(null); }, [zones?.zone]);
   return (
-    <section aria-label="Escaneado" className="flex flex-col" style={{ ...card, flex: 1, minHeight: 0, overflow: "hidden" }}>
+    <section aria-label="Escaneado" className="flex flex-col" style={{ ...card, background: "none", WebkitBackdropFilter: "none", backdropFilter: "none", position: "relative", zIndex: 0, flex: 1, minHeight: 0, overflow: "hidden" }}>
+      {/* el cristal de la tarjeta va en su propia capa: si lo lleva la tarjeta, el de la cabecera solo ve lo de dentro y no desenfoca bien */}
+      <span aria-hidden="true" style={{ position: "absolute", inset: 0, zIndex: -1, pointerEvents: "none", background: card.background, WebkitBackdropFilter: card.WebkitBackdropFilter, backdropFilter: card.backdropFilter }} />
+      {/* las cajas pasan por debajo de la cabecera, con cristal (ver cristal.tsx) */}
+      <GlassScroll scrollRef={boxRef} drop={6} tint="rgba(250,247,246,.72)" top={<>
       <div style={{ padding: zones ? "7px 8px 7px" : "10px 14px 8px", borderBottom: LINE }}>
         {zones ? <ZoneSwitch zone={zones.zone} n={zones.n} onPick={zones.onPick} /> : <div className="flex items-baseline justify-between" style={{ gap: 8 }}>
           <h2 style={{ fontSize: 15, fontWeight: 650, color: INK, fontVariantNumeric: "tabular-nums" }}>{total} {cajas(total)}</h2>
@@ -106,9 +111,9 @@ export function ScanList({ rows, total, cajas, note, hl, onChange, card, zones =
         </div>}
         {note && <p style={{ fontSize: 12.5, color: MUTED, margin: zones ? "5px 6px 0" : "2px 0 0" }}>{note}</p>}
       </div>
-      {zones?.rest > 0 && <button onClick={zones.onRest} className="flex items-center justify-between flex-shrink-0" style={{ gap: 8, minHeight: 46, padding: "0 14px", fontSize: 14.5, fontWeight: 600, textAlign: "left", color: ACCENT, background: "#F1E6EE" }}>
+      {zones?.rest > 0 && <button onClick={zones.onRest} className="flex items-center justify-between w-full" style={{ gap: 8, minHeight: 46, padding: "0 14px", fontSize: 14.5, fontWeight: 600, textAlign: "left", color: ACCENT, background: "#F1E6EE" }}>
         <span>{zones.rest} {cajas(zones.rest)} sin zona</span><span className="flex items-center" style={{ gap: 5 }}>Elegir zona <ArrowRight size={15} weight="bold" /></span></button>}
-      <div ref={boxRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
+      </>}>
         {!rows.length && <p style={{ fontFamily: "'Fraunces Variable', Fraunces, Georgia, serif", fontVariationSettings: "'SOFT' 100", fontSize: 30, fontWeight: 500, letterSpacing: "-.02em", lineHeight: 1.1, color: INK, padding: "18px 16px" }}>Escanea la primera caja{zones && (zones.zone === "dentro" ? " del Depósito" : " del Mostrador")}</p>}
         {rows.map((r, i) => {
           const key = targetKey(r), lit = hl?.key === key, open = edit === key, brand = BRANDS.find((b) => b.id === r.brand)?.label || r.brand;
@@ -146,7 +151,7 @@ export function ScanList({ rows, total, cajas, note, hl, onChange, card, zones =
             </div>
           );
         })}
-      </div>
+      </GlassScroll>
     </section>
   );
 }

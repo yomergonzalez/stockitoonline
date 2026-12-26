@@ -6,7 +6,7 @@ import { Home, HistoryPage, Registered, AgainSheet, ManualBar } from "./flujoNue
 import { BACK_TO_SCAN, addTo } from "./stock";
 import { allBoxes, boxSum, bumpBox, catalogOf, fitZones, sameBoxes } from "./boxColors";
 import { targetKey } from "./demo/scanLogic";
-import { SheetScroll } from "./cristal";
+import { GlassScroll, SheetScroll } from "./cristal";
 import { Ayuda, Avisos } from "./ayuda/Ayuda";
 import { closeProblem, listProblems, sendProblem } from "./ayuda/avisos";
 import { becomeHome, goHome, nav, useBack, useBackLayer } from "./atras";
@@ -2795,8 +2795,11 @@ export default function InventarioNespresso() {
         const done = () => { if (!isReviewed) toggleReviewed(cat.id, model.name); else buzz(); setOpenModel(null); };
         return (
           <Sheet label={model.name} onClose={() => setOpenModel(null)}>
-            {/* cabecera en una línea (Yomer, 20 dic: el título ocupaba mucho) */}
-            <div className="flex-shrink-0 flex items-center justify-between gap-3" style={{ padding: "3px 20px 7px 16px" }}>
+            {/* los colores pasan por debajo de la cabecera y del botón, con cristal (ver cristal.tsx) */}
+            <div className="flex flex-col" style={{ marginTop: -13, flex: "1 1 auto", minHeight: 0 }}>
+            <GlassScroll drop={6} topStyle={{ padding: "16px 20px 7px 16px" }} bottomStyle={{ padding: `10px 16px calc(10px + ${SAFE_BOTTOM})` }} top={
+            /* cabecera en una línea (Yomer, 20 dic: el título ocupaba mucho) */
+            <div className="flex items-center justify-between gap-3" >
               {/* el modelo en 3D (Yomer, 22 dic) */}
               <span className="flex-shrink-0 flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 13, background: SURFACE, boxShadow: "var(--st-shadow)" }}>
                 <MachineIcon model={model.name} size={48} />
@@ -2807,7 +2810,17 @@ export default function InventarioNespresso() {
               </div>
               <span className="st-num" style={{ ...serif(24, 500), lineHeight: 1, color: t ? INK : "var(--st-faint)" }}>{t}</span>
             </div>
-            <div className="overflow-y-auto" style={{ background: SURFACE, borderTop: "1px solid var(--st-row-line)", minHeight: 0 }}>
+            } bottom={
+            <div className="flex gap-2.5">
+              {isReviewed && (
+                <button onClick={() => toggleReviewed(cat.id, model.name)} className="linkbtn" style={{ ...ghostBtn, flex: "0 0 auto", padding: "0 18px", fontSize: 15 }}>Quitar revisado</button>
+              )}
+              <button onClick={done} className="linkbtn flex-1 flex items-center justify-center gap-2" style={{ ...pillBtn, ...INK_GLASS, color: SURFACE }}>
+                <Check size={18} strokeWidth={3} /> {isReviewed ? "Listo" : t ? "Listo, revisado" : "No hay ninguna"}
+              </button>
+            </div>
+            }>
+            <div style={{ background: SURFACE, borderTop: "1px solid var(--st-row-line)" }}>
               {allSingle(model) ? (
                 <div>{modelBrands(model).map((b) => renderCounter(cat.id, model, b.id, ""))}</div>
               ) : modelBrands(model).map((b, bi) => (
@@ -2819,13 +2832,7 @@ export default function InventarioNespresso() {
                 </div>
               ))}
             </div>
-            <div className="flex-shrink-0 flex gap-2.5" style={{ padding: "10px 16px", paddingBottom: `calc(10px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
-              {isReviewed && (
-                <button onClick={() => toggleReviewed(cat.id, model.name)} className="linkbtn" style={{ ...ghostBtn, flex: "0 0 auto", padding: "0 18px", fontSize: 15 }}>Quitar revisado</button>
-              )}
-              <button onClick={done} className="linkbtn flex-1 flex items-center justify-center gap-2" style={{ ...pillBtn, ...INK_GLASS, color: SURFACE }}>
-                <Check size={18} strokeWidth={3} /> {isReviewed ? "Listo" : t ? "Listo, revisado" : "No hay ninguna"}
-              </button>
+            </GlassScroll>
             </div>
           </Sheet>
         );

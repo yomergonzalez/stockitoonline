@@ -10,7 +10,7 @@ import { COLOR_GROUPS, allRows, brandLabel, byModel, byStock, changesBetween, fi
 import { targetKey } from "./demo/scanLogic";
 import { allBoxes, splitBoxes } from "./boxColors";
 import { useBackLayer } from "./atras";
-import { Veil, stuck } from "./cristal";
+import { GlassScroll, SheetHead } from "./cristal";
 
 const C = { bg: "#ECE8E3", ink: "#1E1A1D", muted: "#625A60", faint: "#8C8389", accent: "#5E2750", green: "#2E6B3C", warn: "#B7791F" };
 const LINE = "1px solid rgba(30,26,29,.07)";
@@ -47,11 +47,10 @@ const Page = ({ label, top, floor, keep, view, children }) => {
   useLayoutEffect(() => { if (view && list.current) list.current.scrollTop = 0; }, [view]); // al cambiar de vista, desde arriba
   return (
   <main aria-label={label} className="flex flex-col" style={{ position: "relative", zIndex: 1, flex: 1, minHeight: 0, width: "100%", maxWidth: 480, margin: "0 auto", color: C.ink }}>
-    <div ref={list} onScroll={keep ? (e) => { keep.current = e.currentTarget.scrollTop; } : undefined} className="st-under" style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", padding: `0 14px calc(${floor ? 124 : 32}px + ${SAFE})` }}>
-      {/* la lista pasa por debajo de la cabecera, con cristal (ver cristal.tsx) */}
-      <div className="flex flex-col" style={{ ...stuck(), margin: "0 -14px", padding: "calc(8px + env(safe-area-inset-top, 0px)) 14px 10px", gap: 10 }}><Veil />{top}</div>
-      {children}
-    </div>
+    {/* la lista pasa por debajo de la cabecera, con cristal (ver cristal.tsx) */}
+    <GlassScroll scrollRef={list} onScroll={keep ? (e) => { keep.current = e.currentTarget.scrollTop; } : undefined}
+      top={<div className="flex flex-col" style={{ gap: 10 }}>{top}</div>} topStyle={{ padding: "calc(8px + env(safe-area-inset-top, 0px)) 14px 10px" }}
+      style={{ paddingLeft: 14, paddingRight: 14, paddingBottom: `calc(${floor ? 124 : 32}px + ${SAFE})` }}>{children}</GlassScroll>
     {floor && <div className="st-under" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: `40px 14px calc(14px + ${SAFE})`, pointerEvents: "none", background: "linear-gradient(rgba(236,232,227,0), rgba(236,232,227,.8) 60%, #ECE8E3 92%)" }}>
       <div style={{ pointerEvents: "auto" }}>{floor}</div>
     </div>}
@@ -416,10 +415,10 @@ export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, o
     </Page>
     {picked && (
       <Bottom label={picked.model} onClose={close} tall="80dvh">{/* más baja, para que se vea el inicio detrás */}
-        <div className="flex items-center justify-between" style={{ gap: 10 }}>
+        <SheetHead><div className="flex items-center justify-between" style={{ gap: 10 }}>
           <h2 className="truncate" style={{ margin: 0, paddingLeft: 4, fontSize: 25, fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1.2 }}>{picked.model}</h2>
           <button onClick={close} aria-label="Cerrar" className={`linkbtn ${mid}`} style={{ width: 44, height: 44, borderRadius: 99, ...WHITE }}><X size={18} /></button>
-        </div>
+        </div></SheetHead>
         <div><Ficha r={picked} rows={rows} when={when} onPick={choose} sheet /></div>
       </Bottom>
     )}
@@ -515,8 +514,8 @@ export function AddSheet({ onClose, onAdd, onCode }) {
   const opt = (on) => ({ background: "#fff", color: on ? C.accent : C.ink, boxShadow: on ? `inset 0 0 0 2.5px ${C.accent}` : "inset 0 0 0 1px rgba(30,26,29,.09)" });
   return (
     <Bottom label="Añadir a mano" onClose={onClose}>
-      <div className="flex items-center justify-between"><h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, letterSpacing: "-.02em" }}>Añadir a mano</h2>
-        <button onClick={onClose} aria-label="Cerrar" className={`linkbtn ${mid}`} style={{ width: 40, height: 40, borderRadius: 99, ...WHITE }}><X size={18} /></button></div>
+      <SheetHead><div className="flex items-center justify-between"><h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, letterSpacing: "-.02em" }}>Añadir a mano</h2>
+        <button onClick={onClose} aria-label="Cerrar" className={`linkbtn ${mid}`} style={{ width: 40, height: 40, borderRadius: 99, ...WHITE }}><X size={18} /></button></div></SheetHead>
       <div className="grid" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
         {shown.map((m) => { const on = sel && sel.cat === m.cat && sel.model === m.model; return (
           <button key={m.cat + m.model} aria-pressed={!!on} onClick={() => pickModel(m)} className="linkbtn flex flex-col items-center" style={{ gap: 4, padding: "8px 2px 9px", borderRadius: 18, fontSize: 12.5, lineHeight: 1.15, fontWeight: on ? 700 : 550, ...opt(on) }}>
