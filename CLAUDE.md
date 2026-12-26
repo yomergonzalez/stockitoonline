@@ -212,9 +212,11 @@ To ship a change:
   - **What was added by hand must be seen** (Yomer, 26 Dec: only the total changed): after «Añadir a mano» the summary scrolls to the row (GESIMO order, often off screen) and marks it
     with «+N» for 4 s (`hit`, `.row-hit`). In the scanner the row says «+N» too, and ↺ removes all N (`last` = `{ t, n }`).
   - The full list by hand is `?mano=1` («Contar a mano», shown in the scanner while empty); single machines go through the keyboard button, «Añadir a mano».
-  - **Ajustes in the flow** (Yomer, 26 Dec: «Forma de contar» is no longer relevant): only zones, «Ocultar modelos» and «Tu nombre». «Contar a mano» is always «Modelo a modelo» (`listView`;
+  - **Ajustes in the flow** (Yomer, 26 Dec: «Forma de contar» is no longer relevant): only zones and «Tu nombre». «Contar a mano» is always «Modelo a modelo» (`listView`;
     the stored `view` is not changed). «Reiniciar» became «Descartar conteo sin registrar» (`dropLeft`): shown only when there is one, it also empties the scanner's list and, unlike `doReset`, saves nothing to
     the Historial, since the home would show half a count as the stock. Phones without the flow keep the full Ajustes.
+    «Ocultar modelos» left too (Yomer, 26 Dec: GESIMO needs every model, zeros included): in the flow no model is hidden, whatever was chosen before (`hiddenNow`; the stored `hidden` is kept for the old app).
+    Only «Añadir a mano» keeps the four `DEFAULT_HIDDEN` behind «Otro».
   - **Back gesture** (26 Dec, Yomer: swiping back in «Historial» did nothing): [src/atras.ts](src/atras.ts) keeps one browser history entry per open screen or sheet, so back closes the top one.
     **A new screen or sheet in the flow needs its `useBackLayer(open, close)`**, and moving between the app and the scanner goes through `nav()` / `goHome()`, never `location.href`. Entries hold `{ d, up }`
     (layers open here, entries back to the home). «Registrar» goes back to the home already in the history, so the registered summary is not behind it; the notice travels in `st-aviso`.

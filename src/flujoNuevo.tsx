@@ -4,9 +4,9 @@
    (useNewScreen en demo/pantallaNueva.tsx). Aquí solo hay pantallas: los datos y el guardado siguen en InventarioNespresso. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCounterClockwise, Copy, DotsThree, GearSix, Image as ImageIcon, MagnifyingGlass, Minus, PencilSimple, Plus, Trash, User, WhatsappLogo, X } from "@phosphor-icons/react";
-import { CATEGORIES, isHiddenIn, swatchFor } from "./InventarioNespresso";
+import { CATEGORIES, DEFAULT_HIDDEN, swatchFor } from "./InventarioNespresso";
 import { MachineIcon } from "./machines";
-import { COLOR_GROUPS, allRows, brandLabel, byModel, byStock, changesBetween, findStock, sameStock, stockRows, variantsOf, whenLabel } from "./stock";
+import { COLOR_GROUPS, allRows, brandLabel, byModel, byStock, changesBetween, findStock, sameStock, variantsOf, whenLabel } from "./stock";
 import { targetKey } from "./demo/scanLogic";
 import { useBackLayer } from "./atras";
 
@@ -253,7 +253,7 @@ function EntryPage({ entry, back, onBack, onFix, onDelete, asking, pending }) {
 
 /* ───────── Portada: el último conteo, para consultar ───────── */
 const DONE_MS = 6000;
-export function Home({ entry, hidden, left, onLeft, onDrop, done, onDone, wa, onCount, onEntry, onHistory, onMenu }) {
+export function Home({ entry, left, onLeft, onDrop, done, onDone, wa, onCount, onEntry, onHistory, onMenu }) {
   const [text, setText] = useState("");
   const [color, setColor] = useState("");
   const [view, setView] = useState("stock"); // «GESIMO»: el último conteo listo para copiar al formulario (Yomer, 26 dic)
@@ -263,7 +263,7 @@ export function Home({ entry, hidden, left, onLeft, onDrop, done, onDone, wa, on
   closeDone.current = onDone;
   useEffect(() => { if (!done) return; const t = setTimeout(() => closeDone.current(), DONE_MS); return () => clearTimeout(t); }, [done]);
   const [pick, setPick] = useState(null); // clave de la máquina tocada en la lista
-  const rows = entry ? stockRows(entry.counts, entry.extras, hidden) : [];
+  const rows = entry ? allRows(entry.counts, entry.extras) : [];
   const [came, setCame] = useState(null); // la búsqueda desde la que se tocó una máquina: atrás vuelve a ella
   const clear = () => { setText(""); setColor(""); setPick(null); setCame(null); };
   const picked = pick && rows.find((r) => r.key === pick);
@@ -403,14 +403,14 @@ export function Home({ entry, hidden, left, onLeft, onDrop, done, onDone, wa, on
 
 /* ───────── Resumen: se revisa y se corrige antes de registrar. También enseña el conteo de hoy ya registrado (se abre
    desde la portada); al corregirlo, el botón pasa a «Registrar cambios» ───────── */
-export function Registered({ counts, extras, hidden, total, zones = [], savedAt, fixing, byHand, onChange, onHome, onGoOn, onDiscard, onRegister, wa, onCopy, copied, onImage, imaged, unnamed, onName }) {
+export function Registered({ counts, extras, total, zones = [], savedAt, fixing, byHand, onChange, onHome, onGoOn, onDiscard, onRegister, wa, onCopy, copied, onImage, imaged, unnamed, onName }) {
   const [edit, setEdit] = useState(false);
   const [adding, setAdding] = useState(false);
   useBackLayer(adding, () => setAdding(false));
   const [seen, setSeen] = useState({}); // lo que se baja a 0 corrigiendo sigue a la vista hasta «Listo»
   const [hit, setHit] = useState(null); // { key, n, at } lo último añadido a mano: se lleva a la vista y se marca con «+n»
   useEffect(() => { if (!hit) return; const t = setTimeout(() => setHit(null), 4000); return () => clearTimeout(t); }, [hit]);
-  const rows = stockRows(counts, extras, hidden).filter((r) => r.n > 0 || (edit && seen[r.key]));
+  const rows = allRows(counts, extras).filter((r) => r.n > 0 || (edit && seen[r.key]));
   const groups = byModel(rows);
   const share = { flex: 1, height: 62, flexDirection: "column", gap: 2, fontSize: 12.5, fontWeight: 600 };
   const pill = { gap: 6, height: 38, padding: "0 14px 0 11px", borderRadius: 99, fontSize: 14.5, fontWeight: 600 };
@@ -457,7 +457,7 @@ export function Registered({ counts, extras, hidden, total, zones = [], savedAt,
       )}>
         <Models groups={groups} hit={hit} onChange={edit ? (r, d) => { setSeen((s) => ({ ...s, [r.key]: true })); onChange(r, d); } : null} />
       </Page>
-      {adding && <AddSheet hidden={hidden} onClose={() => setAdding(false)} onAdd={(t, n) => { setAdding(false); onChange(t, n); setHit({ key: targetKey(t), n, at: Date.now() }); }} />}
+      {adding && <AddSheet onClose={() => setAdding(false)} onAdd={(t, n) => { setAdding(false); onChange(t, n); setHit({ key: targetKey(t), n, at: Date.now() }); }} />}
     </>
   );
 }
@@ -473,14 +473,15 @@ export const Bottom = ({ label, onClose, children }) => (
 const PLUM_BTN = { height: 54, borderRadius: 999, fontSize: 17, fontWeight: 650, background: C.accent, color: "#fff", boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.28)" };
 
 /* ───────── «Añadir a mano»: sin caja, o si el código no se lee. En el escáner y en el resumen ───────── */
-export function AddSheet({ hidden, onClose, onAdd, onCode }) {
+export function AddSheet({ onClose, onAdd, onCode }) {
   const [sel, setSel] = useState(null); // { cat, model }
   const [brand, setBrand] = useState("");
   const [color, setColor] = useState(null);
   const [n, setN] = useState(1);
   const [all, setAll] = useState(false);
   const models = CATEGORIES.flatMap((c) => c.models.map((m) => ({ cat: c.id, catName: c.name, model: m.name })));
-  const shown = models.filter((m) => all || !isHiddenIn(hidden, `${m.cat}/${m.model}`));
+  // los que nadie tiene en tienda, detrás de «Otro»
+  const shown = models.filter((m) => all || !DEFAULT_HIDDEN.includes(`${m.cat}/${m.model}`));
   const variants = sel ? variantsOf(sel.cat, sel.model) : [];
   const v = variants.find((x) => x.id === brand);
   const pickBrand = (x) => { setBrand(x.id); setColor(x.colors.length === 1 ? x.colors[0] : null); };
