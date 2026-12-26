@@ -258,10 +258,12 @@ export const applyToCount = (stored, history, tally, zone, zonesOn, now = Date.n
   if (last && dayKey(last.at) < dayKey(now)) {
     const live = linesOf(sumCounts(s.counts, other?.counts), sumExtras(s.extras, other?.extras));
     if (live.length && JSON.stringify(live) === JSON.stringify(linesOf(last.counts, last.extras))) {
-      s = { counts: buildCounts(), extras: (s.extras || []).map((e) => ({ ...e, qty: 0 })), reviewed: {}, zone: "fuera", other: null };
+      s = { counts: buildCounts(), extras: (s.extras || []).map((e) => ({ ...e, qty: 0 })), reviewed: {}, zone: "fuera", other: null, entry: "" };
       resetFrom = last.id;
     }
   }
+  // contador vacío: lo que se suma es un conteo nuevo, no el guardado de antes (aunque dé las mismas cantidades)
+  if (!linesOf(sumCounts(s.counts, s.other?.counts), sumExtras(s.extras, s.other?.extras)).length) s = { ...s, entry: "" };
   const add = tallyToCounts(tally);
   const target = zonesOn ? zone : s.zone === "dentro" ? "dentro" : "fuera";
   const next = { ...s, counts: buildCounts(s.counts || {}), extras: Array.isArray(s.extras) ? s.extras : [], reviewed: s.reviewed || {}, zone: s.zone === "dentro" ? "dentro" : "fuera", savedAt: new Date(now).toISOString() };

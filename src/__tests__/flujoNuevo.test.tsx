@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App, { buildCounts } from "../InventarioNespresso";
 import { AddSheet } from "../flujoNuevo";
-import { addTo, byModel, findStock, stockRows, whenLabel } from "../stock";
+import { addTo, byModel, findStock, stockRows, tallyOf, whenLabel } from "../stock";
+import { applyToCount } from "../demo/scanLogic";
 import { store } from "./setup";
 
 const T = (cat, model, brand, color) => ({ cat, model, brand, color });
@@ -31,12 +32,23 @@ describe("consultar el último conteo", () => {
     expect(g.find((x) => x.model === "Pop").n).toBe(24);
     expect(g.some((x) => x.model === "Lattissima Touch")).toBe(false);
   });
+  it("lo contado vuelve a la lista del escáner sin perder lo que hubiera", () => {
+    expect(tallyOf(counts, { "vertuo/Pop/delonghi/Mango": 2 })).toEqual({ "vertuo/Pop/delonghi/Mango": 18, "vertuo/Pop/krups/Roja": 8, "vertuo/Vertuo Up/nespresso/BLK": 4, "original/Pixie/krups/": 6 });
+  });
   it("dice hoy, ayer o el día", () => {
     const now = new Date(2026, 11, 26, 12, 0).getTime();
     expect(whenLabel(new Date(2026, 11, 26, 10, 26).toISOString(), now)).toBe("hoy, 10:26");
     expect(whenLabel(new Date(2026, 11, 25, 10, 26).toISOString(), now)).toBe("ayer, 10:26");
     expect(whenLabel(new Date(2026, 11, 19, 10, 41).toISOString(), now)).toBe("sáb 19 dic, 10:41");
   });
+});
+
+it("lo escaneado sobre un contador vacío es un conteo nuevo, aunque dé lo mismo que el anterior", () => {
+  const hist = [{ id: "1", at: weekAgo(), counts, extras: [] }];
+  const tally = tallyOf(counts);
+  expect(applyToCount(null, hist, tally, "fuera", false).next.entry).toBe("");
+  expect(applyToCount({ counts, extras: [], entry: "1" }, hist, tally, "fuera", false).next.entry).toBe("");
+  expect(applyToCount({ counts: addTo(counts, MANGO, 1), extras: [], entry: "9" }, hist, tally, "fuera", false).next.entry).toBe("9");
 });
 
 describe("flujo nuevo en la app", () => {
@@ -59,45 +71,68 @@ describe("flujo nuevo en la app", () => {
     await waitFor(() => expect(saved("conteo-ajustes").zones).toBe(false));
   });
 
-  it("al volver de «Registrar» guarda una vez, y corregir actualiza ese mismo conteo", async () => {
-    window.history.replaceState(null, "", "/?registrado=1");
-    store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, 3), extras: [], reviewed: {}, entry: "" }));
+  const review = async (n = 3) => {
+    window.history.replaceState(null, "", "/?revisar=1");
+    store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, n), extras: [], reviewed: {}, entry: "" }));
     render(<App />);
-    await screen.findByText("Registrado");
+    await screen.findByLabelText("Resumen");
+  };
+
+  it("el resumen no guarda nada hasta «Registrar», que vuelve a la portada con los datos nuevos", async () => {
+    await review();
     expect(window.location.search).toBe("");
-    expect(saved("conteo-historial").map((h) => h.total)).toEqual([3, 34]);
+    fireEvent.click(btn("Corregir"));
+    fireEvent.click(btn("Quitar una Pop · De'Longhi · Mango"));
+    expect(saved("conteo-historial")).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: /WhatsApp/ })).toBeNull();
+    fireEvent.click(btn("Registrar 2 máquinas"));
+    expect(await screen.findByText("Conteo registrado")).toBeTruthy();
+    expect(btn(/^2 máquinas\. Última actualización hoy/)).toBeTruthy();
+    expect(saved("conteo-historial").map((h) => h.total)).toEqual([2, 34]);
+    expect(decodeURIComponent(screen.getByRole("link", { name: /WhatsApp/ }).getAttribute("href"))).toContain("*Total máquinas: 2*");
+  });
+
+  it("corregir el conteo de hoy: «Guardar cambios» actualiza el mismo y «Descartar» lo deja como estaba", async () => {
+    await review();
+    fireEvent.click(btn("Registrar 3 máquinas"));
+    await screen.findByText("Conteo registrado");
     const id = saved("conteo-historial")[0].id;
-    fireEvent.click(btn("Corregir"));
-    fireEvent.click(btn("Quitar una Pop · De'Longhi · Mango"));
-    fireEvent.click(btn("Quitar una Pop · De'Longhi · Mango"));
-    await waitFor(() => expect(saved("conteo-historial").map((h) => [h.id, h.total])).toEqual([[id, 1], ["1", 34]]), { timeout: 2500 });
-    expect(await screen.findByText(/Cambio guardado/)).toBeTruthy();
-    expect(decodeURIComponent(screen.getByRole("link", { name: /WhatsApp/ }).getAttribute("href"))).toContain("*Total máquinas: 1*");
-  });
-
-  it("cerrar justo después de corregir no pierde el cambio", async () => {
-    window.history.replaceState(null, "", "/?registrado=1");
-    store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, 3), extras: [], reviewed: {}, entry: "" }));
-    render(<App />);
-    await screen.findByText("Registrado");
-    fireEvent.click(btn("Corregir"));
-    fireEvent.click(btn("Añadir una Pop · De'Longhi · Mango"));
+    const fix = () => { fireEvent.click(btn(/^3 máquinas\. Última/)); fireEvent.click(btn("Corregir")); fireEvent.click(btn("Añadir una Pop · De'Longhi · Mango")); };
+    fix();
+    fireEvent.click(btn("Descartar cambios"));
+    expect(screen.getByText("Registrado")).toBeTruthy();
     fireEvent.click(btn("Inicio"));
-    await waitFor(() => expect(saved("conteo-historial")[0].total).toBe(4), { timeout: 400 });
-    expect(btn(/^4 máquinas\. Última/)).toBeTruthy();
+    fix();
+    fireEvent.click(btn("Inicio"));
+    expect(screen.getByText("Cambios sin guardar")).toBeTruthy();
+    fireEvent.click(btn("Seguir"));
+    fireEvent.click(btn("Guardar cambios"));
+    expect(await screen.findByText("Cambios guardados")).toBeTruthy();
+    expect(saved("conteo-historial").map((h) => [h.id, h.total])).toEqual([[id, 4], ["1", 34]]);
   });
 
-  it("sin nombre, lo pide antes de registrar; si se cierra, no se da por registrado", async () => {
-    store.delete("conteo-apodo"); store.delete("conteo-historial");
-    window.history.replaceState(null, "", "/?registrado=1");
-    store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, 3), extras: [], reviewed: {} }));
+  it("un conteo nuevo igual al de la semana pasada no se borra ni se da por registrado", async () => {
+    window.history.replaceState(null, "", "/?revisar=1");
+    store.set("conteo-actual", JSON.stringify({ counts, extras: [], reviewed: {}, entry: "" }));
     render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cerrar" }));
+    expect(screen.getByText("Conteo sin registrar")).toBeTruthy();
+    fireEvent.click(btn("Seguir"));
+    fireEvent.click(btn("Registrar 34 máquinas"));
+    expect(await screen.findByText("Conteo registrado")).toBeTruthy();
+    expect(saved("conteo-historial").map((h) => h.total)).toEqual([34, 34]);
+  });
+
+  it("sin nombre, lo pide antes de registrar", async () => {
+    store.delete("conteo-apodo"); store.delete("conteo-historial");
+    await review();
+    fireEvent.click(btn("Registrar 3 máquinas"));
     const ask = await screen.findByRole("dialog", { name: "¿Quién firma el conteo?" });
-    expect(screen.queryByText("Registrado")).toBeNull();
     fireEvent.click(ask.parentElement);
+    expect(store.has("conteo-historial")).toBe(false);
     fireEvent.click(btn("Registrar 3 máquinas"));
     fireEvent.click(await screen.findByRole("button", { name: /Ahora no/ }));
-    await screen.findByText("Registrado");
+    expect(await screen.findByText("Conteo registrado")).toBeTruthy();
     expect(saved("conteo-historial")).toHaveLength(1);
   });
 
@@ -110,11 +145,9 @@ describe("flujo nuevo en la app", () => {
   });
 
   it("«Contar» con un conteo ya registrado hoy pregunta antes de sumar encima", async () => {
-    window.history.replaceState(null, "", "/?registrado=1");
-    store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, 3), extras: [], reviewed: {}, entry: "" }));
-    render(<App />);
-    await screen.findByText("Registrado");
-    fireEvent.click(btn("Inicio"));
+    await review();
+    fireEvent.click(btn("Registrar 3 máquinas"));
+    await screen.findByText("Conteo registrado");
     fireEvent.click(btn("Contar"));
     expect(screen.getByRole("dialog", { name: "Ya hay un conteo de hoy" })).toBeTruthy();
   });

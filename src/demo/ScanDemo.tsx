@@ -701,8 +701,8 @@ export default function ScanDemo() {
     localStorage.setItem(TALLY_KEY, "{}");
     setTally({});
     stopCam();
-    // pantalla nueva: la app registra el conteo al abrirse y enseña el resumen (Yomer, 26 dic)
-    window.location.href = nueva ? "../?registrado=1" : "../";
+    // pantalla nueva: la app enseña el resumen, y allí se corrige y se registra (Yomer, 26 dic)
+    window.location.href = nueva ? "../?revisar=1" : "../";
   };
 
   // la última sumada arriba (Yomer, 21 dic: abajo se perdía); las de antes de este cambio, en orden GESIMO detrás
@@ -1145,11 +1145,11 @@ export default function ScanDemo() {
             {cam === "on" && flash && flashCard({ bottom: camBox.cardBottom })}
           </div>
 
-          {/* «Registrar» guarda el conteo y abre el resumen (Yomer, 26 dic). Sin cajas, el mismo sitio lleva a la lista de siempre,
+          {/* «Revisar» abre el resumen, que es donde se registra (Yomer, 26 dic). Sin cajas, el mismo sitio lleva a la lista de siempre,
               y así la cámara no se mueve al leer la primera */}
           <button onClick={() => { arm(false); if (!total) { stopCam(); window.location.href = "../?mano=1"; } else if (zonesOn) setSending(true); else sendToCount("fuera"); }} className={`${round} flex-shrink-0`}
             style={{ gap: 8, height: 52, borderRadius: 999, fontSize: 17, fontWeight: 650, color: total ? C.accent : C.ink, ...WHITE_GLASS, background: "rgba(255,255,255,.8)" }}>
-            {total ? <><Check size={19} weight="bold" /> Registrar {total} {total === 1 ? "máquina" : "máquinas"}</> : <><ListNumbers size={20} /> Contar a mano</>}
+            {total ? <>Revisar {total} {total === 1 ? "máquina" : "máquinas"} <ArrowRight size={18} weight="bold" /></> : <><ListNumbers size={20} /> Contar a mano</>}
           </button>
         </div>
 

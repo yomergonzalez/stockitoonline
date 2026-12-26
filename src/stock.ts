@@ -69,6 +69,13 @@ export const addTo = (counts, r, d) => {
   return next;
 };
 
+/* un conteo como lista del escáner ({ "cat/modelo/marca/color": n }), sumado a lo que ya tuviera */
+export const tallyOf = (counts, tally = {}) => {
+  const out = { ...tally };
+  for (const r of stockRows(counts)) if (r.n) out[r.key] = (Number(out[r.key]) || 0) + r.n;
+  return out;
+};
+
 /* «hoy, 10:26» · «ayer, 10:26» · «sáb 19 dic, 10:41» */
 export const whenLabel = (iso, now = Date.now()) => {
   const d = new Date(iso), yest = new Date(now);
