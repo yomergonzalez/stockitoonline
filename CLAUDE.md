@@ -233,7 +233,7 @@ To ship a change:
     the usual problems. **Its texts name the buttons: when the flow changes, change them too.** No contact details (the repo is public).
     **Install and links to share** (Yomer, 26 Dec 2026): `/ayuda/` and `/instalar/` are separate pages like `/demo/` ([src/ayuda/Pagina.tsx](src/ayuda/Pagina.tsx), entries in `vite.config.ts`): no home, no camera, nothing stored until a problem is sent,
     and they must not import the app component (that is why `src/telefono.ts` and `CODES_API` in `codes.ts` exist). Installing from them opens the home (`start_url`). «Instala Stockito en el móvil» in Ayuda only shows in the browser.
-    On iPhone the installed app starts empty (storage apart from the browser), so the texts say to install before counting. The video is redrawn from Yomer's recording: **never add the original to the repo**, it shows contacts.
+    On iPhone the installed app starts empty (storage apart from the browser), so the texts say to install before counting. Two videos, Safari and Chrome (a switch, starting on the browser in use), redrawn from Yomer's recordings with every tap marked: **never add the originals to the repo**, they show contacts.
     **«Cuéntanos un problema»** (same day, no AI; [src/ayuda/avisos.ts](src/ayuda/avisos.ts)): a sentence plus the phone data shown on screen, sent to the worker (`/avisos`, table `avisos`). What is sent and what is shown must stay the same.
     Only Yomer's phones (`OWNER_DEVICES`) get a dot on «Ajustes» and «Problemas recibidos»; «Ya está» hides one, nothing is deleted (they are the real questions for a possible help agent).
     Only «Añadir a mano» keeps the four `DEFAULT_HIDDEN` behind «Otro».

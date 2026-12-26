@@ -14,8 +14,18 @@ it("/instalar/ en iPhone: avisa de que empieza vacía, enseña los pasos y el v�
   render(<Pagina page="instalar" />);
   expect(screen.getByText(/la app del icono empieza vacía/)).toBeTruthy();
   expect(screen.getByRole("list", { name: "Cómo se instala en el iPhone" }).textContent).toMatch(/Añadir a pantalla de inicio.*Abrir como app web/);
-  fireEvent.click(screen.getByRole("button", { name: /Cómo se instala/ }));
-  expect(screen.getByLabelText("Vídeo: cómo se instala en el iPhone")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Cómo se instala con Safari/ }));
+  expect(screen.getByLabelText("Vídeo: cómo se instala con Safari").getAttribute("src")).toMatch(/instalar-safari/);
+  fireEvent.click(screen.getByRole("button", { name: "Chrome" }));
+  expect(screen.queryByText(/tres rayas/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Cómo se instala con Chrome/ }));
+  expect(screen.getByLabelText("Vídeo: cómo se instala con Chrome").getAttribute("src")).toMatch(/instalar-chrome/);
+});
+
+it("/instalar/ abierta en Chrome del iPhone empieza por Chrome", () => {
+  as("iPhone CriOS/140");
+  render(<Pagina page="instalar" />);
+  expect(screen.getByRole("button", { name: "Chrome" }).getAttribute("aria-pressed")).toBe("true");
 });
 
 it("/instalar/ en Android: sus pasos, sin el vídeo del iPhone ni el aviso", () => {

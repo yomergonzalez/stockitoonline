@@ -6,8 +6,10 @@ import { CaretDown, ChatCircleText, CheckCircle, DeviceMobile, Play } from "@pho
 import { MAX_TEXT, infoLine } from "./avisos";
 import video from "./como-se-cuenta.mp4";
 import poster from "./portada.webp";
-import installVideo from "./como-se-instala.mp4";
-import installPoster from "./portada-instalar.webp";
+import safariVideo from "./instalar-safari.mp4";
+import safariPoster from "./portada-safari.webp";
+import chromeVideo from "./instalar-chrome.mp4";
+import chromePoster from "./portada-chrome.webp";
 
 const INK = "#1E1A1D", MUTED = "#625A60", ACCENT = "#5E2750", LINE = "1px solid rgba(30,26,29,.07)";
 const CARD = { background: "#fff", borderRadius: 12, boxShadow: "var(--st-shadow)", overflow: "hidden" };
@@ -67,11 +69,13 @@ export function Video({ src, poster, title, sub, label }) {
   );
 }
 
-/* Instalar (Yomer, 26 dic 2026; el vídeo sale de su grabación, rehecha sin contactos ni otras apps). Nombres de los botones: manual de
+/* Instalar (Yomer, 26 dic 2026; los vídeos salen de sus grabaciones, rehechas sin contactos ni otras apps y con los toques marcados). Nombres de los botones: manual de
    Apple en español. En el iPhone la app del icono guarda los datos aparte del navegador: por eso, antes de contar. */
 export const EMPTY = "Hazlo antes de contar: la app del icono empieza vacía y lo que ya contaste en el navegador no pasa a ella.";
-const installIos = [
-  ["Toca Compartir", "El cuadrado con la flecha hacia arriba. En Chrome está junto a la dirección; en Safari, abajo o dentro de los tres puntos."],
+const installIos = (safari) => [
+  ...(safari
+    ? [["Toca las tres rayas, junto a la dirección", "Si te salen tres puntos, tócalos. Si ves un cuadrado con una flecha hacia arriba, es Compartir: tócalo y sáltate el paso 2."], ["Toca «Compartir»", "Está en el menú que se abre."]]
+    : [["Toca Compartir", "El cuadrado con la flecha hacia arriba, junto a la dirección."]]),
   ["Toca «Añadir a pantalla de inicio»", "Está más abajo en la lista. Si no la ves, toca «Ver más»."],
   ["Toca «Añadir»", "Deja encendido «Abrir como app web»."],
   ["Abre Stockito desde el icono", "La primera vez, toca «Permitir» para usar la cámara."],
@@ -81,7 +85,9 @@ const installAndroid = [
   ["Toca «Añadir a pantalla de inicio»", "Si te da a elegir, toca «Instalar»."],
   ["Abre Stockito desde el icono", "La primera vez, deja usar la cámara."],
 ];
+const inChrome = () => /CriOS/.test(navigator.userAgent || "");
 export function Instalar({ os, open: start = false }) {
+  const [safari, setSafari] = useState(!inChrome()); // el navegador en que se está leyendo
   const [open, setOpen] = useState(start);
   if (!open) return (
     <button onClick={() => setOpen(true)} className="linkbtn w-full flex items-center text-left" style={{ ...CARD, gap: 14, padding: "13px 16px", color: INK }}>
@@ -96,8 +102,13 @@ export function Instalar({ os, open: start = false }) {
   if (os === "android") return <Steps label="Cómo se instala en Android" items={installAndroid} />;
   return <>
     <p style={{ margin: "0 8px", fontSize: 15, lineHeight: 1.45, color: INK }}>{EMPTY}</p>
-    <Video src={installVideo} poster={installPoster} title="Cómo se instala" sub="En el iPhone, en 20 segundos" label="Vídeo: cómo se instala en el iPhone" />
-    <Steps label="Cómo se instala en el iPhone" items={installIos} />
+    <div role="group" aria-label="Navegador" className="flex" style={{ padding: 3, borderRadius: 999, background: "rgba(30,26,29,.08)" }}>
+      {[["Safari", true], ["Chrome", false]].map(([name, v]) => (
+        <button key={name} onClick={() => setSafari(v)} aria-pressed={safari === v} className="linkbtn flex-1" style={{ height: 42, borderRadius: 999, fontSize: 15.5, fontWeight: 650, color: safari === v ? INK : MUTED, background: safari === v ? "#fff" : "transparent", boxShadow: safari === v ? "0 1px 4px rgba(30,26,29,.14)" : "none" }}>{name}</button>
+      ))}
+    </div>
+    <Video key={safari ? "s" : "c"} src={safari ? safariVideo : chromeVideo} poster={safari ? safariPoster : chromePoster} title={`Cómo se instala con ${safari ? "Safari" : "Chrome"}`} sub="Medio minuto, toque a toque" label={`Vídeo: cómo se instala con ${safari ? "Safari" : "Chrome"}`} />
+    <Steps label="Cómo se instala en el iPhone" items={installIos(safari)} />
   </>;
 }
 
