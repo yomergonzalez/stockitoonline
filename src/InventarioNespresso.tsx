@@ -6,8 +6,10 @@ import { Home, HistoryPage, Registered, AgainSheet, ManualBar } from "./flujoNue
 import { BACK_TO_SCAN, addTo } from "./stock";
 import { allBoxes, boxSum, bumpBox, catalogOf, fitZones, sameBoxes } from "./boxColors";
 import { targetKey } from "./demo/scanLogic";
+import { Ayuda, Avisos } from "./ayuda/Ayuda";
+import { closeProblem, listProblems, sendProblem } from "./ayuda/avisos";
 import { becomeHome, goHome, nav, useBack, useBackLayer } from "./atras";
-import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode, Bookmark, WhatsApp, Copy, Picture } from "./icons";
+import { Help, Inbox, Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode, Bookmark, WhatsApp, Copy, Picture } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
 /* revisado = hecho: verde suave; «Revisado · siguiente» = por hacer: cristal blanco (Yomer, 20 dic) */
@@ -95,6 +97,8 @@ const newDeviceId = () => {
 const REGISTRAR_KEY = "conteo-registrar";
 const REGISTRAR_DEVICES = ["ddd24851b9450561", "baf4313df3bd2c5a", "38ba2e4b1ff42cb1", "fb543fb0f549a783"];
 const REGISTRAR_LINK = "55e31b99abc2b832";
+// los móviles de Yomer (OWNERS en el worker): ven los problemas que cuenta la gente en la Ayuda
+const OWNER_DEVICES = ["38ba2e4b1ff42cb1", "fb543fb0f549a783"];
 const shortHash = async (s) => {
   const b = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode("stockito:" + s));
   return Array.from(new Uint8Array(b).slice(0, 8), (x) => x.toString(16).padStart(2, "0")).join("");
@@ -643,6 +647,9 @@ export default function InventarioNespresso() {
   const [showReview, setShowReview] = useState(false);
   const [prefs, setPrefs] = useState({ zones: true, hidden: {}, view: "lista" });
   const [showHidden, setShowHidden] = useState(false);
+  const [showHelp, setShowHelp] = useState(false); // «Ayuda», encima de Ajustes
+  const [problems, setProblems] = useState(null); // avisos sin mirar; null = este móvil no es de Yomer (o sin conexión)
+  const [showProblems, setShowProblems] = useState(false);
   // «Modelo a modelo»: el modelo abierto en la hoja ({ catId, name })
   const [openModel, setOpenModel] = useState(null);
   /* cajas que siguen en el escáner sin sumar al conteo (Yomer, 22 dic: que no se queden olvidadas). Se vuelve a leer al
@@ -2041,7 +2048,7 @@ export default function InventarioNespresso() {
   // versión nueva publicada: la app recarga sola al volver a ella, pero nunca con una hoja abierta
   // ni con un número a medio escribir (ver autoUpdate.ts). El conteo ya está guardado en storage.
   const updBusy = !!(scanAsk || showSummary || showReset || showHistory || openEntry || removeExtraName || addingExtra
-    || editing !== null || undo || showNick || offerLoad || showMenu || showReview || showHidden || openModel || loading
+    || editing !== null || undo || showNick || offerLoad || showMenu || showReview || showHidden || showHelp || showProblems || openModel || loading
     || (flow && (askAgain || homeSheet || page === "resumen")));
   /* gesto de atrás (ver atras.ts): cada pantalla y cada hoja, con lo mismo que hace su botón de volver */
   useBack(flow, base === "inicio");
@@ -2053,6 +2060,8 @@ export default function InventarioNespresso() {
   useBackLayer(showReview, () => setShowReview(false));
   useBackLayer(showMenu, () => setShowMenu(false));
   useBackLayer(showHidden, () => setShowHidden(false));
+  useBackLayer(showHelp, () => setShowHelp(false));
+  useBackLayer(showProblems, () => setShowProblems(false));
   useBackLayer(showReset, () => setShowReset(false));
   useBackLayer(askAgain, () => setAskAgain(false));
   useBackLayer(removeExtraName, () => setRemoveExtraName(null));
@@ -2069,6 +2078,17 @@ export default function InventarioNespresso() {
   /* mientras se ve el resumen de lo escaneado sin registrar, la marca queda puesta por si se vuelve al escáner con el gesto (ver BACK_TO_SCAN) */
   const canGoBack = flow && !loading && page === "resumen" && by !== "mano" && !zonesOn && !unsaved && !isSaved && grandTotal > 0;
   useEffect(() => { try { if (canGoBack) window.sessionStorage.setItem(BACK_TO_SCAN, "1"); else window.sessionStorage.removeItem(BACK_TO_SCAN); } catch (e) {} }, [canGoBack]);
+  /* avisos de la gente, solo en los móviles de Yomer: al abrir y cada vez que se vuelve a la app */
+  useEffect(() => {
+    if (!flow || loading) return;
+    const look = async () => {
+      if (document.visibilityState !== "visible" || !deviceRef.current) return;
+      try { if (OWNER_DEVICES.includes(await shortHash(deviceRef.current))) setProblems(await listProblems(deviceRef.current)); } catch (e) {}
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [flow, loading]);
   const updBusyRef = useRef(updBusy);
   updBusyRef.current = updBusy;
   useEffect(() => { setUpdateBusy(() => updBusyRef.current); }, []);
@@ -2381,7 +2401,7 @@ export default function InventarioNespresso() {
       {flow && !showHistory && page === "inicio" && (
         <Home entry={lastEntry} share={shareEntry} left={left} onLeft={() => (scanLeft > 0 ? openScanner() : openPage("resumen"))} onDrop={() => setShowReset(true)} done={done} onDone={() => setDone("")} wa={wa} onCount={startCount}
           onEntry={() => { if (isSaved) openPage("resumen"); else { setDone(""); setShowHistory(true); setEntryDirect(true); setOpenEntry(lastEntry.id); track("historyOpens"); } }}
-          onHistory={() => { setUndo(null); setDone(""); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} onSheet={setHomeSheet} />
+          onHistory={() => { setUndo(null); setDone(""); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} news={problems?.length || 0} onSheet={setHomeSheet} />
       )}
       {flow && !showHistory && page === "resumen" && (
         <Registered counts={allCounts} extras={allExtras} boxes={allBoxes(boxes)} total={grandTotal} zones={zonesOn ? ZONES.map(([z, n]) => [n, zoneSum(z)]).filter(([, n]) => n > 0) : []} savedAt={isSaved ? lastEntry.at : null} fixing={unsaved} byHand={by === "mano"}
@@ -2753,6 +2773,8 @@ export default function InventarioNespresso() {
                   onClick: () => { setShowMenu(false); setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); } },
                 !flow && { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${shownCount}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
                 { icon: <User size={22} />, title: "Tu nombre", sub: nick || `Se pide al ${flow ? "registrar" : "guardar"} el primer conteo`, right: nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
+                flow && { icon: <Help size={22} />, title: "Ayuda", sub: "Cómo se cuenta y qué hacer si algo no va", onClick: () => setShowHelp(true) },
+                flow && problems && { icon: <Inbox size={22} />, title: "Problemas recibidos", sub: "Solo lo ves tú", right: String(problems.length), onClick: () => setShowProblems(true) },
               ].filter(Boolean).map((it, i) => (
                 <button key={it.title} onClick={it.onClick} className="linkbtn flex items-center gap-3.5 text-left"
                   style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
@@ -2775,6 +2797,29 @@ export default function InventarioNespresso() {
           </div>
           <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
             <button onClick={() => setShowMenu(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>
+          </div>
+        </Sheet>
+      )}
+
+      {showHelp && (
+        <Sheet label="Ayuda" full z={50} onClose={() => setShowHelp(false)}>
+          <h2 className="flex-shrink-0" style={{ margin: 0, padding: "14px 20px 6px", fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ayuda</h2>
+          <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}><Ayuda zones={zonesOn} info={deviceInfo()} nick={nick} onSend={(text) => { ensureDevice(); return sendProblem(deviceRef.current, nick, text, deviceInfo()); }} /></div>
+          <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
+            {/* no «Listo» en ciruela: con un problema a medio escribir parecería que lo envía */}
+            <button onClick={() => setShowHelp(false)} className="linkbtn w-full" style={ghostBtn}>Cerrar</button>
+          </div>
+        </Sheet>
+      )}
+
+      {showProblems && (
+        <Sheet label="Problemas recibidos" full z={50} onClose={() => setShowProblems(false)}>
+          <h2 className="flex-shrink-0" style={{ margin: 0, padding: "14px 20px 6px", fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Problemas recibidos</h2>
+          <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
+            <Avisos items={problems || []} onClose={async (id) => { try { await closeProblem(deviceRef.current, id); setProblems((l) => l.filter((a) => a.id !== id)); } catch (e) {} }} />
+          </div>
+          <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
+            <button onClick={() => setShowProblems(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>
           </div>
         </Sheet>
       )}

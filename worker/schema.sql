@@ -58,3 +58,17 @@ CREATE TABLE IF NOT EXISTS propuestas (
   device_hash TEXT NOT NULL DEFAULT '',   -- hash corto del móvil, nunca el id
   UNIQUE (code, device_hash)
 );
+
+-- «Cuéntanos un problema», en la Ayuda (Yomer, 26 dic 2026)
+CREATE TABLE IF NOT EXISTS avisos (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  text        TEXT NOT NULL,
+  nick        TEXT NOT NULL DEFAULT '',
+  app         TEXT NOT NULL DEFAULT '',   -- versión de la app
+  os          TEXT NOT NULL DEFAULT '',   -- ios | android | desktop | other
+  installed   INTEGER NOT NULL DEFAULT 0,
+  width       INTEGER NOT NULL DEFAULT 0,
+  done        INTEGER NOT NULL DEFAULT 0, -- 1 = Yomer ya lo miró; se conservan
+  device_hash TEXT NOT NULL DEFAULT ''    -- hash corto del móvil, nunca el id
+);

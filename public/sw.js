@@ -19,6 +19,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  // el vídeo de la Ayuda se pide a trozos (respuestas 206), que la caché no admite: que lo lleve el navegador
+  if (req.destination === "video" || req.headers.has("range")) return;
 
   // La página (index.html) se pide siempre al servidor, saltándose la caché HTTP del navegador:
   // GitHub Pages la marca con max-age=600 y si no, tras publicar, se veía la versión vieja hasta 10 min.
