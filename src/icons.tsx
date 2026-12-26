@@ -2,6 +2,7 @@
 /* Iconos de Stockito, «Palitos» (Yomer, 26 dic 2026: no le gustaban los de una colección gratuita). Dibujos propios que
    salen del logo: líneas rectas y redondeadas en el color del texto (`l`) y, en cada icono, un trazo ciruela (`a`), como la raya
    que cruza los palitos. «Contar» es el propio logo. Lienzo de 24 × 24, dibujo de 3 a 21.
+   - Grosor: 1,7 (Yomer, el mismo día: con 2 se veían gruesos); los signos 2,1 y el logo 1,95.
    - Los signos (+ − ✓ ✕ y flechas) son de un solo color y más gruesos.
    - `solid` = estado hecho: relleno, con `k` calado (Registrado, sincronizado).
    - El trazo ciruela se mezcla con el color del texto, así se ve también en blanco sobre ciruela o sobre la cámara sin decirle nada.
@@ -13,10 +14,10 @@ const ACCENT = { stroke: "color-mix(in srgb, currentColor 45%, #D060B4)" };
 const circle = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
 const rect = (x, y, w, h, q) => `M${x + q} ${y}h${w - 2 * q}a${q} ${q} 0 0 1 ${q} ${q}v${h - 2 * q}a${q} ${q} 0 0 1 ${-q} ${q}h${2 * q - w}a${q} ${q} 0 0 1 ${-q} ${-q}v${2 * q - h}a${q} ${q} 0 0 1 ${q} ${-q}z`;
 
-const make = ({ l, a, solid, k, w = 2, aw = w + 0.2 }) => {
+const make = ({ l, a, solid, k, w = 1.7, aw = w + 0.17 }) => {
   // weight="bold" = un poco más grueso (el botón de contar mientras se pulsa)
   const Icon = ({ size = 24, weight, strokeWidth, color, ...rest }) => {
-    const id = useId(), more = weight === "bold" && a ? 0.4 : 0;
+    const id = useId(), more = weight === "bold" && a ? 0.35 : 0;
     return (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" color={color} aria-hidden="true" {...rest}>
         {solid && <>
@@ -30,7 +31,7 @@ const make = ({ l, a, solid, k, w = 2, aw = w + 0.2 }) => {
   };
   return Icon;
 };
-const sign = (l, w = 2.5) => make({ l, w });
+const sign = (l, w = 2.1) => make({ l, w });
 
 /* signos */
 export const Plus = sign("M12 4.5v15M4.5 12h15");
@@ -41,11 +42,11 @@ export const CaretLeft = sign("M15 4.5 7.5 12l7.5 7.5");
 export const CaretRight = sign("M9 4.5l7.5 7.5L9 19.5");
 export const CaretDown = sign("M4.5 9l7.5 7.5L19.5 9");
 export const ArrowRight = sign("M4 12h16M13.5 5.5 20 12l-6.5 6.5");
-export const DotsThree = sign("M5 12v.01M12 12v.01M19 12v.01", 3.6);
+export const DotsThree = sign("M5 12v.01M12 12v.01M19 12v.01", 3.1);
 export const Undo = sign("M4.5 9h9.8a5.2 5.2 0 0 1 0 10.4H8M8.7 4.7 4.4 9l4.3 4.3");
 
 /* el logo: las mismas proporciones que TallyMark */
-export const Tally = make({ l: "M4.3 4.1v15.8M9.3 4.1v15.8M14.3 4.1v15.8M19.4 4.1v15.8", a: "M2.1 17 22.3 7", w: 2.3, aw: 2.5 });
+export const Tally = make({ l: "M4.3 4.1v15.8M9.3 4.1v15.8M14.3 4.1v15.8M19.4 4.1v15.8", a: "M2.1 17 22.3 7", w: 1.95, aw: 2.1 });
 /* un código de barras de verdad, solo para «Enseñar un código» */
 export const Barcode = make({ l: "M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 8v8M16 8v8", a: "M12 8v8" });
 
@@ -53,7 +54,7 @@ export const History = make({ l: "M4.2 8.2A8.6 8.6 0 1 1 3.4 12M3.6 4.2v4.3h4.3"
 export const Settings = make({ l: "M5.5 3.5v6.2M5.5 15.3v5.2M12 3.5v2.2M12 11.3v9.2M18.5 3.5v8.2M18.5 17.3v3.2", a: circle(5.5, 12.5, 2.6) + circle(12, 8.5, 2.6) + circle(18.5, 14.5, 2.6) });
 export const Share = make({ l: "M8 9.5H6.5a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7.5a2 2 0 0 0-2-2H16", a: "M12 14.5V3M8.2 6.5 12 2.8l3.8 3.7" });
 export const Search = make({ l: circle(10.5, 10.5, 6.8), a: "M15.6 15.6 21 21" });
-export const WhatsApp = make({ l: "M3.3 20.7l1.3-4.6A8.7 8.7 0 1 1 7.9 19.4z", a: "M9 8.3c-.7 3.6 3.1 7.4 6.7 6.7l.4-1.9-2.2-1-1 1c-1-.4-1.7-1.1-2.1-2.1l1-1-1-2.1z", aw: 1.5 });
+export const WhatsApp = make({ l: "M3.3 20.7l1.3-4.6A8.7 8.7 0 1 1 7.9 19.4z", a: "M9 8.3c-.7 3.6 3.1 7.4 6.7 6.7l.4-1.9-2.2-1-1 1c-1-.4-1.7-1.1-2.1-2.1l1-1-1-2.1z", aw: 1.3 });
 export const Copy = make({ l: rect(8.5, 8.5, 12, 12, 2.4) + "M15.5 5.3A2 2 0 0 0 13.5 3.5h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 1.8 2", a: "M12 14.5h5" });
 export const Picture = make({ l: rect(3, 4, 18, 16, 2.6) + circle(8.3, 9.2, 1.3), a: "M4 18.5l5-4.8 3 2.7 4.3-4.6 4.5 4.7" });
 export const Pencil = make({ l: "M4 20l1-4.7L16.2 4.1a1.8 1.8 0 0 1 2.6 0l1.1 1.1a1.8 1.8 0 0 1 0 2.6L8.7 19z", a: "M14 6.4l3.6 3.6" });
