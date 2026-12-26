@@ -623,6 +623,9 @@ export default function InventarioNespresso() {
   const [flow] = useNewScreen();
   // en el flujo nuevo se dice siempre «registrar», y la lista de conteos es el «Historial» (Yomer, 26 dic: «guardados» y «registrado» chocaban)
   const HIST = flow ? "Historial" : "Resúmenes guardados";
+  // «Contar a mano» en el flujo nuevo es siempre modelo a modelo: allí no se elige (Yomer, 26 dic). Lo elegido antes no se toca
+  const listView = flow ? "modelo" : prefs.view || "lista";
+  const byModel = listView === "modelo";
   const [entryQuery] = useState(() => { // cómo se llega desde el escáner: ?revisar=1 | ?mano=1
     try {
       const u = new URL(window.location.href), q = ["revisar", "mano"].find((k) => u.searchParams.has(k)) || "";
@@ -1100,6 +1103,11 @@ export default function InventarioNespresso() {
     if (!undo) return;
     track("undos");
     const { snap } = undo;
+    if (undo.scans) {
+      const { tally, order } = undo.scans;
+      (async () => { try { await window.storage.set("scan-demo-conteo", tally); await window.storage.set("scan-demo-orden", order); } catch (e) {} readScanLeft(); })();
+    }
+    if (undo.usage) { usageRef.current = undo.usage; (async () => { try { await window.storage.set(USAGE_KEY, JSON.stringify(undo.usage)); } catch (e) {} })(); }
     entryIdRef.current = snap.entryId;
     persist(snap.counts, snap.extras, snap.reviewed, snap.zone, snap.parked);
     if (snap.history !== history) {
@@ -1265,7 +1273,7 @@ export default function InventarioNespresso() {
       zoneSwitches: u.zoneSwitches || 0,
       zonesOff: !zonesOn,
       hiddenModels: hiddenCount,
-      view: prefs.view || "lista",
+      view: listView,
       zones: ZONES.map(([z]) => z).filter((z) => zoneSum(z) + zoneOf(z).extras.reduce((s, e) => s + (e.qty || 0), 0) > 0),
       ...deviceInfo(),
     };
@@ -1487,6 +1495,31 @@ export default function InventarioNespresso() {
     setShowReset(false);
   };
 
+  /* flujo nuevo: descartar lo contado sin registrar. No pasa al Historial: la portada enseña el último registrado, y un
+     conteo a medias diría que falta stock. Si es un cambio sobre el conteo de hoy, ese no se toca (se descarta en el resumen) */
+  const dropLeft = async () => {
+    setShowReset(false);
+    remember("Conteo descartado");
+    const usage = usageRef.current;
+    if (liveLeft && !unsaved) {
+      entryIdRef.current = "";
+      if (lastEntry) markSeen(lastEntry.id);
+      persist(buildCounts(), allExtras.map((e) => ({ ...e, qty: 0 })), {}, "fuera", null);
+      resetUsage();
+      setUndo((u) => (u ? { ...u, usage } : u));
+    }
+    if (scanLeft > 0) {
+      try {
+        const [t, o] = await Promise.all([window.storage.get("scan-demo-conteo"), window.storage.get("scan-demo-orden")]);
+        const scans = { tally: (t && t.value) || "{}", order: (o && o.value) || "{}" };
+        await window.storage.set("scan-demo-conteo", "{}");
+        await window.storage.set("scan-demo-orden", "{}");
+        setUndo((u) => (u ? { ...u, scans } : u));
+        setScanLeft(0);
+      } catch (e) {}
+    }
+  };
+
   const brandTotal = (catId, model, bId) => {
     const keys = keysFor(model, bId);
     if (!keys) return 0;
@@ -1505,7 +1538,6 @@ export default function InventarioNespresso() {
   const grandTotal = CATEGORIES.reduce((s, c) => s + catTotalIn(allCounts, c), 0);
   const extrasTotal = allExtras.reduce((s, e) => s + e.qty, 0);
   const zonesOn = prefs.zones !== false;
-  const byModel = prefs.view === "modelo";
   /* lo que enseña y envía el resumen: todo junto o una zona sola */
   const bothZones = zonesOn && ZONES.every(([z]) => zoneSum(z) + zoneOf(z).extras.reduce((t, e) => t + (e.qty || 0), 0) > 0);
   const vScope = bothZones ? scope : "todo";
@@ -1521,7 +1553,7 @@ export default function InventarioNespresso() {
   const shownCount = shownModels.length;
   const hiddenCount = CATEGORIES.reduce((n, c) => n + c.models.filter((m) => isHiddenIn(prefs.hidden, reviewKey(c.id, m.name))).length, 0);
   const reviewedCount = shownModels.filter((x) => reviewed[x.key]).length;
-  liveRef.current = { reviewed: reviewedCount, models: shownModels.length, units: grandTotal + extrasTotal, view: prefs.view || "lista", zone: zonesOn ? zone : "todo" };
+  liveRef.current = { reviewed: reviewedCount, models: shownModels.length, units: grandTotal + extrasTotal, view: listView, zone: zonesOn ? zone : "todo" };
   /* cada apodo ve solo sus conteos (los antiguos sin apodo se ven siempre) */
   const visibleHistory = history.filter((h) => !h.deleted && (!h.nick || nickKey(h.nick) === nickKey(nick)));
   const lastEntry = visibleHistory[0] || null;
@@ -2530,12 +2562,13 @@ export default function InventarioNespresso() {
 
       {/* Menú «Más»: accesos (guardados, revisión, nombre) y ajustes del móvil en una sola pantalla */}
       {showMenu && (
-        <Sheet label="Más opciones" full onClose={() => setShowMenu(false)}>
+        <Sheet label="Más opciones" full={!flow} onClose={() => setShowMenu(false)}>
           <div className="flex-shrink-0" style={{ padding: "14px 20px 6px" }}>
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Ajustes</h2>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-3 *:shrink-0" style={{ padding: "8px 12px 16px" }}>
-            <span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>CÓMO CUENTAS</span>
+            {/* flujo nuevo (Yomer, 26 dic): sin «Forma de contar» ni «Revisión» (son del conteo a mano) ni el Historial (ya está en la barra) */}
+            {!flow && <><span style={{ padding: "0 8px", fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>CÓMO CUENTAS</span>
             <div role="radiogroup" aria-label="Forma de contar" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)", padding: "18px 8px 14px" }}>
               <div className="flex justify-around">
                 {[["lista", "Lista completa"], ["modelo", "Modelo a modelo"]].map(([id, label]) => {
@@ -2557,7 +2590,7 @@ export default function InventarioNespresso() {
               <p style={{ margin: "12px 10px 0", fontSize: 13.5, color: MUTED, textAlign: "center", minHeight: 38 }}>
                 {byModel ? "Una lista corta de modelos. Tocas uno, sube una hoja con sus colores y lo cuentas ahí." : "Todos los modelos abiertos con sus colores. Bajas y vas sumando."}
               </p>
-            </div>
+            </div></>}
             <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               <button onClick={() => setZonesOn(!zonesOn)} role="switch" aria-checked={zonesOn} className="linkbtn flex items-center gap-3.5 text-left"
                 style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent" }}>
@@ -2579,15 +2612,15 @@ export default function InventarioNespresso() {
               </button>
             </div>
             <p style={{ margin: "0 8px", fontSize: 13, color: MUTED }}>Se guardan en este móvil. El resumen de WhatsApp sale siempre con todos los modelos, como en GESIMO.</p>
-            <span style={{ padding: "0 8px", marginTop: 10, fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>TUS CONTEOS</span>
+            {!flow && <span style={{ padding: "0 8px", marginTop: 10, fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", color: MUTED }}>TUS CONTEOS</span>}
             <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               {[
-                { icon: <History size={22} />, title: HIST, sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{lastEntry ? <>Último: {new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {lastEntry.total} máq.</> : "Aún no hay ninguno"}</>,
+                !flow && { icon: <History size={22} />, title: HIST, sub: <>{syncDot && <span aria-hidden="true" className="rounded-full inline-block" style={{ width: 7, height: 7, background: syncDot }} />}{lastEntry ? <>Último: {new Date(lastEntry.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {lastEntry.total} máq.</> : "Aún no hay ninguno"}</>,
                   right: visibleHistory.length ? String(visibleHistory.length) : null,
                   onClick: () => { setShowMenu(false); setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); } },
-                { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${shownCount}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
+                !flow && { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${shownCount}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
                 { icon: <User size={22} />, title: "Tu nombre", sub: nick || `Se pide al ${flow ? "registrar" : "guardar"} el primer conteo`, right: nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
-              ].map((it, i) => (
+              ].filter(Boolean).map((it, i) => (
                 <button key={it.title} onClick={it.onClick} className="linkbtn flex items-center gap-3.5 text-left"
                   style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
                   {it.icon}
@@ -2600,12 +2633,12 @@ export default function InventarioNespresso() {
                 </button>
               ))}
             </div>
-            <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
+            {(!flow || (left && !left.fix)) && <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               <button onClick={() => { setShowMenu(false); setShowReset(true); }} className="linkbtn w-full flex items-center gap-3.5 text-left"
                 style={{ minHeight: 56, padding: "0 16px", color: "var(--st-danger)", background: "transparent" }}>
-                <RotateCcw size={22} /><span style={{ fontSize: 16, fontWeight: 600 }}>Reiniciar conteo</span>
+                {flow ? <Trash2 size={22} /> : <RotateCcw size={22} />}<span style={{ fontSize: 16, fontWeight: 600 }}>{flow ? "Descartar conteo sin registrar" : "Reiniciar conteo"}</span>
               </button>
-            </div>
+            </div>}
           </div>
           <div className="flex-shrink-0" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
             <button onClick={() => setShowMenu(false)} className="linkbtn w-full" style={primaryBtn}>Listo</button>
@@ -3096,12 +3129,26 @@ export default function InventarioNespresso() {
       })()}
 
       {/* Reiniciar */}
-      {showReset && (
+      {showReset && flow && left && (
+        <Sheet label="Descartar el conteo sin registrar" z={50} onClose={() => setShowReset(false)}>
+          <div className="flex flex-col gap-3.5" style={{ padding: "14px 20px", paddingBottom: `calc(24px + ${SAFE_BOTTOM})` }}>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>¿Descartar el conteo sin registrar?</h2>
+            <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: MUTED }}>
+              {left.n === 1 ? "Se borra" : "Se borran"} <b className="st-num" style={{ color: INK }}>{left.n}</b> {left.boxes ? (left.n === 1 ? "caja escaneada" : "cajas escaneadas") : (left.n === 1 ? "máquina" : "máquinas")}. Lo que ya está en el Historial no cambia.
+            </p>
+            <div className="flex gap-2.5">
+              <button onClick={() => setShowReset(false)} className="linkbtn flex-1" style={{ ...pillBtn, ...INK_GLASS, color: PAPER }}>Cancelar</button>
+              <button onClick={dropLeft} className="linkbtn flex-1" style={dangerBtn}>Descartar</button>
+            </div>
+          </div>
+        </Sheet>
+      )}
+      {showReset && !flow && (
         <Sheet label="Reiniciar el conteo" z={50} onClose={() => setShowReset(false)}>
           <div className="flex flex-col gap-3.5" style={{ padding: "14px 20px", paddingBottom: `calc(24px + ${SAFE_BOTTOM})` }}>
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>¿Reiniciar el conteo?</h2>
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: MUTED }}>
-              El conteo actual (<b className="st-num" style={{ color: INK }}>{grandTotal}</b> máquinas) {flow ? "pasa al Historial" : "se guarda en Resúmenes guardados"} y todo vuelve a 0, también los modelos revisados.
+              El conteo actual (<b className="st-num" style={{ color: INK }}>{grandTotal}</b> máquinas) se guarda en Resúmenes guardados y todo vuelve a 0, también los modelos revisados.
             </p>
             <div className="flex gap-2.5">
               <button onClick={() => setShowReset(false)} className="linkbtn flex-1" style={{ ...pillBtn, ...INK_GLASS, color: PAPER }}>Cancelar</button>
