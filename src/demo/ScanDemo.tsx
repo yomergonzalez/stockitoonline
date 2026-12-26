@@ -811,9 +811,12 @@ export default function ScanDemo() {
   }, []);
   leftRef.current = total;
   // lo que ya hay en el conteo de la app (se lee de nuevo en cada render: es barato y así está al día al volver)
-  const prev = countSoFar(load("conteo-actual", null), load("conteo-historial", []));
-  const prevText = !prev ? "" : zonesOn && prev.fuera && prev.dentro ? `Se sumarán al conteo · Mostrador ${prev.fuera} · Depósito ${prev.dentro}`
-    : `Se sumarán a ${prev.total === 1 ? "la caja" : `las ${prev.total}`} del conteo${zonesOn ? ` (${prev.fuera ? "Mostrador" : "Depósito"})` : ""}`;
+  const live = load("conteo-actual", null), past = load("conteo-historial", []);
+  const prev = countSoFar(live, past);
+  // si es el conteo ya registrado hoy, lo que se añada lo cambia: se dice (Yomer, 26 dic: creía estar en uno nuevo)
+  const ofToday = nueva && live?.entry && (Array.isArray(past) ? past : []).some((h) => h && !h.deleted && h.id === live.entry && new Date(h.at).toDateString() === new Date().toDateString()) ? " de hoy" : "";
+  const prevText = !prev ? "" : zonesOn && prev.fuera && prev.dentro ? `Se sumarán al conteo${ofToday} · Mostrador ${prev.fuera} · Depósito ${prev.dentro}`
+    : `Se sumarán a ${prev.total === 1 ? "la caja" : `las ${prev.total}`} del conteo${ofToday}${zonesOn ? ` (${prev.fuera ? "Mostrador" : "Depósito"})` : ""}`;
   const codeList = Object.entries(codes);
   const cov = coverage(codes);
   const cajas = (n) => (n === 1 ? "caja" : "cajas");

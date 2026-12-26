@@ -2,7 +2,7 @@
 // Flujo nuevo (26 dic): portada → «Registrar» → resumen, y que quien volvió a la pantalla anterior siga igual
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App, { CATEGORIES, buildCounts } from "../InventarioNespresso";
 import { AddSheet, Registered } from "../flujoNuevo";
 import { addTo, allRows, backToScan, byModel, changesBetween, findStock, openZone, sameStock, tallyOf, whenLabel } from "../stock";
@@ -286,6 +286,82 @@ describe("flujo nuevo en la app", () => {
     await screen.findByText("Conteo registrado");
     fireEvent.click(btn("Contar"));
     expect(screen.getByRole("dialog", { name: "Ya hay un conteo de hoy" })).toBeTruthy();
+  });
+
+  /* Yomer, 26 dic: corrigió el conteo de hoy, salió sin registrar, tocó «Contar» y «Contar a mano» traía esas máquinas: lo que
+     contara ahí cambiaba el conteo ya registrado. Con lo que haya en el contador se pregunta siempre */
+  const total = () => allRows(saved("conteo-actual").counts).reduce((s, r) => s + r.n, 0);
+  const leaveFix = async (times = 1) => { // registra 3, añade una (o quita las que diga) y sale sin registrar
+    await review();
+    fireEvent.click(btn("Registrar 3 máquinas"));
+    await screen.findByText("Conteo registrado");
+    fireEvent.click(btn(/^3 máquinas\. Última/));
+    fireEvent.click(btn("Corregir"));
+    for (let i = 0; i < Math.abs(times); i++) fireEvent.click(btn(times > 0 ? "Añadir una Pop · De'Longhi · Mango" : "Quitar una Pop · De'Longhi · Mango"));
+    fireEvent.click(btn("Inicio"));
+    fireEvent.click(btn("Contar"));
+    return screen.getByRole("dialog", { name: "Cambios sin registrar" });
+  };
+  const byHand = async () => { // «Contar a mano» desde el escáner: la app se monta de nuevo en ?mano=1
+    cleanup();
+    window.history.replaceState(null, "", "/?mano=1");
+    render(<App />);
+    await screen.findByText(/revisados/);
+  };
+
+  it("«Contar» con cambios sin registrar: empezar de cero sin los cambios no toca el conteo registrado", async () => {
+    const ask = await leaveFix();
+    const before = saved("conteo-historial");
+    fireEvent.click(within(ask).getByRole("button", { name: "Descartar los cambios y empezar de cero" }));
+    await waitFor(() => expect(total()).toBe(0));
+    expect(saved("conteo-actual").entry).toBe("");
+    await byHand();
+    expect(btn("Revisar").disabled).toBe(true);
+    expect(saved("conteo-historial")).toEqual(before);
+  });
+
+  it("«Contar» con cambios sin registrar: se pueden registrar antes de empezar de cero, y el conteo nuevo va aparte", async () => {
+    const ask = await leaveFix();
+    const id = saved("conteo-historial")[0].id;
+    fireEvent.click(within(ask).getByRole("button", { name: "Registrar los cambios y empezar de cero" }));
+    await waitFor(() => expect(total()).toBe(0));
+    expect(saved("conteo-historial").map((h) => [h.id, h.total])).toEqual([[id, 4], ["1", 34]]);
+    // lo contado después es otro conteo
+    cleanup();
+    await review(2);
+    fireEvent.click(btn("Registrar 2 máquinas"));
+    await screen.findByText("Conteo registrado");
+    expect(saved("conteo-historial").map((h) => h.total)).toEqual([2, 4, 34]);
+  });
+
+  it("«Contar» con cambios sin registrar: al seguir con ese conteo, la lista a mano dice cuál es", async () => {
+    const ask = await leaveFix();
+    fireEvent.click(within(ask).getByRole("button", { name: "Añadir más a ese conteo" }));
+    expect(total()).toBe(4);
+    await byHand();
+    expect(screen.getByText(/^Corriges el conteo de hoy, \d/)).toBeTruthy();
+  });
+
+  it("corregir hasta 0 y salir también pregunta: si no, lo contado a mano pisaría el conteo registrado", async () => {
+    await leaveFix(-3);
+    expect(saved("conteo-historial")[0].total).toBe(3);
+  });
+
+  it("«Contar» con un conteo a medias de otro día pregunta, con su fecha, antes de sumar encima", async () => {
+    store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, 5), extras: [], reviewed: {}, entry: "1", savedAt: weekAgo() }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Contar" }));
+    const ask = screen.getByRole("dialog", { name: "Conteo sin registrar" });
+    expect(ask.textContent).toContain(`5 máquinas, ${whenLabel(weekAgo()).split(",")[0]}`);
+    fireEvent.click(within(ask).getByRole("button", { name: "Descartarlo y empezar de cero" }));
+    await waitFor(() => expect(total()).toBe(0));
+    expect(saved("conteo-historial").map((h) => h.total)).toEqual([34]);
+  });
+
+  it("«Contar» sin nada en el contador no pregunta", async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Contar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   const confirmDrop = () => fireEvent.click(within(screen.getByRole("dialog", { name: /^Descartar/ })).getByRole("button", { name: "Descartar" }));

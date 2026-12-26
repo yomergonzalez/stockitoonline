@@ -227,7 +227,9 @@ To ship a change:
     It sends that registered count (`entryDoc`: its data, date, name and zones), never the counter, and saves nothing. The text and image builders take what to send as `d`; without it, the counter (`liveDoc`).
   - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin registrar») with «Descartar» (asks first, `dropLeft`) and a button that names where it goes:
     «Seguir escaneando» (boxes still in the scanner) or «Revisar» (the summary). The «Conteo registrado» notice goes away by itself after 6 s (`DONE_MS`) or on leaving the home; afterwards WhatsApp is behind the total. «Seguir escaneando» in the summary moves the count back to the scanner's list (`backToScanner`), or it would look empty.
-  - «Contar» with a count already registered today asks whether to add to it or start a new one (counting everything again would add on top).
+  - **«Contar» always asks when the counter holds something** (`startCount`, `AgainSheet`; counting again would add on top): today's registered count, unregistered changes to it, or a half-done count.
+    Yomer, 26 Dec, evening: after leaving a correction without registering, «Contar» → «Contar a mano» opened on those machines, and registering there would have replaced today's count. The changes can be registered or
+    discarded before starting from zero. A correction down to 0 asks too. The hand list says «Corriges el conteo de hoy, HH:MM» and the scanner «Se añadirán a las N del conteo de hoy».
   - **What was added by hand must be seen** (Yomer, 26 Dec: only the total changed): after «Añadir a mano» the summary scrolls to the row (GESIMO order, often off screen) and marks it
     with «+N» for 4 s (`hit`, `.row-hit`). In the scanner the row says «+N» too, and ↺ removes all N (`last` = `{ t, n }`).
   - The full list by hand is `?mano=1` («Contar a mano», shown in the scanner while empty); single machines go through the keyboard button, «Añadir a mano».

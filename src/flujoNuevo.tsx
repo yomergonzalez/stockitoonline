@@ -584,13 +584,24 @@ export function AddSheet({ onClose, onAdd, onCode }) {
 }
 
 /* «Contar» cuando hoy ya hay un conteo registrado: sin preguntar, las cajas nuevas se sumarían encima al volver a contar todo */
-export const AgainSheet = ({ entry, onClose, onAdd, onNew }) => (
-  <Bottom label="Ya hay un conteo de hoy" onClose={onClose}>
-    <h2 style={{ margin: "4px 0 0", ...big(26), lineHeight: 1.15, letterSpacing: "-.015em" }}>Hoy ya registraste {nMachines(entry.total)}</h2>
-    <button onClick={onAdd} className="linkbtn flex items-center justify-center flex-shrink-0" style={{ ...PLUM_BTN, gap: 8 }}>Añadir más a ese conteo <ArrowRight size={18} weight="bold" /></button>
-    <button onClick={onNew} className="linkbtn flex-shrink-0" style={{ height: 52, borderRadius: 999, fontSize: 16, fontWeight: 600, ...WHITE }}>Empezar uno nuevo desde cero</button>
-  </Bottom>
-);
+/* `kind`: "saved" = lo del contador ya está registrado hoy · "fix" = son cambios sin registrar sobre el conteo de hoy ·
+   "left" = un conteo a medias. `n`, `at`: lo que hay en el contador y su último cambio */
+export const AgainSheet = ({ kind, entry, n, at, onClose, onAdd, onNew, onRegisterNew }) => {
+  const white = { minHeight: 52, padding: "6px 14px", borderRadius: 999, fontSize: 16, fontWeight: 600, ...WHITE };
+  const text = kind === "fix" ? <>Son del conteo de {whenLabel(entry.at)}. Registraste {nMachines(entry.total)} y ahora hay {n}.</>
+    : kind === "left" ? <>{nMachines(n)}{at ? `, ${whenLabel(at)}` : ""}</> : null;
+  return (
+    <Bottom label={kind === "fix" ? "Cambios sin registrar" : kind === "left" ? "Conteo sin registrar" : "Ya hay un conteo de hoy"} onClose={onClose}>
+      <h2 style={{ margin: "4px 0 0", ...(kind === "saved" ? big(26) : { fontSize: 23, fontWeight: 700 }), lineHeight: 1.15, letterSpacing: "-.015em" }}>
+        {kind === "fix" ? "Tienes cambios sin registrar" : kind === "left" ? "Tienes un conteo sin registrar" : `Hoy ya registraste ${nMachines(entry.total)}`}</h2>
+      {text && <p style={{ margin: "-6px 0 2px", fontSize: 16, lineHeight: 1.4, ...num }}>{text}</p>}
+      <button onClick={onAdd} className="linkbtn flex items-center justify-center flex-shrink-0" style={{ ...PLUM_BTN, gap: 8 }}>{kind === "left" ? "Seguir con ese conteo" : "Añadir más a ese conteo"} <ArrowRight size={18} weight="bold" /></button>
+      {kind === "fix" && n > 0 && <button onClick={onRegisterNew} className="linkbtn flex-shrink-0" style={white}>Registrar los cambios y empezar de cero</button>}
+      <button onClick={onNew} className="linkbtn flex-shrink-0" style={{ ...white, ...(kind === "saved" ? {} : { color: "#A3402F" }) }}>
+        {kind === "fix" ? "Descartar los cambios y empezar de cero" : kind === "left" ? "Descartarlo y empezar de cero" : "Empezar uno nuevo desde cero"}</button>
+    </Bottom>
+  );
+};
 
 /* barra de «Contar a mano» (la lista de siempre) dentro del flujo nuevo */
 export const ManualBar = ({ total, onHome, onReview }) => (

@@ -658,7 +658,7 @@ export default function InventarioNespresso() {
   const [page, setPage] = useState(entryQuery === "revisar" ? "resumen" : entryQuery === "mano" ? "mano" : "inicio");
   const [base, setBase] = useState(page); // la pantalla con la que se abrió esta página: lo que hay antes en el navegador
   const [overManual, setOverManual] = useState(entryQuery === "mano"); // el resumen se abrió desde «Contar a mano»: atrás vuelve allí
-  const [askAgain, setAskAgain] = useState(false);
+  const [askAgain, setAskAgain] = useState(""); // al tocar «Contar» con algo en el contador: "saved" | "fix" | "left" (ver AgainSheet)
   const [homeSheet, setHomeSheet] = useState(false); // la ficha de una máquina, abierta sobre la portada
   const [by, setBy] = useState(entryQuery === "mano" ? "mano" : "escaner"); // cómo se cuenta: a dónde vuelve «Seguir» desde el resumen
   const [done, setDone] = useState(() => { try { return window.sessionStorage.getItem(DONE_KEY) || ""; } catch (e) { return ""; } }); // aviso de la portada al registrar: "Conteo registrado" | "Cambios registrados"
@@ -1477,11 +1477,16 @@ export default function InventarioNespresso() {
      añade a un conteo ya registrado hoy, se queda aquí y el escáner dice a cuántas se suma */
   const backToScanner = () => { if (base === "resumen" && window.history.length > 1) { if (staysAlive()) warmCam(); window.history.back(); } else openScanner(); };
   const discardFix = () => { loadEntry(lastEntry); setUndo(null); };
-  /* «Contar» en la portada. Si lo del contador ya está registrado hoy, se pregunta: contar todo otra vez sumaría encima */
-  const startCount = () => { if (scanLeft === 0 && isSaved && grandTotal + extrasTotal > 0) setAskAgain(true); else openScanner(); };
+  /* «Contar» en la portada. Si queda algo en el contador se pregunta siempre: lo contado se sumaría encima, y si son cambios sobre
+     el conteo de hoy lo cambiaría (Yomer, 26 dic: creía empezar uno nuevo). `unsaved` va aparte: también cuenta lo corregido hasta 0,
+     que al contar a mano pisaría el conteo registrado */
+  const startCount = () => {
+    const kind = unsaved ? "fix" : !(grandTotal + extrasTotal > 0) ? "" : isSaved ? "saved" : "left";
+    if (scanLeft === 0 && kind) setAskAgain(kind); else openScanner();
+  };
   const startNew = () => {
     entryIdRef.current = "";
-    markSeen(lastEntry.id);
+    if (lastEntry) markSeen(lastEntry.id);
     persist(buildCounts(), allExtras.map((e) => ({ ...e, qty: 0 })), {}, "fuera", null);
     resetUsage();
     openScanner();
@@ -2043,7 +2048,7 @@ export default function InventarioNespresso() {
   useBackLayer(showHelp, () => setShowHelp(false));
   useBackLayer(showProblems, () => setShowProblems(false));
   useBackLayer(showReset, () => setShowReset(false));
-  useBackLayer(askAgain, () => setAskAgain(false));
+  useBackLayer(askAgain, () => setAskAgain(""));
   useBackLayer(removeExtraName, () => setRemoveExtraName(null));
   useBackLayer(showNick, () => { pendingRef.current = null; setShowNick(false); });
   useEffect(() => { try { window.sessionStorage.removeItem(DONE_KEY); } catch (e) {} }, []);
@@ -2389,7 +2394,9 @@ export default function InventarioNespresso() {
           onRegister={withName(registerAndGo)} wa={wa} onCopy={withName(() => copySummary())} copied={copied} onImage={withName(() => shareImage())} imaged={imgDone}
           unnamed={!nick} onName={() => { setNickDraft(""); setShowNick(true); }} />
       )}
-      {flow && askAgain && lastEntry && <AgainSheet entry={lastEntry} onClose={() => setAskAgain(false)} onAdd={() => { setAskAgain(false); openScanner(); }} onNew={() => { setAskAgain(false); startNew(); }} />}
+      {flow && askAgain && <AgainSheet kind={askAgain} entry={lastEntry} n={grandTotal || extrasTotal} at={savedAt} onClose={() => setAskAgain("")}
+        onAdd={() => { setAskAgain(""); if (askAgain === "left" && by === "mano") openPage("mano"); else openScanner(); }}
+        onNew={() => { setAskAgain(""); startNew(); }} onRegisterNew={(e) => { setAskAgain(""); withName(() => { register("registrar"); startNew(); })(e); }} />}
       {(!flow || (page === "mano" && !showHistory)) && <div ref={scrollRef} className="st-under flex-1 overflow-y-auto" style={{ position: "relative", zIndex: 1, overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: `calc(112px + ${SAFE_BOTTOM})` }}>
       <div className="max-w-md mx-auto" style={{ paddingBottom: 96 }}>
         {/* Cabecera */}
@@ -2413,7 +2420,7 @@ export default function InventarioNespresso() {
           {/* fecha y comparación: pastillas con borde fino (Yomer, 20 dic) */}
           <div className="flex flex-wrap gap-1.5 st-num" style={{ marginTop: 10 }}>
             {unsaved && flow ? (
-              <span className="rounded-full flex items-center gap-1.5" style={HEAD_CHIP}><span aria-hidden="true" className="rounded-full" style={{ width: 7, height: 7, background: "var(--st-warn)" }} />Cambios sin registrar</span>
+              <span className="rounded-full flex items-center gap-1.5" style={HEAD_CHIP}><span aria-hidden="true" className="rounded-full" style={{ width: 7, height: 7, background: "var(--st-warn)" }} />Corriges el conteo de hoy, {fmtTime(lastEntry.at)}</span>
             ) : unsaved ? (
               <button onClick={saveChanges} aria-label="Cambios sin guardar. Guardar" className="linkbtn relative rounded-full flex items-center gap-1.5"
                 style={{ ...HEAD_CHIP, color: INK, background: "rgba(255,255,255,.75)" }}>
