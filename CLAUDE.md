@@ -186,8 +186,11 @@ To ship a change:
 - **Shared codes beat learned ones** (23 Dec 2026). In the scanner, a code learned on the phone (`scan-demo-codigos`) only applies while the
   shared list lacks it, while it is unsent, or while the list still says exactly what was corrected here (`over`); see `localWins` in
   `scanLogic.ts`. Before, the phone always won and corrections made in D1 never reached it.
-- **Pixie colours show only in the scanner** (Yomer, 24 Dec 2026): `BOX_COLORS` / `withBoxColor` in `scanLogic.ts` maps each Pixie code to Azul, Plata, Verde or
-  Titan for the read card. The catalogue, the count and the summary keep one Pixie per brand, as in the GESIMO form.
+- **Pixie colours** (Yomer, 24 Dec 2026: in the read card; 26 Dec: also in the stock, since searching for the blue one found nothing): `BOX_COLORS` / `withBoxColor` in `scanLogic.ts`
+  maps each Pixie code to Azul, Plata (De'Longhi), Verde or Titan (Krups). The catalogue, `counts`, totals, GESIMO, WhatsApp, the image and the Sheet keep **one Pixie per brand**. The colour travels apart,
+  in `boxes` ([src/boxColors.ts](src/boxColors.ts)): `scan-demo-colores` in the scanner, then `boxes: { fuera, dentro }` in `conteo-actual` and in each history entry. It is never sent to the Sheet, so `syncNow` puts it back
+  on what the Sheet returns. **The quantity always wins**: `persist` trims the colours to the machines of each zone (`fitZones`), and what has no colour (added by hand, older counts) shows as «Sin color».
+  Only the new flow shows it, through `splitBoxes` (rows with `box`; pass them to `adjust` as they are). CitiZ and Lattissima One also have several codes and no colour in the catalogue: their colours are not known yet.
 - **New scan screen, on trial** (26 Dec 2026, Yomer): list on top (two-line rows, tap a row for − / +), camera below with round glass buttons over the image
   (`Lens`, the scan one in translucent plum; the whole lower strip of the camera reads when held, for left and right thumbs), «Revisar N máquinas» at the bottom (see the new flow below) and a «…» menu for the rest. Pieces in
   [src/demo/pantallaNueva.tsx](src/demo/pantallaNueva.tsx). Only on Yomer's and Carlos's phones (`TESTERS`; Carlos since 26 Dec) or after `/demo/?pantalla=nueva` (`antigua` goes back; on the installed iPhone app use the scanner's «…» menu, since a link opens in Safari, with other data). Both screens share the

@@ -4,6 +4,8 @@ import { setUpdateBusy, updateWhenFree } from "./autoUpdate";
 import { ZONE_DEVICES, useNewScreen } from "./demo/pantallaNueva";
 import { Home, HistoryPage, Registered, AgainSheet, ManualBar } from "./flujoNuevo";
 import { BACK_TO_SCAN, addTo } from "./stock";
+import { allBoxes, boxSum, bumpBox, catalogOf, fitZones, sameBoxes } from "./boxColors";
+import { targetKey } from "./demo/scanLogic";
 import { becomeHome, goHome, nav, useBack, useBackLayer } from "./atras";
 import { Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode, Bookmark, WhatsApp, Copy, Picture } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
@@ -572,6 +574,9 @@ export default function InventarioNespresso() {
   // counts/extras/reviewed son los de la zona activa; la otra zona espera en `parked`
   const [zone, setZone] = useState("fuera");
   const [parked, setParked] = useState(null);
+  // color de las cajas de Pixie, por zona (ver boxColors.ts). No va en `counts`: el catálogo y la hoja no lo tienen
+  const [boxes, setBoxes] = useState({});
+  const boxesRef = useRef(boxes);
   const [scope, setScope] = useState("todo"); // qué se envía en el resumen: todo | fuera | dentro
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -750,6 +755,7 @@ export default function InventarioNespresso() {
                 reviewed: p.other.reviewed && typeof p.other.reviewed === "object" ? p.other.reviewed : {},
               });
             }
+            if (p.boxes && typeof p.boxes === "object") { boxesRef.current = p.boxes; setBoxes(p.boxes); }
             if (p.savedAt) setSavedAt(p.savedAt);
           }
           const h = await window.storage.get(HISTORY_KEY);
@@ -888,7 +894,11 @@ export default function InventarioNespresso() {
     return () => document.removeEventListener("visibilitychange", onVis);
   }, [activeSec, loading]);
 
-  const persist = (nextCounts, nextExtras, nextReviewed = reviewed, nextZone = zone, nextParked = parked) => {
+  const persist = (nextCounts, nextExtras, nextReviewed = reviewed, nextZone = zone, nextParked = parked, nextBoxes = boxesRef.current) => {
+    // en todos los cambios pasa por aquí: los colores nunca suman más que las máquinas de su zona
+    const fitted = fitZones(nextBoxes, { [nextZone]: nextCounts, [nextZone === "dentro" ? "fuera" : "dentro"]: nextParked && nextParked.counts });
+    boxesRef.current = fitted;
+    setBoxes(fitted);
     setCounts(nextCounts);
     setExtras(nextExtras);
     setReviewed(nextReviewed);
@@ -899,7 +909,7 @@ export default function InventarioNespresso() {
     (async () => {
       try {
         if (typeof window !== "undefined" && window.storage) {
-          await window.storage.set(STORAGE_KEY, JSON.stringify({ counts: nextCounts, extras: nextExtras, reviewed: nextReviewed, savedAt: stamp, zone: nextZone, other: nextParked, entry: entryIdRef.current }));
+          await window.storage.set(STORAGE_KEY, JSON.stringify({ counts: nextCounts, extras: nextExtras, reviewed: nextReviewed, savedAt: stamp, zone: nextZone, other: nextParked, entry: entryIdRef.current, ...(Object.keys(fitted).length ? { boxes: fitted } : {}) }));
         }
       } catch (e) {}
     })();
@@ -979,7 +989,7 @@ export default function InventarioNespresso() {
       const pending = historyRef.current.filter((h) => nickKey(h.nick) === key && !h.synced);
       for (const h of pending) {
         if (h.deleted) await sheets({ action: "delete", nick: forNick, id: h.id });
-        else await sheets({ action: "save", nick: forNick, entry: { ...h, synced: undefined, lines: linesOf(h.counts, h.extras) } });
+        else await sheets({ action: "save", nick: forNick, entry: { ...h, synced: undefined, boxes: undefined, lines: linesOf(h.counts, h.extras) } });
         // si mientras tanto cambió, se queda pendiente para la próxima vuelta
         persistHistory(historyRef.current.flatMap((x) => (x === h ? (h.deleted ? [] : [{ ...h, synced: true }]) : [x])));
       }
@@ -994,8 +1004,9 @@ export default function InventarioNespresso() {
         const mine = (h) => nickKey(h.nick) === key;
         const localPending = cur.filter((h) => mine(h) && !h.synced);
         const pendingIds = new Set(localPending.map((h) => h.id));
+        const localBoxes = new Map(cur.filter((h) => h.boxes).map((h) => [h.id, h.boxes])); // los colores no están en la hoja
         const remote = (entries || [])
-          .map((e) => ({ ...e, id: String(e.id), synced: true }))
+          .map((e) => ({ ...e, id: String(e.id), synced: true, ...(localBoxes.has(String(e.id)) ? { boxes: localBoxes.get(String(e.id)) } : {}) }))
           .filter((e) => !pendingIds.has(e.id));
         const rest = cur.filter((h) => !mine(h));
         // los conteos de este teléfono vuelven todos (también los de un nombre anterior): sin repetir ninguno
@@ -1109,7 +1120,7 @@ export default function InventarioNespresso() {
 
   /* guarda el estado anterior para poder deshacer el último cambio */
   const remember = (label, createdId = null) => {
-    setUndo({ label, createdId, snap: { counts, extras, reviewed, history, collapsed, zone, parked, entryId: entryIdRef.current } });
+    setUndo({ label, createdId, snap: { counts, extras, reviewed, history, collapsed, zone, parked, boxes: boxesRef.current, entryId: entryIdRef.current } });
     if (undoTimer.current) clearTimeout(undoTimer.current);
     undoTimer.current = setTimeout(() => setUndo(null), 3000);
   };
@@ -1123,7 +1134,7 @@ export default function InventarioNespresso() {
     }
     if (undo.usage) { usageRef.current = undo.usage; (async () => { try { await window.storage.set(USAGE_KEY, JSON.stringify(undo.usage)); } catch (e) {} })(); }
     entryIdRef.current = snap.entryId;
-    persist(snap.counts, snap.extras, snap.reviewed, snap.zone, snap.parked);
+    persist(snap.counts, snap.extras, snap.reviewed, snap.zone, snap.parked, snap.boxes);
     if (snap.history !== history) {
       // lo que cambió vuelve a subirse; lo creado por la acción deshecha se borra también en la hoja
       const cur = historyRef.current;
@@ -1251,7 +1262,7 @@ export default function InventarioNespresso() {
       const o = parked || emptyZone();
       const oHas = CATEGORIES.some((c) => catTotalIn(o.counts, c) > 0) || o.extras.some((e) => e.qty > 0);
       const rv = oHas ? Object.fromEntries(Object.keys(reviewed).filter((k) => o.reviewed && o.reviewed[k]).map((k) => [k, true])) : reviewed;
-      persist(addCounts(counts, o.counts), mergeExtras(extras, o.extras), rv, "fuera", null);
+      persist(addCounts(counts, o.counts), mergeExtras(extras, o.extras), rv, "fuera", null, { fuera: allBoxes(boxesRef.current) });
       setCollapsed(rv);
       setUndo(null);
     }
@@ -1329,6 +1340,7 @@ export default function InventarioNespresso() {
     extrasTotal,
     zones: Object.fromEntries(ZONES.map(([z]) => [z, { counts: zoneOf(z).counts, extras: zoneOf(z).extras }])),
     zoneTotals: Object.fromEntries(ZONES.map(([z]) => [z, zoneSum(z)])),
+    ...(Object.keys(boxes).length ? { boxes } : {}),
   });
   const withUsage = (entry, via) => ({ ...entry, usage: makeUsage(via, entry.at) });
   const markSeen = (id) => {
@@ -1344,8 +1356,8 @@ export default function InventarioNespresso() {
     const exOf = (x) => (x || []).map((e) => ({ name: e.name, qty: Number(e.qty) || 0 }));
     const zf = entry.zones && entry.zones.fuera, zd = entry.zones && entry.zones.dentro;
     entryIdRef.current = dayKey(entry.at) === todayKey ? entry.id : "";
-    if (zf) persist(buildCounts(zf.counts || {}), exOf(zf.extras), {}, "fuera", zd ? { counts: buildCounts(zd.counts || {}), extras: exOf(zd.extras), reviewed: {} } : null);
-    else persist(buildCounts(entry.counts || {}), exOf(entry.extras), {}, "fuera", null);
+    if (zf) persist(buildCounts(zf.counts || {}), exOf(zf.extras), {}, "fuera", zd ? { counts: buildCounts(zd.counts || {}), extras: exOf(zd.extras), reviewed: {} } : null, entry.boxes || {});
+    else persist(buildCounts(entry.counts || {}), exOf(entry.extras), {}, "fuera", null, { fuera: allBoxes(entry.boxes) });
     setCollapsed({});
     markSeen(entry.id);
     track("loadedFrom", entry.id);
@@ -1355,7 +1367,9 @@ export default function InventarioNespresso() {
   const sameLines = (a, b) => JSON.stringify(linesOf(a.counts, a.extras)) === JSON.stringify(linesOf(b.counts, b.extras));
   /* lo del contador es exactamente ese conteo guardado (también lo que hay en cada zona, si se separan) */
   const matches = (h) => sameLines(h, { counts: allCounts, extras: allExtras })
-    && (!zonesOn || !h.zones || ZONES.every(([z]) => sameLines(h.zones[z] || {}, zoneOf(z))));
+    && (!zonesOn || !h.zones || ZONES.every(([z]) => sameLines(h.zones[z] || {}, zoneOf(z))))
+    // cambiar solo el color de una Pixie también es un cambio por registrar; sin el flujo nuevo el color no se ve
+    && (!flow || (zonesOn ? ZONES.every(([z]) => sameBoxes(h.boxes && h.boxes[z], boxes[z])) : sameBoxes(allBoxes(h.boxes), allBoxes(boxes))));
   /* añade el conteo al historial: si no cambió nada no duplica, y si es una corrección del que ya se guardó hoy
      (sin reiniciar entre medias) lo actualiza en vez de crear otro.
      Devuelve el id del conteo nuevo (null si no se creó ninguno). */
@@ -1429,14 +1443,18 @@ export default function InventarioNespresso() {
   /* corregir en el resumen: cambia el contador; el conteo se guarda con el botón de abajo.
      Con zonas, se quita de donde haya, empezando por la que está abierta */
   const adjust = (r, d) => {
+    const t = catalogOf(r), away = zone === "dentro" ? "fuera" : "dentro"; // Pixie: r.box = color de la caja, "" = sin color
     track("edits"); track("path", r.cat === "otros" ? "otros" : `${r.cat}/${r.model}`);
     track("touch", { m: r.cat === "otros" ? "otros" : `${r.cat}/${r.model}`, minus: d < 0, row: null });
+    const boxOfZone = (z) => (boxes[z] && boxes[z][targetKey(t)]) || {};
     const bumpIn = (z) => (r.cat === "otros"
       ? { ...z, extras: z.extras.map((e) => (e.name === r.model ? { ...e, qty: Math.max(0, (e.qty || 0) + d) } : e)) }
-      : { ...z, counts: addTo(z.counts, r, d) });
-    const here = r.cat === "otros" ? (extras.find((e) => e.name === r.model) || {}).qty || 0 : counts[r.cat][r.model][r.brand][r.color] || 0;
-    if (parked && (d < 0 ? here < 1 : r.cat === "otros" && !extras.some((e) => e.name === r.model))) persist(counts, extras, reviewed, zone, bumpIn(parked));
-    else { const z = bumpIn({ counts, extras }); persist(z.counts, z.extras); }
+      : { ...z, counts: addTo(z.counts, t, d) });
+    const here = r.cat === "otros" ? (extras.find((e) => e.name === r.model) || {}).qty || 0 : r.box ? boxOfZone(zone)[r.box] || 0
+      : (counts[t.cat][t.model][t.brand][t.color] || 0) - (r.box === "" ? boxSum(boxOfZone(zone)) : 0);
+    const nextBoxes = (z) => (r.box ? { ...boxes, [z]: bumpBox(boxes[z] || {}, r, r.box, d) } : boxes);
+    if (parked && (d < 0 ? here < 1 : r.cat === "otros" && !extras.some((e) => e.name === r.model))) persist(counts, extras, reviewed, zone, bumpIn(parked), nextBoxes(away));
+    else { const z = bumpIn({ counts, extras }); persist(z.counts, z.extras, reviewed, zone, parked, nextBoxes(zone)); }
     buzz();
   };
   const setWay = (w) => { setBy(w); (async () => { try { await window.storage.set(FLOW_KEY, w); } catch (e) {} })(); };
@@ -2306,7 +2324,7 @@ export default function InventarioNespresso() {
           onHistory={() => { setUndo(null); setDone(""); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} />
       )}
       {flow && !showHistory && page === "resumen" && (
-        <Registered counts={allCounts} extras={allExtras} total={grandTotal} zones={zonesOn ? ZONES.map(([z, n]) => [n, zoneSum(z)]).filter(([, n]) => n > 0) : []} savedAt={isSaved ? lastEntry.at : null} fixing={unsaved} byHand={by === "mano"}
+        <Registered counts={allCounts} extras={allExtras} boxes={allBoxes(boxes)} total={grandTotal} zones={zonesOn ? ZONES.map(([z, n]) => [n, zoneSum(z)]).filter(([, n]) => n > 0) : []} savedAt={isSaved ? lastEntry.at : null} fixing={unsaved} byHand={by === "mano"}
           onChange={adjust} onHome={() => openPage("inicio")} onGoOn={() => (by === "mano" ? openPage("mano") : backToScanner())} onDiscard={discardFix}
           onRegister={withName(registerAndGo)} wa={wa} onCopy={withName(() => copySummary())} copied={copied} onImage={withName(() => shareImage())} imaged={imgDone}
           unnamed={!nick} onName={() => { setNickDraft(""); setShowNick(true); }} />
