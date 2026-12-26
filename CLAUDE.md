@@ -189,11 +189,23 @@ To ship a change:
 - **Pixie colours show only in the scanner** (Yomer, 24 Dec 2026): `BOX_COLORS` / `withBoxColor` in `scanLogic.ts` maps each Pixie code to Azul, Plata, Verde or
   Titan for the read card. The catalogue, the count and the summary keep one Pixie per brand, as in the GESIMO form.
 - **New scan screen, on trial** (26 Dec 2026, Yomer): list on top (two-line rows, tap a row for − / +), camera below with round glass buttons over the image
-  (`Lens`, the scan one in translucent plum; the whole lower strip of the camera reads when held, for left and right thumbs), «Añadir N al conteo» at the bottom (the number
-  is the notice that those boxes are not in the count yet; it replaces «N cajas · sin sumar al conteo») and a «…» menu for the rest. Pieces in
+  (`Lens`, the scan one in translucent plum; the whole lower strip of the camera reads when held, for left and right thumbs), «Revisar N máquinas» at the bottom (see the new flow below) and a «…» menu for the rest. Pieces in
   [src/demo/pantallaNueva.tsx](src/demo/pantallaNueva.tsx). Only on Yomer's phones (`TESTERS`) or after `/demo/?pantalla=nueva` (`antigua` goes back). Both screens share the
   reader and read the same area of the image at the same size: the video is centred on the scan box (`useCamLayout`). Once approved for everyone, delete the old
-  screen and the flag, and change «Sumar» to «Añadir» in the main app's notice.
+  screen and the flag.
+- **New flow, on trial** (26 Dec 2026, Yomer): home → scan → summary → «Registrar» → home. Same phones as the new scan screen (`useNewScreen`; «Volver a la pantalla anterior»
+  in the scanner's «…» menu, or `/demo/?pantalla=antigua`, turns both off); everyone else keeps the app as it was. Screens in [src/flujoNuevo.tsx](src/flujoNuevo.tsx),
+  pure logic in [src/stock.ts](src/stock.ts); saving stays in the component (`register`, `adjust`).
+  - **Home** shows the last saved count to answer «do we have the yellow one?»: search + colour chips, **one card per model** with its total and its colours inside
+    (in one flat list the models were hard to tell apart). Wording: «N disponibles», «Última actualización», never «contadas». Fraunces only for the big total. No count at all → straight to the scanner, once per session.
+  - **«Registrar» is the only save, and it comes last** (Yomer, 26 Dec: a summary that is already saved left its buttons without a purpose). The scanner's «Revisar N máquinas» adds the boxes to
+    `conteo-actual` and opens `../?revisar=1`: the summary, not saved yet, with «Corregir» and «Añadir». Its one main button, «Registrar N máquinas», saves and goes home, which shows «Conteo registrado»
+    with WhatsApp one tap away. Today's registered count opens from the home total: share buttons, and after any change «Registrar cambios» / «Descartar cambios».
+  - **One word, «registrar»**, and the list of counts is «Historial» (`HIST`; Yomer, 26 Dec: «Guardados» clashed with «Conteo registrado»). Phones without the flow keep «guardar» / «Resúmenes guardados».
+  - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin registrar») «· Seguir». «Seguir escaneando» in the summary moves the count back to the scanner's list (`backToScanner`), or it would look empty.
+  - «Contar» with a count already registered today asks whether to add to it or start a new one (counting everything again would add on top).
+  - The full list by hand is `?mano=1` («Contar a mano», shown in the scanner while empty); single machines go through the keyboard button, «Añadir a mano».
+  - Zones are switched off once on each phone that gets the flow (`conteo-flujo`). **Before opening it to everyone, don't switch them off for phones that count in Depósito (Carlos).**
 - **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
   photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.
 - **De'Longhi labels print EAN bars ~1/3 too thin** (Pixie EN127, Pop ENV90; measured 23 Dec 2026). ZXing assumes bars and gaps
