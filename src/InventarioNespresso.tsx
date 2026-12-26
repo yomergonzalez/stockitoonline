@@ -116,7 +116,7 @@ const FLOW_KEY = "conteo-flujo"; // "escaner" | "mano": cómo se cuenta; si exis
    Cada conteo guardado lleva un objeto `usage` con cómo se hizo; viaja en el
    JSON del historial a la hoja (pestaña "Datos"). No incluye nada personal
    más allá del apodo que ya se guarda. Subir USAGE_V si cambia la forma. */
-const APP_VERSION = "2026-12-26-ayuda";
+const APP_VERSION = "2026-12-26-compartir";
 const USAGE_V = 6; // v5: scanned / scannedTimes (cajas que llegaron desde el escáner con «Sumar al conteo»); v6: plus / gaps / runs (ritmo de los toques en «+»)
 const blankUsage = () => ({ startedAt: null, edits: 0, typed: 0, undos: 0, summaryOpens: 0, historyOpens: 0, loadedFrom: null,
   path: [], secs: {}, jumps: 0, maxScroll: 0,
@@ -1697,7 +1697,6 @@ export default function InventarioNespresso() {
     }
   }, [loading, flow]);
 
-  const today = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "long", year: "numeric" });
   const shortToday = new Date().toLocaleDateString("es-ES", { day: "numeric", month: "short" });
   /* pastilla de la cabecera: «Guardado» solo si está en Resúmenes guardados tal cual (antes salía con cualquier cambio) */
   const dateChip = isSaved ? `${flow ? "Registrado" : "Guardado"} hoy, ${fmtTime(lastEntry.at)}`
@@ -1705,8 +1704,20 @@ export default function InventarioNespresso() {
       ? `Último cambio, ${new Date(savedAt).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}`
       : shortToday;
 
+  /* lo que se comparte: el contador de ahora o un conteo ya registrado, con sus datos, su fecha y su nombre.
+     Enviar uno registrado (portada e Historial) no guarda ni cambia nada */
+  const liveDoc = () => ({ counts: vC, extras: vX, at: Date.now(), nick: nickRef.current, only: vScope !== "todo" ? zoneName(vScope) : "", zones: vScope === "todo" && bothZones ? ZONES.map(([z, n]) => [n, zoneSum(z)]) : [] });
+  const entryDoc = (e) => {
+    const zt = e.zoneTotals;
+    return { counts: buildCounts(e.counts), extras: e.extras || [], at: e.at, nick: e.nick || nickRef.current, only: "", zones: zt && zt.fuera > 0 && zt.dentro > 0 ? ZONES.map(([z, n]) => [n, zt[z]]) : [] };
+  };
+  const sumsOf = ({ counts: vC, extras: vX }) => {
+    const vCat = (cat) => catTotalIn(vC, cat);
+    return { vC, vX, vCat, vModel: (catId, model) => modelTotalIn(vC, catId, model), vTotal: CATEGORIES.reduce((s, c) => s + vCat(c), 0), vXTotal: vX.reduce((s, e) => s + (e.qty || 0), 0) };
+  };
+
   /* línea de marca para texto: "Krups: Blanca 2 · Negra 2" o "Krups 5" */
-  const brandLine = (catId, model, bId) => {
+  const brandLine = (vC, catId, model, bId) => {
     const keys = keysFor(model, bId);
     if (!keys) return null;
     const label = BRANDS.find((b) => b.id === bId).label;
@@ -1717,9 +1728,15 @@ export default function InventarioNespresso() {
   const allSingle = (model) => modelBrands(model).every((b) => model[b.id].length === 0);
 
   /* zona en el texto: «Solo mostrador» si se envía una sola, «Mostrador 12 · Depósito 5» si van las dos */
-  const zoneTextLine = () => (vScope !== "todo" ? `Solo ${zoneName(vScope).toLowerCase()}` : bothZones ? ZONES.map(([z, n]) => `${n} ${zoneSum(z)}`).join(" · ") + " máquinas" : null);
-  const buildPlainText = () => {
-    const L = [`INVENTARIO POS — ${today}`, ...(nickRef.current ? [`Contado por: ${nickRef.current}`] : []), ...(zoneTextLine() ? [zoneTextLine()] : []), ""];
+  const headLines = (d) => [
+    ...(d.nick ? [`Contado por: ${d.nick}`] : []),
+    ...(d.only ? [`Solo ${d.only.toLowerCase()}`] : d.zones.length ? [d.zones.map(([n, t]) => `${n} ${t}`).join(" · ") + " máquinas"] : []),
+    "",
+  ];
+  const longDay = (at) => new Date(at).toLocaleDateString("es-ES", { day: "2-digit", month: "long", year: "numeric" });
+  const buildPlainText = (d = liveDoc()) => {
+    const { vC, vX, vCat, vModel, vTotal } = sumsOf(d);
+    const L = [`INVENTARIO POS — ${longDay(d.at)}`, ...headLines(d)];
     for (const cat of CATEGORIES) {
       L.push(`${cat.name.toUpperCase()} (${vCat(cat)} máquinas)`);
       for (const model of cat.models) {
@@ -1728,7 +1745,7 @@ export default function InventarioNespresso() {
           L.push(`· ${model.name}: ${parts.join(" · ")}`);
         } else {
           L.push(`· ${model.name} (${vModel(cat.id, model)})`);
-          for (const b of modelBrands(model)) L.push(`   ${brandLine(cat.id, model, b.id)}`);
+          for (const b of modelBrands(model)) L.push(`   ${brandLine(vC, cat.id, model, b.id)}`);
         }
       }
       L.push("");
@@ -1738,8 +1755,9 @@ export default function InventarioNespresso() {
     return L.join("\n");
   };
 
-  const buildWhatsAppText = () => {
-    const L = [`*INVENTARIO POS* — ${today}`, ...(nickRef.current ? [`Contado por: ${nickRef.current}`] : []), ...(zoneTextLine() ? [zoneTextLine()] : []), ""];
+  const buildWhatsAppText = (d = liveDoc()) => {
+    const { vC, vX, vCat, vModel, vTotal } = sumsOf(d);
+    const L = [`*INVENTARIO POS* — ${longDay(d.at)}`, ...headLines(d)];
     for (const cat of CATEGORIES) {
       L.push(`*${cat.name.toUpperCase()}* (${vCat(cat)} máquinas)`);
       for (const model of cat.models) {
@@ -1748,7 +1766,7 @@ export default function InventarioNespresso() {
           L.push(`• ${model.name}: ${parts.join(" · ")}`);
         } else {
           L.push(`• *${model.name}* (${vModel(cat.id, model)})`);
-          for (const b of modelBrands(model)) L.push(`   ${brandLine(cat.id, model, b.id)}`);
+          for (const b of modelBrands(model)) L.push(`   ${brandLine(vC, cat.id, model, b.id)}`);
         }
       }
       L.push("");
@@ -1759,7 +1777,8 @@ export default function InventarioNespresso() {
   };
 
   /* ── Imagen del resumen: un ticket (canvas, sin dependencias) ───────── */
-  const makeInventoryImage = async () => {
+  const makeInventoryImage = async (d = liveDoc()) => {
+    const { vC, vX, vCat, vModel, vTotal, vXTotal } = sumsOf(d);
     // la imagen se comparte con otras personas: siempre en claro, también en modo oscuro
     const C = { bg: "#ECE8E3", paper: "#FFFFFF", ink: "#1E1A1D", muted: "#625A60", sub: "#4A4347", rule: "#8C8389", leader: "#D3CCC5", accent: "#5E2750" };
     const F = "'Geist Variable', Geist, -apple-system, 'Segoe UI', Roboto, sans-serif";
@@ -1771,7 +1790,7 @@ export default function InventarioNespresso() {
       }
     } catch (e) {}
     const W = 780, OUT = 32, PAD = 40, X0 = OUT + PAD, X1 = W - OUT - PAD, ZZ = 12;
-    const stamp = new Date();
+    const stamp = new Date(d.at);
     const dateStr = stamp.toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" }) + " " + stamp.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
     const dots = [];
     for (const cat of CATEGORIES) for (const m of cat.models) for (const b of modelBrands(m)) for (const k of keysFor(m, b.id)) {
@@ -1804,7 +1823,7 @@ export default function InventarioNespresso() {
       }
       if (ctx) { ctx.font = `700 34px ${F}`; ctx.fillStyle = C.ink; ctx.textAlign = "left"; let lx = X0 + 72; for (const ch of "STOCKITO") { ctx.fillText(ch, lx, y + 8); lx += ctx.measureText(ch).width + 34 * 0.14; } }
       y += 66;
-      for (const [l, r, mono] of [["Inventario POS", dateStr, true], ...(nickRef.current ? [["Contado por", nickRef.current, false]] : []), ...(vScope !== "todo" ? [["Zona", zoneName(vScope), false]] : bothZones ? [[ZONES.map(([, n]) => n).join(" · "), ZONES.map(([z]) => zoneSum(z)).join(" · "), true]] : [])]) {
+      for (const [l, r, mono] of [["Inventario POS", dateStr, true], ...(d.nick ? [["Contado por", d.nick, false]] : []), ...(d.only ? [["Zona", d.only, false]] : d.zones.length ? [[d.zones.map(([n]) => n).join(" · "), d.zones.map(([, t]) => t).join(" · "), true]] : [])]) {
         T(l, X0, y, `400 26px ${F}`, C.muted);
         T(r, X1, y, mono ? `500 26px ${M}` : `600 26px ${F}`, C.ink, "right");
         y += 38;
@@ -1913,31 +1932,42 @@ export default function InventarioNespresso() {
     return new Promise((resolve) => canvas.toBlob((b) => resolve(b), "image/png"));
   };
 
-  const shareImage = async () => {
-    saveToHistory("imagen");
-    const blob = await makeInventoryImage();
-    if (!blob) return;
-    const filename = `inventario-${new Date().toISOString().slice(0, 10)}.png`;
+  /* true si se descargó; con el menú de compartir del móvil no hace falta decir nada más */
+  const sendImage = async (d) => {
+    const blob = await makeInventoryImage(d);
+    if (!blob) return false;
+    const filename = `inventario-${new Date(d.at).toLocaleDateString("sv-SE")}.png`;
     try {
       const file = new File([blob], filename, { type: "image/png" });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: "Inventario POS" });
-        return;
+        return false;
       }
-    } catch (e) { if (e && e.name === "AbortError") return; }
+    } catch (e) { if (e && e.name === "AbortError") return false; }
     try {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url; a.download = filename;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      setImgDone(true); setTimeout(() => setImgDone(false), 2500);
-    } catch (e) {}
+      return true;
+    } catch (e) { return false; }
+  };
+  const shareImage = async () => {
+    saveToHistory("imagen");
+    if (await sendImage(liveDoc())) { setImgDone(true); setTimeout(() => setImgDone(false), 2500); }
   };
 
   const waUrl = `https://wa.me/?text=${encodeURIComponent(buildWhatsAppText())}`;
 
   const wa = { href: waUrl, onClick: (e) => { if (nickRef.current) { register("whatsapp"); return; } withName(() => { register("whatsapp"); window.open(waUrl, "_blank", "noopener"); })(e); } };
+
+  /* un conteo ya registrado, desde la portada o el Historial (Yomer, 26 dic) */
+  const shareEntry = {
+    waHref: (e) => `https://wa.me/?text=${encodeURIComponent(buildWhatsAppText(entryDoc(e)))}`,
+    copy: async (e) => { try { await navigator.clipboard.writeText(buildPlainText(entryDoc(e))); return true; } catch (err) { return false; } },
+    image: (e) => sendImage(entryDoc(e)),
+  };
 
   const copySummary = async () => {
     saveToHistory("copiar");
@@ -2364,14 +2394,14 @@ export default function InventarioNespresso() {
       </div>
 
       {flow && showHistory && (
-        <HistoryPage entries={visibleHistory} openId={openEntry} direct={entryDirect} home={page === "mano" ? "Volver" : "Inicio"} asking={confirmDel} pending={(e) => !!(SHEETS_URL && nick && !e.synced && syncState !== "syncing")}
+        <HistoryPage entries={visibleHistory} share={shareEntry} openId={openEntry} direct={entryDirect} home={page === "mano" ? "Volver" : "Inicio"} asking={confirmDel} pending={(e) => !!(SHEETS_URL && nick && !e.synced && syncState !== "syncing")}
           unnamed={!!SHEETS_URL && !nick} onName={() => { setNickDraft(""); setShowNick(true); }}
           onOpen={(id) => { setEntryDirect(false); setOpenEntry(id); }} onBack={() => setOpenEntry(null)} onHome={() => { setShowHistory(false); setOpenEntry(null); }}
           onFix={(e) => (isSaved && e.id === lastEntry.id ? () => { setShowHistory(false); setOpenEntry(null); openPage("resumen"); } : null)}
           onDelete={(id) => askOrDelete(id, () => { setOpenEntry(null); if (entryDirect) setShowHistory(false); })} />
       )}
       {flow && !showHistory && page === "inicio" && (
-        <Home entry={lastEntry} left={left} onLeft={() => (scanLeft > 0 ? openScanner() : openPage("resumen"))} onDrop={() => setShowReset(true)} done={done} onDone={() => setDone("")} wa={wa} onCount={startCount}
+        <Home entry={lastEntry} share={shareEntry} left={left} onLeft={() => (scanLeft > 0 ? openScanner() : openPage("resumen"))} onDrop={() => setShowReset(true)} done={done} onDone={() => setDone("")} wa={wa} onCount={startCount}
           onEntry={() => { if (isSaved) openPage("resumen"); else { setDone(""); setShowHistory(true); setEntryDirect(true); setOpenEntry(lastEntry.id); track("historyOpens"); } }}
           onHistory={() => { setUndo(null); setDone(""); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} news={problems?.length || 0} onSheet={setHomeSheet} />
       )}
