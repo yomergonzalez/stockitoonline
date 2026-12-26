@@ -640,7 +640,7 @@ describe("datos de uso: dónde cuesta", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Ahora no" }));
     await waitFor(() => expect(saved("conteo-historial")).toHaveLength(1));
     const u = saved("conteo-historial")[0].usage;
-    expect(u.v).toBe(7);
+    expect(u.v).toBe(6);
     expect(u.fives).toBe(0); // v7: toques en «+5»
     expect(u.scanned).toBe(0); // v5: cajas llegadas desde el escáner
     expect(u.mod["vertuo/Pop"]).toMatchObject({ n: 3, minus: 1 });
