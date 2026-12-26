@@ -188,6 +188,12 @@ To ship a change:
   `scanLogic.ts`. Before, the phone always won and corrections made in D1 never reached it.
 - **Pixie colours show only in the scanner** (Yomer, 24 Dec 2026): `BOX_COLORS` / `withBoxColor` in `scanLogic.ts` maps each Pixie code to Azul, Plata, Verde or
   Titan for the read card. The catalogue, the count and the summary keep one Pixie per brand, as in the GESIMO form.
+- **New scan screen, on trial** (26 Dec 2026, Yomer): list on top (two-line rows, tap a row for − / +), camera below with round glass buttons over the image
+  (`Lens`, the scan one in translucent plum; the whole lower strip of the camera reads when held, for left and right thumbs), «Añadir N al conteo» at the bottom (the number
+  is the notice that those boxes are not in the count yet; it replaces «N cajas · sin sumar al conteo») and a «…» menu for the rest. Pieces in
+  [src/demo/pantallaNueva.tsx](src/demo/pantallaNueva.tsx). Only on Yomer's phones (`TESTERS`) or after `/demo/?pantalla=nueva` (`antigua` goes back). Both screens share the
+  reader and read the same area of the image at the same size: the video is centred on the scan box (`useCamLayout`). Once approved for everyone, delete the old
+  screen and the flag, and change «Sumar» to «Añadir» in the main app's notice.
 - **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
   photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.
 - **De'Longhi labels print EAN bars ~1/3 too thin** (Pixie EN127, Pop ENV90; measured 23 Dec 2026). ZXing assumes bars and gaps
