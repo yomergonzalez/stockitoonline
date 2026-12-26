@@ -114,7 +114,7 @@ export function ScanList({ rows, total, cajas, note, hl, onChange, card, zones =
       {zones?.rest > 0 && <button onClick={zones.onRest} className="flex items-center justify-between w-full" style={{ gap: 8, minHeight: 46, padding: "0 14px", fontSize: 14.5, fontWeight: 600, textAlign: "left", color: ACCENT, background: "#F1E6EE" }}>
         <span>{zones.rest} {cajas(zones.rest)} sin zona</span><span className="flex items-center" style={{ gap: 5 }}>Elegir zona <ArrowRight size={15} weight="bold" /></span></button>}
       </>}>
-        {!rows.length && <p style={{ fontFamily: "'Fraunces Variable', Fraunces, Georgia, serif", fontVariationSettings: "'SOFT' 100", fontSize: 30, fontWeight: 500, letterSpacing: "-.02em", lineHeight: 1.1, color: INK, padding: "18px 16px" }}>Escanea la primera caja{zones && (zones.zone === "dentro" ? " del Depósito" : " del Mostrador")}</p>}
+        {!rows.length && <p style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-.025em", lineHeight: 1.15, color: INK, padding: "18px 16px" }}>Escanea la primera caja{zones && (zones.zone === "dentro" ? " del Depósito" : " del Mostrador")}</p>}
         {rows.map((r, i) => {
           const key = targetKey(r), lit = hl?.key === key, open = edit === key, brand = BRANDS.find((b) => b.id === r.brand)?.label || r.brand;
           return (

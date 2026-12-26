@@ -3,7 +3,7 @@
    un resumen para revisar que acaba en «Registrar», el único guardado, y vuelve a la portada. Lo ven todos salvo quien volvió a la pantalla anterior
    (useNewScreen en demo/pantallaNueva.tsx). Aquí solo hay pantallas: los datos y el guardado siguen en InventarioNespresso. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCounterClockwise, Copy, DotsThree, GearSix, Image as ImageIcon, MagnifyingGlass, Minus, PencilSimple, Plus, ShareNetwork, Trash, User, WhatsappLogo, X } from "@phosphor-icons/react";
+import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCounterClockwise, Copy, DotsThree, GearSix, Image as ImageIcon, MagnifyingGlass, Minus, PencilSimple, PlayCircle, Plus, ShareNetwork, Trash, User, WhatsappLogo, X } from "@phosphor-icons/react";
 import { CATEGORIES, DEFAULT_HIDDEN, swatchFor } from "./InventarioNespresso";
 import { MachineIcon } from "./machines";
 import { COLOR_GROUPS, allRows, brandLabel, byModel, byStock, changesBetween, findStock, sameStock, variantsOf, whenLabel } from "./stock";
@@ -331,9 +331,22 @@ function Ficha({ r: one, rows, when, onPick, sheet = false }) {
   </>;
 }
 
+/* la portada sin ningún conteo registrado (Yomer, 26 dic 2026): antes se abría el escáner solo y lo primero que recibía alguien
+   nuevo era el permiso de la cámara. Ahora se pide al tocar «Contar».
+   Una frase y sin párrafo ni Fraunces: Yomer descartó las dos cosas al verlas */
+const Welcome = ({ left, onHelp }) => (
+  <section className="flex flex-col items-center justify-center" style={{ minHeight: left ? "46dvh" : "62dvh", textAlign: "center" }}>
+    <div aria-hidden="true" className="flex items-end justify-center">
+      {[["Pixie", "", 92], ["Pop", "Mango", 126], ["Vertuo Up", "BLK", 92]].map(([model, color, size]) => <MachineIcon key={model} model={model} color={color} tint={swatchFor(color) || "#E8E3DD"} size={size} />)}
+    </div>
+    <h1 style={{ margin: "24px 0 22px", fontSize: 22, fontWeight: 700, letterSpacing: "-.025em", lineHeight: 1.15 }}>{left ? "Registra tu primer conteo" : "Escanea tu primera caja"}</h1>
+    <button onClick={onHelp} className="linkbtn flex items-center" style={{ gap: 8, height: 46, padding: "0 20px 0 16px", borderRadius: 99, fontSize: 15.5, fontWeight: 600, ...WHITE }}><PlayCircle size={22} />Ver cómo funciona</button>
+  </section>
+);
+
 /* ───────── Portada: el último conteo, para consultar ───────── */
 const DONE_MS = 6000;
-export function Home({ entry, share, left, onLeft, onDrop, done, onDone, wa, onCount, onEntry, onHistory, onMenu, news = 0, onSheet }) {
+export function Home({ entry, share, left, onLeft, onDrop, done, onDone, wa, onCount, onEntry, onHistory, onMenu, onHelp, news = 0, onSheet }) {
   const [text, setText] = useState("");
   const [color, setColor] = useState("");
   const [view, setView] = useState("stock"); // «GESIMO»: el último conteo listo para copiar al formulario (Yomer, 26 dic)
@@ -431,10 +444,7 @@ export function Home({ entry, share, left, onLeft, onDrop, done, onDone, wa, onC
       </>}
     </>}>
       {!entry ? (
-        <section style={{ ...CARD, padding: "26px 22px" }}>
-          <h1 style={{ margin: 0, ...big(30), lineHeight: 1.1, letterSpacing: "-.02em" }}>Aún no hay ningún conteo</h1>
-          <p style={{ margin: "10px 0 0", fontSize: 15.5, lineHeight: 1.45 }}>Toca «Contar» y escanea las cajas. Al registrarlo, aquí verás qué hay de cada máquina.</p>
-        </section>
+        <Welcome left={left} onHelp={onHelp} />
       ) : gesimo ? <GesimoList counts={entry.counts} extras={entry.extras} />
       : !asking ? <Models groups={byStock(byModel(rows.filter((r) => r.n > 0)))} onPick={choose} />
       : !found.length ? (

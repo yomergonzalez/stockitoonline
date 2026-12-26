@@ -1673,10 +1673,6 @@ export default function InventarioNespresso() {
       } catch (e) {}
     })();
     if (entryQuery === "revisar") { if (grandTotal + extrasTotal === 0) setPage("inicio"); }
-    // sin ningún conteo no hay nada que consultar: directo a escanear, una vez por sesión para que «Volver» funcione
-    else if (!entryQuery && !lastEntry && !nick && !liveLeft) {
-      try { if (!window.sessionStorage.getItem("st-directo")) { window.sessionStorage.setItem("st-directo", "1"); nav("./demo/", { replace: true }); } } catch (e) {}
-    }
   }, [loading, flow]);
 
   const shortToday = new Date().toLocaleDateString("es-ES", { day: "numeric", month: "short" });
@@ -2385,7 +2381,7 @@ export default function InventarioNespresso() {
       {flow && !showHistory && page === "inicio" && (
         <Home entry={lastEntry} share={shareEntry} left={left} onLeft={() => (scanLeft > 0 ? openScanner() : openPage("resumen"))} onDrop={() => setShowReset(true)} done={done} onDone={() => setDone("")} wa={wa} onCount={startCount}
           onEntry={() => { if (isSaved) openPage("resumen"); else { setDone(""); setShowHistory(true); setEntryDirect(true); setOpenEntry(lastEntry.id); track("historyOpens"); } }}
-          onHistory={() => { setUndo(null); setDone(""); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} news={problems?.length || 0} onSheet={setHomeSheet} />
+          onHistory={() => { setUndo(null); setDone(""); setShowHistory(true); syncNow(); track("historyOpens"); }} onMenu={() => setShowMenu(true)} onHelp={() => setShowHelp(true)} news={problems?.length || 0} onSheet={setHomeSheet} />
       )}
       {flow && !showHistory && page === "resumen" && (
         <Registered counts={allCounts} extras={allExtras} boxes={allBoxes(boxes)} total={grandTotal} zones={zonesOn ? ZONES.map(([z, n]) => [n, zoneSum(z)]).filter(([, n]) => n > 0) : []} savedAt={isSaved ? lastEntry.at : null} fixing={unsaved} byHand={by === "mano"}
