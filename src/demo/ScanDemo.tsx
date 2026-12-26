@@ -786,9 +786,9 @@ export default function ScanDemo() {
                 <div className={`${flash.ok ? "" : "mc-wobble"} flex items-center justify-center flex-shrink-0`} style={{ width: 96, height: 96, borderRadius: 22, background: "#fff", border: "1px solid rgba(30,26,29,.08)", boxShadow: "0 3px 10px rgba(0,0,0,.10)" }}>
                   <MachineIcon model={flash.ok ? flash.t?.model : "?"} color={flash.t?.color} tint={sw || "#E8E3DD"} size={82} draw={flash.ok} ink={flash.ok ? "#1E1A1D" : "#8A5F00"} />
                 </div>
-                <div style={{ minWidth: 0, flex: 1, paddingRight: nueva && flash.ok && !flash.text ? 54 : 0 }}>
+                <div style={{ minWidth: 0, flex: 1, paddingRight: nueva && flash.ok && !flash.text ? 76 : 0 }}>
                   <div className="flex items-center" style={{ gap: 4, fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", whiteSpace: "nowrap", color: flash.ok ? (nueva ? C.accent : "#2E6B3C") : "#8A5F00" }}>
-                    {flash.ok ? <><Check size={12} weight="bold" /> {flash.text || "Contada"}</> : "Código nuevo"}
+                    {flash.ok ? <><Check size={12} weight="bold" /> {flash.text || (nueva ? "Escaneada" : "Contada")}</> : "Código nuevo"}
                   </div>
                   <div style={{ fontFamily: SERIF, fontSize: !flash.ok || (nueva && flash.t?.model.length > 9) ? 26 : 36, fontWeight: 600, lineHeight: 1.08, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", marginTop: 2 }}>{flash.ok ? flash.t?.model : "¿Qué modelo es?"}</div>
                 </div>
@@ -808,11 +808,11 @@ export default function ScanDemo() {
                 </div>
               )}
               {flash.isNew && <span className="sd-stamp absolute" style={{ top: 28, right: 12, borderRadius: 999, padding: "5px 12px", background: C.accent, color: "#fff", fontWeight: 800, fontSize: 15, boxShadow: "0 3px 10px rgba(0,0,0,.2)" }}>Nuevo</span>}
-              {/* pantalla nueva: sin pegatina verde (Yomer, 26 dic). Cuántas van de ese modelo, que además deja ver si una no se sumó */}
+              {/* pantalla nueva: sin pegatina verde (Yomer, 26 dic). El +1 grande, que pequeño pasaba desapercibido, y debajo cuántas van de ese modelo */}
               {flash.ok && !flash.text && (!nueva ? <span className="sd-stamp absolute" style={{ top: 28, right: 12, borderRadius: 999, padding: "5px 13px", background: "#2E8B57", color: "#fff", fontWeight: 800, fontSize: 20, boxShadow: "0 3px 10px rgba(0,0,0,.2)" }}>+1</span> 
-                : <span className="sd-pill absolute flex flex-col items-end" style={{ top: 44, right: 18 }}>
-                    <span style={{ fontFamily: SERIF, fontSize: 46, fontWeight: 500, lineHeight: 0.9, letterSpacing: "-0.03em", fontVariationSettings: "'SOFT' 100", fontVariantNumeric: "tabular-nums", color: C.ink }}>{flashCount}</span>
-                    <span style={{ fontSize: 13, fontWeight: 650, color: C.accent, marginTop: 6 }}>+1</span>
+                : <span className="sd-pill absolute flex flex-col items-end" style={{ top: 40, right: 18 }}>
+                    <span style={{ fontFamily: SERIF, fontSize: 50, fontWeight: 600, lineHeight: 0.9, letterSpacing: "-0.03em", fontVariationSettings: "'SOFT' 100", color: C.accent }}>+1</span>
+                    <span style={{ fontSize: 14, fontWeight: 600, color: C.muted, marginTop: 8, fontVariantNumeric: "tabular-nums" }}>{flashCount} en total</span>
                   </span>)}
             </div>
           );
