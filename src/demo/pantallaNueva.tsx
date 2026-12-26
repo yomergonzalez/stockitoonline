@@ -8,7 +8,6 @@ import { MachineIcon } from "../machines";
 import { targetKey, targetLabel } from "./scanLogic";
 
 const INK = "#1E1A1D", MUTED = "#625A60", FAINT = "#8C8389", ACCENT = "#5E2750", LINE = "1px solid rgba(30,26,29,.07)";
-const GREEN = "#2E8B57";
 
 /* ¿pantalla nueva? "nueva" | "antigua", guardado por móvil. Sin nada guardado: nueva solo en los móviles de Yomer.
    /demo/?pantalla=nueva (o antigua) lo cambia en cualquier móvil */
@@ -88,7 +87,7 @@ export function ScanList({ rows, total, cajas, note, hl, onChange, card }) {
         {rows.map((r, i) => {
           const key = targetKey(r), lit = hl?.key === key, open = edit === key, brand = BRANDS.find((b) => b.id === r.brand)?.label || r.brand;
           return (
-            <div key={key} className={`flex items-center${lit ? " sd-hl" : ""}`} style={{ gap: 10, padding: "0 14px", minHeight: 57, borderTop: i ? LINE : "none", borderRadius: 0, "--hl": lit && hl.isNew ? "rgba(94,39,80,.12)" : "rgba(46,139,87,.16)" }}>
+            <div key={key} className={`flex items-center${lit ? " sd-hl" : ""}`} style={{ gap: 10, padding: "0 14px", minHeight: 57, borderTop: i ? LINE : "none", borderRadius: 0, "--hl": "rgba(94,39,80,.09)" }}>
               <button onClick={() => setEdit(open ? null : key)} aria-expanded={open} aria-label={`${targetLabel(r)}: ${r.n}. Tocar para corregir`} className="flex items-center" style={{ flex: 1, minWidth: 0, gap: 12, textAlign: "left", padding: "6px 0" }}>
                 <span className="flex items-center justify-center flex-shrink-0" style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", border: LINE }}>
                   <MachineIcon model={r.model} color={r.color} tint={swatchFor(r.color) || "#E8E3DD"} size={38} />
@@ -96,10 +95,11 @@ export function ScanList({ rows, total, cajas, note, hl, onChange, card }) {
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span className="flex items-center" style={{ gap: 8, fontSize: 17, fontWeight: 650, lineHeight: 1.2, color: INK }}>
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.model}</span>
-                    {lit && <span key={hl.at} className="sd-in" style={{ fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "1px 8px", flexShrink: 0, background: hl.isNew ? ACCENT : GREEN, color: "#fff" }}>{hl.isNew ? "Nuevo" : "+1"}</span>}
+                    {lit && hl.isNew && <span key={hl.at} className="sd-in" style={{ fontSize: 13, fontWeight: 650, color: ACCENT, flexShrink: 0 }}>Nuevo</span>}
                   </span>
                   <span className="flex items-center" style={{ gap: 6, fontSize: 14, color: MUTED, marginTop: 2, whiteSpace: "nowrap" }}>{brand}{r.color && <><span style={{ color: FAINT }}>·</span><Dot name={r.color} /><span style={{ color: INK, fontWeight: 550, overflow: "hidden", textOverflow: "ellipsis" }}>{r.color}</span></>}</span>
                 </span>
+                {lit && !hl.isNew && !open && <span key={hl.at} className="sd-in" style={{ fontSize: 19, fontWeight: 700, color: ACCENT }}>+1</span>}
                 {!open && <span style={{ fontSize: 22, fontWeight: 650, color: INK, fontVariantNumeric: "tabular-nums" }}>{r.n}</span>}
               </button>
               {open && (

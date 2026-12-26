@@ -100,11 +100,13 @@ const CSS = `
 .sd-burst { animation: sd-burst .6s ease-out forwards }
 .sd-tint { animation: sd-tint .5s ease-out forwards }
 .sd-stamp { animation: sd-stamp 1.25s ease-out both }
+@keyframes sd-pill { from { transform: scale(.7); opacity: 0 } 60% { transform: scale(1.06); opacity: 1 } to { transform: none } }
+.sd-pill { animation: sd-pill .32s ease-out .12s both }
 .sd-ring { animation: sd-ring 1s ease-out infinite }
 .sd-in { animation: sd-in .22s ease-out }
 @keyframes sd-shake { 0%, 100% { transform: none } 20% { transform: translateX(-8px) } 40% { transform: translateX(7px) } 60% { transform: translateX(-5px) } 80% { transform: translateX(3px) } }
 .sd-shake { animation: sd-shake .4s ease-in-out }
-@media (prefers-reduced-motion: reduce) { .sd-sweep, .sd-pop, .sd-ring, .sd-in, .sd-burst, .sd-tint, .sd-stamp { animation: none } .sd-card { animation: none; transform: translate(-50%,-50%) } .sd-card2 { animation: none } }
+@media (prefers-reduced-motion: reduce) { .sd-sweep, .sd-pop, .sd-ring, .sd-in, .sd-burst, .sd-tint, .sd-stamp, .sd-pill { animation: none } .sd-card { animation: none; transform: translate(-50%,-50%) } .sd-card2 { animation: none } }
 `;
 
 const buzz = (ms = 40) => { try { navigator.vibrate?.(ms); } catch {} };
@@ -750,7 +752,7 @@ export default function ScanDemo() {
   useEffect(() => { if (!updBusy && !camLive()) updateWhenFree(); }, [updBusy, cam]);
 
   const boxStyle = { left: `${(1 - box.w) * 50}%`, top: `${(1 - box.h) * 50}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` };
-  const cornerColor = flash ? (flash.ok ? "#7FD3A1" : "#F2C46B") : unknown ? "#F2C46B" : armed ? "#E2B9D4" : "rgba(255,255,255,.9)";
+  const cornerColor = flash ? (flash.ok ? (nueva ? "#E2B9D4" : "#7FD3A1") : "#F2C46B") : unknown ? "#F2C46B" : armed ? "#E2B9D4" : "rgba(255,255,255,.9)";
   /* pulsar para leer. Se captura el dedo: si se desliza, sigue leyendo hasta soltar */
   const holdProps = {
     onPointerDown: (e) => {
@@ -768,6 +770,7 @@ export default function ScanDemo() {
 
         {/* tarjeta de lectura: fuera del visor para poder ser más grande que él (Yomer, 21 dic: que se lean bien
             modelo, marca y color, cada uno en su sitio, para pillar de un vistazo un color o una marca equivocados) */}
+  const flashCount = flash?.t ? tally[targetKey({ ...flash.t, color: flash.t.model === "Pixie" ? "" : flash.t.color })] || 0 : 0; // Pixie: el color de la caja no está en el catálogo
   const flashCard = (place) => {
           const sw = flash.ok ? swatchFor(flash.t?.color) : null;
           const light = !sw || /^#(f|e)/i.test(sw); // colores casi blancos: franja piedra para que se vea
@@ -783,11 +786,11 @@ export default function ScanDemo() {
                 <div className={`${flash.ok ? "" : "mc-wobble"} flex items-center justify-center flex-shrink-0`} style={{ width: 96, height: 96, borderRadius: 22, background: "#fff", border: "1px solid rgba(30,26,29,.08)", boxShadow: "0 3px 10px rgba(0,0,0,.10)" }}>
                   <MachineIcon model={flash.ok ? flash.t?.model : "?"} color={flash.t?.color} tint={sw || "#E8E3DD"} size={82} draw={flash.ok} ink={flash.ok ? "#1E1A1D" : "#8A5F00"} />
                 </div>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div className="flex items-center" style={{ gap: 4, fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", whiteSpace: "nowrap", color: flash.ok ? "#2E6B3C" : "#8A5F00" }}>
-                    {flash.ok ? <><Check size={12} weight="bold" /> {flash.text || "Contada"}</> : "Código nuevo"}
+                <div style={{ minWidth: 0, flex: 1, paddingRight: nueva && flash.ok && !flash.text ? 76 : 0 }}>
+                  <div className="flex items-center" style={{ gap: 4, fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", whiteSpace: "nowrap", color: flash.ok ? (nueva ? C.accent : "#2E6B3C") : "#8A5F00" }}>
+                    {flash.ok ? <><Check size={12} weight="bold" /> {flash.text || (nueva ? "Escaneada" : "Contada")}</> : "Código nuevo"}
                   </div>
-                  <div style={{ fontFamily: SERIF, fontSize: flash.ok ? 36 : 26, fontWeight: 600, lineHeight: 1.08, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", marginTop: 2 }}>{flash.ok ? flash.t?.model : "¿Qué modelo es?"}</div>
+                  <div style={{ fontFamily: SERIF, fontSize: !flash.ok || (nueva && flash.t?.model.length > 9) ? 26 : 36, fontWeight: 600, lineHeight: 1.08, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", marginTop: 2 }}>{flash.ok ? flash.t?.model : "¿Qué modelo es?"}</div>
                 </div>
               </div>
               {flash.ok && (
@@ -805,7 +808,12 @@ export default function ScanDemo() {
                 </div>
               )}
               {flash.isNew && <span className="sd-stamp absolute" style={{ top: 28, right: 12, borderRadius: 999, padding: "5px 12px", background: C.accent, color: "#fff", fontWeight: 800, fontSize: 15, boxShadow: "0 3px 10px rgba(0,0,0,.2)" }}>Nuevo</span>}
-              {flash.ok && !flash.text && <span className="sd-stamp absolute" style={{ top: 28, right: 12, borderRadius: 999, padding: "5px 13px", background: "#2E8B57", color: "#fff", fontWeight: 800, fontSize: 20, boxShadow: "0 3px 10px rgba(0,0,0,.2)" }}>+1</span>}
+              {/* pantalla nueva: sin pegatina verde (Yomer, 26 dic). El +1 grande, que pequeño pasaba desapercibido, y debajo cuántas van de ese modelo */}
+              {flash.ok && !flash.text && (!nueva ? <span className="sd-stamp absolute" style={{ top: 28, right: 12, borderRadius: 999, padding: "5px 13px", background: "#2E8B57", color: "#fff", fontWeight: 800, fontSize: 20, boxShadow: "0 3px 10px rgba(0,0,0,.2)" }}>+1</span> 
+                : <span className="sd-pill absolute flex flex-col items-end" style={{ top: 40, right: 18 }}>
+                    <span style={{ fontFamily: SERIF, fontSize: 50, fontWeight: 600, lineHeight: 0.9, letterSpacing: "-0.03em", fontVariationSettings: "'SOFT' 100", color: C.accent }}>+1</span>
+                    <span style={{ fontSize: 14, fontWeight: 600, color: C.muted, marginTop: 8, fontVariantNumeric: "tabular-nums" }}>{flashCount} en total</span>
+                  </span>)}
             </div>
           );
   };
@@ -1102,7 +1110,7 @@ export default function ScanDemo() {
                 </>}
               </div>
               {cam === "on" && <>
-                {flash && <div key={`t${flash.key}`} className="sd-tint absolute inset-0 pointer-events-none" style={{ background: flash.ok ? "rgba(46,139,87,.38)" : "rgba(201,138,27,.32)" }} />}
+                {flash && <div key={`t${flash.key}`} className="sd-tint absolute inset-0 pointer-events-none" style={{ background: flash.ok ? "rgba(170,104,156,.34)" : "rgba(201,138,27,.32)" }} />}
                 <div className="absolute flex" style={{ top: 8, right: 10, gap: 6 }}>
                   {hasTorch && <button onClick={cycleTorch} aria-label={`Linterna: ${{ auto: "automática, se enciende si está oscuro", fija: "siempre encendida", no: "apagada" }[torchMode]}. Tocar para cambiar`} className="flex items-center"
                     style={{ height: 34, gap: 5, padding: "0 11px 0 9px", borderRadius: 999, fontSize: 13, fontWeight: 600, ...(torchMode === "fija" ? { color: C.ink, background: "#FFE9A8" } : { color: "#fff", ...DARK_GLASS }) }}>
