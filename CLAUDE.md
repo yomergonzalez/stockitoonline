@@ -14,8 +14,10 @@ Live at **https://stockito.online**.
 - **Vite 6** + **React 18** + **TypeScript** (the component itself is untyped JSX-in-a-`.tsx`).
 - **Tailwind CSS v4** via the `@tailwindcss/vite` plugin — there is **no `tailwind.config`**;
   styling is `@import "tailwindcss"` in [src/index.css](src/index.css) plus inline `style={}` objects.
-- Icons: **Phosphor** (`@phosphor-icons/react`) behind [src/icons.tsx](src/icons.tsx), which keeps the old lucide names
-  (regular by default, bold for + − ✓ and arrows, fill for done states). `src/demo/` (scanner) imports Phosphor directly.
+- Icons: **«Palitos»**, own drawings in [src/icons.tsx](src/icons.tsx) (Yomer, 26 Dec 2026: he didn't like the free Phosphor ones; the package is gone). They come from the logo:
+  straight rounded lines in the text colour and **one plum stroke per icon**, like the slash of the tally; signs (+ − ✓ ✕, arrows) are one colour and thicker; done states are solid.
+  «Contar» and the scan button are the logo itself (`Tally`); `Barcode` is only for «Enseñar un código». The plum is `color-mix` with `currentColor`, so it also shows on plum buttons and over the camera
+  without telling the icon. A new icon = one `make({ l, a })` on the 24 grid; don't add an icon package.
 - No backend, no router, no Redux. Persistence is `localStorage`. The shared summary image is
   drawn by hand on a canvas (`makeInventoryImage`), always in the light theme.
 - Type is **"Editorial"** (Yomer, 29 Nov 2026): **Fraunces** (soft serif, `serif()` helper, `SOFT` 100) for the
@@ -45,7 +47,7 @@ Live at **https://stockito.online**.
 - **Glass while scrolling** (Yomer, 26 Dec 2026, new flow): the list passes under the fixed header instead of being cut below it. `GlassScroll` ([src/cristal.tsx](src/cristal.tsx)) lays the header **over** the scroller, never inside it where
   the scroller touches a screen edge: with the header inside (PR #118, same day) «STOCKITO» looked washed out on Yomer's iPhone. Likely iOS 26's own scroll edge effect; not confirmed, not reproducible in Chromium. `Page` does it for every screen of the flow and `SheetScroll` for Ajustes, Ayuda and Problemas recibidos; also the scanner list, the «Modelo a modelo» sheet and, with `SheetHead` (title stays on top), the machine card, «Añadir a mano» and «¿Qué modelo es?». The blur lives in the `Veil`, never on the header itself. It is transparent at rest and shows over the first 16 px of scroll (Yomer, same day: at rest it was fading «Diciembre» and the top of the first cards).
 - Header (Yomer, 20 Dec, from his reference image; compacted the same day: wordmark and «N/M revisados» share the top row, total 46 px, 26 px chips, shorter sticky bar when zones are off): «N/M revisados» is a pill (green with ✓ when all done), date/saved time and
-  «vs. <día>» are thin-bordered chips (`HEAD_CHIP`, Phosphor calendar/arrows icons), and the review strip fills in plum (`ACCENT`).
+  «vs. <día>» are thin-bordered chips (`HEAD_CHIP`, calendar/arrows icons), and the review strip fills in plum (`ACCENT`).
 - Reviewed models collapse into one line with their total; tap to reopen.
 - «Resumen» never blocks (Yomer, 22 Dec 2026; before, the first tap jumped to the first unreviewed model): it opens at once and,
   if models are missing, shows a soft «Faltan N por revisar · Ver cuáles» row that opens «Revisión». Scanned units don't mark a model as reviewed.
@@ -232,6 +234,8 @@ To ship a change:
   - **Ajustes in the flow** (Yomer, 26 Dec: «Forma de contar» is no longer relevant): only zones and «Tu nombre». «Contar a mano» is always «Modelo a modelo» (`listView`;
     the stored `view` is not changed). «Reiniciar» became «Descartar conteo sin registrar» (`dropLeft`): shown only when there is one, it also empties the scanner's list and, unlike `doReset`, saves nothing to
     the Historial, since the home would show half a count as the stock. Phones without the flow keep the full Ajustes.
+    **One-line rows** (Yomer, 26 Dec: the thin grey subtitles looked like any app): in the flow's Ajustes no row has a subtitle and the name sits on the right. In Ayuda a subtitle stays only where it says
+    something the title doesn't (install, videos), darker and heavier (`SUB`).
     «Ocultar modelos» left too (Yomer, 26 Dec: GESIMO needs every model, zeros included): in the flow no model is hidden, whatever was chosen before (`hiddenNow`; the stored `hidden` is kept for the old app).
     **«Ayuda»** (Yomer, 26 Dec 2026; [src/ayuda/Ayuda.tsx](src/ayuda/Ayuda.tsx), flow only): a row there opens the 20 s video (1.8 MB, downloaded only when tapped, not cached offline: `sw.js` skips it), the four steps and
     the usual problems. **Its texts name the buttons: when the flow changes, change them too.** No contact details (the repo is public).

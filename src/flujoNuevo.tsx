@@ -3,7 +3,7 @@
    un resumen para revisar que acaba en «Registrar», el único guardado, y vuelve a la portada. Lo ven todos salvo quien volvió a la pantalla anterior
    (useNewScreen en demo/pantallaNueva.tsx). Aquí solo hay pantallas: los datos y el guardado siguen en InventarioNespresso. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight, Barcode, CaretLeft, CaretRight, Check, CheckCircle, ClockCounterClockwise, Copy, DotsThree, GearSix, Image as ImageIcon, MagnifyingGlass, Minus, PencilSimple, PlayCircle, Plus, ShareNetwork, Trash, User, WhatsappLogo, X } from "@phosphor-icons/react";
+import { ArrowRight, CaretLeft, CaretRight, Check, CheckCircle, Copy, DotsThree, History, Minus, Pencil, Picture, PlayCircle, Plus, Search, Settings, Share, Tally, Trash, User, WhatsApp, X } from "./icons";
 import { CATEGORIES, DEFAULT_HIDDEN, swatchFor } from "./InventarioNespresso";
 import { MachineIcon } from "./machines";
 import { COLOR_GROUPS, allRows, brandLabel, byModel, byStock, changesBetween, findStock, sameStock, variantsOf, whenLabel } from "./stock";
@@ -133,9 +133,9 @@ const ViewTabs = ({ view, onView }) => (
 const SHARE_TILE = { flex: 1, height: 62, flexDirection: "column", gap: 2, fontSize: 12.5, fontWeight: 600 };
 const ShareTiles = ({ wa, onCopy, copied, onImage, imaged }) => (
   <div className="flex" style={{ gap: 9 }}>
-    <Glass as="a" href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" aria-label="Enviar por WhatsApp" style={SHARE_TILE}><WhatsappLogo size={22} />WhatsApp</Glass>
+    <Glass as="a" href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" aria-label="Enviar por WhatsApp" style={SHARE_TILE}><WhatsApp size={22} />WhatsApp</Glass>
     <Glass onClick={onCopy} style={SHARE_TILE}>{copied ? <Check size={22} color={C.green} /> : <Copy size={22} />}{copied ? "Copiado" : "Copiar"}</Glass>
-    <Glass onClick={onImage} style={SHARE_TILE}>{imaged ? <Check size={22} color={C.green} /> : <ImageIcon size={22} />}Imagen</Glass>
+    <Glass onClick={onImage} style={SHARE_TILE}>{imaged ? <Check size={22} color={C.green} /> : <Picture size={22} />}Imagen</Glass>
   </div>
 );
 
@@ -150,7 +150,7 @@ function ShareButton({ entry, share, onOpen }) {
   useEffect(() => { if (!open) return; onOpen?.(true); return () => onOpen?.(false); }, [open]);
   useEffect(() => { if (!ok) return; const t = setTimeout(() => setOk(""), 2500); return () => clearTimeout(t); }, [ok]);
   return <>
-    <button onClick={() => setOpen(true)} aria-label="Compartir este conteo" className={`linkbtn ${mid}`} style={{ width: 36, height: 36, borderRadius: 99, ...WHITE }}><ShareNetwork size={18} /></button>
+    <button onClick={() => setOpen(true)} aria-label="Compartir este conteo" className={`linkbtn ${mid}`} style={{ width: 36, height: 36, borderRadius: 99, ...WHITE }}><Share size={18} /></button>
     {open && (
       <Bottom label="Compartir" onClose={close}>
         <div className="flex items-center justify-between" style={{ gap: 10 }}>
@@ -275,7 +275,7 @@ function EntryPage({ entry, share, back, onBack, onFix, onDelete, asking, pendin
     <Page label="Conteo registrado" view={view} top={<>
       <div className="flex items-center" style={{ height: 40, gap: 8 }}>
         <Glass onClick={onBack} style={{ marginRight: "auto", gap: 4, height: 40, padding: "0 16px 0 11px", fontSize: 14.5, fontWeight: 600 }}><CaretLeft size={14} weight="bold" /> {back}</Glass>
-        {onFix && !asking && <Glass onClick={onFix} style={{ gap: 6, height: 40, padding: "0 15px 0 12px", fontSize: 14.5, fontWeight: 600 }}><PencilSimple size={16} weight="bold" />Corregir</Glass>}
+        {onFix && !asking && <Glass onClick={onFix} style={{ gap: 6, height: 40, padding: "0 15px 0 12px", fontSize: 14.5, fontWeight: 600 }}><Pencil size={16} weight="bold" />Corregir</Glass>}
         <Glass onClick={onDelete} aria-label={asking ? "Confirmar: eliminar este conteo" : "Eliminar este conteo"} style={{ gap: 6, minWidth: 40, height: 40, padding: asking ? "0 15px 0 12px" : 0, fontSize: 14.5, fontWeight: 650, ...(asking ? { color: "#A3402F" } : {}) }}><Trash size={18} />{asking && "¿Eliminar?"}</Glass>
       </div>
       <div style={{ padding: "4px 4px 2px" }}>
@@ -313,7 +313,7 @@ function Ficha({ r: one, rows, when, onPick, sheet = false }) {
         </div>
       </div>
       <div className="flex items-center" style={{ gap: 9, padding: "12px 16px", borderTop: LINE, fontSize: 15, fontWeight: 500 }}>
-        <ClockCounterClockwise size={18} color={C.muted} />Última actualización<b style={{ marginLeft: "auto", fontWeight: 650, ...num }}>{when}</b>
+        <History size={18} color={C.muted} />Última actualización<b style={{ marginLeft: "auto", fontWeight: 650, ...num }}>{when}</b>
       </div>
     </section>
     {siblings.length > 0 && <>
@@ -378,11 +378,11 @@ export function Home({ entry, share, left, onLeft, onDrop, done, onDone, wa, onC
   const floor = (
     <div className="flex items-center justify-between" style={{ ...CLEAR, height: 68, padding: "0 6px" }}>
       <Rim />
-      {[["Historial", ClockCounterClockwise, onHistory], ["Ajustes", GearSix, onMenu]].map(([label, Icon, run]) => (
+      {[["Historial", History, onHistory], ["Ajustes", Settings, onMenu]].map(([label, Icon, run]) => (
         <button key={label} onClick={run} className="linkbtn flex flex-col items-center justify-center" style={{ position: "relative", width: "32%", height: 60, gap: 2, fontSize: 12.5, fontWeight: 600, color: C.ink }}><Icon size={23} />{label}{news > 0 && run === onMenu && <span role="img" aria-label={`${news} sin mirar`} style={{ position: "absolute", top: 7, left: "calc(50% + 9px)", width: 10, height: 10, borderRadius: 99, background: C.accent, border: "2px solid #fff", boxSizing: "content-box" }} />}</button>
       ))}
       <span style={{ position: "absolute", left: "50%", top: -20, marginLeft: -46 }}>
-        <Glass plum data-splash-target="" onClick={onCount} style={{ width: 92, height: 92, flexDirection: "column", gap: 1, fontSize: 13.5, fontWeight: 650 }}><Barcode size={34} />Contar</Glass>
+        <Glass plum data-splash-target="" onClick={onCount} style={{ width: 92, height: 92, flexDirection: "column", gap: 1, fontSize: 13.5, fontWeight: 650 }}><Tally size={34} />Contar</Glass>
       </span>
     </div>
   );
@@ -395,9 +395,9 @@ export function Home({ entry, share, left, onLeft, onDrop, done, onDone, wa, onC
       </div>
       {done && !asking && (
         <div className="toast done-note flex items-center" style={{ ...CARD, gap: 8, padding: "10px 4px 10px 12px", animationDelay: `0s, ${DONE_MS - 250}ms` }}>
-          <CheckCircle size={26} weight="fill" color={C.green} className="saved-in" style={{ flexShrink: 0 }} />
+          <CheckCircle size={26} color={C.green} className="saved-in" style={{ flexShrink: 0 }} />
           <span role="status" style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 650, whiteSpace: "nowrap" }}>{done}</span>
-          <a href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" aria-label="Enviar por WhatsApp" className="linkbtn flex items-center" style={{ gap: 6, height: 40, padding: "0 12px 0 9px", borderRadius: 99, fontSize: 14, fontWeight: 600, textDecoration: "none", ...WHITE }}><WhatsappLogo size={20} />Enviar</a>
+          <a href={wa.href} onClick={wa.onClick} target="_blank" rel="noopener noreferrer" aria-label="Enviar por WhatsApp" className="linkbtn flex items-center" style={{ gap: 6, height: 40, padding: "0 12px 0 9px", borderRadius: 99, fontSize: 14, fontWeight: 600, textDecoration: "none", ...WHITE }}><WhatsApp size={20} />Enviar</a>
           <button onClick={onDone} aria-label="Cerrar aviso" className={`linkbtn ${mid}`} style={{ width: 36, height: 40, color: C.muted }}><X size={16} /></button>
         </div>
       )}
@@ -427,7 +427,7 @@ export function Home({ entry, share, left, onLeft, onDrop, done, onDone, wa, onC
       )}
       {entry && !gesimo && <>
         <div className="flex items-center" style={{ gap: 9, height: 48, padding: "0 6px 0 16px", borderRadius: 99, ...WHITE }}>
-          <MagnifyingGlass size={20} color={C.muted} style={{ flexShrink: 0 }} />
+          <Search size={20} color={C.muted} style={{ flexShrink: 0 }} />
           <input value={text} onChange={(e) => setText(e.target.value)}
             aria-label="Busca un modelo o un color" placeholder="Busca un modelo o un color" enterKeyHint="search" autoComplete="off" autoCorrect="off"
             onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
@@ -502,7 +502,7 @@ export function Registered({ counts, extras, boxes, total, zones = [], savedAt, 
             <span style={big(20, true)}>{total === 1 ? "máquina" : "máquinas"}</span>
             {savedAt && (
               <span role="status" style={{ marginLeft: "auto", textAlign: "right", fontSize: 14, lineHeight: 1.4, whiteSpace: "nowrap" }}>
-                <span className="flex items-center justify-end" style={{ gap: 5, fontWeight: 650, color: C.green }}><CheckCircle size={17} weight="fill" />Registrado</span>
+                <span className="flex items-center justify-end" style={{ gap: 5, fontWeight: 650, color: C.green }}><CheckCircle size={17} />Registrado</span>
                 <span style={{ color: C.muted, ...num }}>{whenLabel(savedAt)}</span>
               </span>
             )}
@@ -514,7 +514,7 @@ export function Registered({ counts, extras, boxes, total, zones = [], savedAt, 
           <b style={{ marginRight: "auto", fontSize: 15.5, fontWeight: 650, ...num }}>{nModels(groups.filter((g) => g.n).length)}</b>
           {edit
             ? <button onClick={() => { setEdit(false); setSeen({}); }} className="linkbtn flex items-center" style={{ ...pill, padding: "0 16px", ...DARK }}>Listo</button>
-            : <button onClick={() => setEdit(true)} className="linkbtn flex items-center" style={{ ...pill, ...WHITE }}><PencilSimple size={16} weight="bold" />Corregir</button>}
+            : <button onClick={() => setEdit(true)} className="linkbtn flex items-center" style={{ ...pill, ...WHITE }}><Pencil size={16} weight="bold" />Corregir</button>}
           <button onClick={() => setAdding(true)} className="linkbtn flex items-center" style={{ ...pill, ...WHITE }}><Plus size={16} weight="bold" />Añadir</button>
         </div>
       </>} floor={savedAt ? (

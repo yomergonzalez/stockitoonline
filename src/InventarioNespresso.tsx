@@ -12,7 +12,7 @@ import { APP_VERSION, deviceInfo, newDeviceId } from "./telefono";
 import { closeProblem, listProblems, sendProblem } from "./ayuda/avisos";
 import { becomeHome, dropQuery, goHome, nav, query, staysAlive, useBack, useBackLayer } from "./atras";
 import { warmCam } from "./demo/camara";
-import { Help, Inbox, Minus, Plus, RotateCcw, Check, X, Trash2, History, Eye, EyeOff, User, Cloud, CloudOff, ChevronRight, ChevronLeft, ArrowRight, MoreHorizontal, Settings, ListChecks, Split, Calendar, Compare, Barcode, Bookmark, WhatsApp, Copy, Picture } from "./icons";
+import { ArrowRight, Bookmark, Calendar, CaretLeft, CaretRight, Check, Cloud, CloudOff, Compare, Copy, DotsThree, Eye, EyeOff, Help, History, Inbox, ListChecks, Minus, Picture, Plus, Settings, Split, Tally, Trash, Undo, User, WhatsApp, X } from "./icons";
 /* tinta de cristal (Yomer, 20 dic): botones que antes eran negro sólido */
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
 /* revisado = hecho: verde suave; «Revisado · siguiente» = por hacer: cristal blanco (Yomer, 20 dic) */
@@ -2152,7 +2152,7 @@ export default function InventarioNespresso() {
     <div key={id} className="flex items-center" style={{ height: 52, paddingRight: 6 }}>
       {onRemove && (
         <button aria-label={`Quitar ${label}`} onClick={onRemove} className="linkbtn flex items-center justify-center flex-shrink-0" style={{ width: 40, height: 44, color: MUTED }}>
-          <Trash2 size={16} />
+          <Trash size={16} />
         </button>
       )}
       <button aria-label={`Sumar 1 a ${label}`} onClick={onPlus}
@@ -2403,7 +2403,7 @@ export default function InventarioNespresso() {
             {(() => { const all = shownCount > 0 && reviewedCount === shownCount; return (
             <button onClick={() => setShowReview(true)} className="linkbtn st-num rounded-full flex items-center gap-1.5"
               style={{ height: 30, padding: "0 9px 0 11px", fontSize: 13, fontWeight: 600, color: all ? "#2E7A50" : INK, background: all ? "rgba(46,139,87,.12)" : "rgba(255,255,255,.6)", border: `1px solid ${all ? "rgba(46,139,87,.18)" : "rgba(30,26,29,.1)"}` }}>
-              {all && <Check size={13} strokeWidth={3} />}{reviewedCount}/{shownCount} revisados <ChevronRight size={12} />
+              {all && <Check size={13} strokeWidth={3} />}{reviewedCount}/{shownCount} revisados <CaretRight size={12} />
             </button>); })()}
           </div>
           <div className="flex items-baseline gap-2" style={{ marginTop: 10 }}>
@@ -2435,12 +2435,12 @@ export default function InventarioNespresso() {
             {scanAsk && scanAsk.undo ? (
               <div className="flex items-center" style={{ gap: 12 }}>
                 <span style={{ flex: 1, fontSize: 14.5, color: INK }}>{scanAsk.n} {scanAsk.n === 1 ? "caja descartada" : "cajas descartadas"} del escáner</span>
-                <button onClick={undoDiscardScans} className="linkbtn rounded-full flex items-center gap-1.5 flex-shrink-0" style={{ padding: "9px 13px", fontSize: 14, fontWeight: 650, color: INK, background: "rgba(30,26,29,.06)" }}><RotateCcw size={14} /> Deshacer</button>
+                <button onClick={undoDiscardScans} className="linkbtn rounded-full flex items-center gap-1.5 flex-shrink-0" style={{ padding: "9px 13px", fontSize: 14, fontWeight: 650, color: INK, background: "rgba(30,26,29,.06)" }}><Undo size={14} /> Deshacer</button>
               </div>
             ) : (
               <>
                 <div className="flex items-center" style={{ gap: 12 }}>
-                  <span className="flex items-center justify-center flex-shrink-0" style={{ width: 38, height: 38, borderRadius: 12, background: "#FDF3E1", color: "#B7791F" }}><Barcode size={22} /></span>
+                  <span className="flex items-center justify-center flex-shrink-0" style={{ width: 38, height: 38, borderRadius: 12, background: "#FDF3E1", color: "#B7791F" }}><Tally size={22} /></span>
                   <span style={{ flex: 1, minWidth: 0, lineHeight: 1.25 }}>
                     <b style={{ fontWeight: 650, fontSize: 15, color: INK }}>{scanLeft} {scanLeft === 1 ? "caja escaneada" : "cajas escaneadas"} sin sumar</b><br />
                     <span style={{ fontSize: 13, color: MUTED }}>{scanAsk === "confirm" ? "Se borran del escáner. Tu conteo no cambia." : "Siguen en el escáner. No están en este conteo."}</span>
@@ -2450,7 +2450,7 @@ export default function InventarioNespresso() {
                 {scanAsk === "confirm" ? (
                   <div className="flex" style={{ gap: 8, marginTop: 10 }}>
                     <button onClick={() => setScanAsk(null)} className="linkbtn rounded-full" style={{ flex: 1, padding: "10px 12px", fontSize: 14, fontWeight: 600, color: INK, background: "rgba(30,26,29,.06)" }}>Cancelar</button>
-                    <button onClick={discardScans} className="linkbtn rounded-full flex items-center justify-center gap-1.5" style={{ flex: 1.4, padding: "10px 12px", fontSize: 14, fontWeight: 650, color: "#fff", background: "#A23A2A" }}><Trash2 size={14} /> Descartar {scanLeft}</button>
+                    <button onClick={discardScans} className="linkbtn rounded-full flex items-center justify-center gap-1.5" style={{ flex: 1.4, padding: "10px 12px", fontSize: 14, fontWeight: 650, color: "#fff", background: "#A23A2A" }}><Trash size={14} /> Descartar {scanLeft}</button>
                   </div>
                 ) : (
                   <>
@@ -2468,11 +2468,11 @@ export default function InventarioNespresso() {
                             </div>
                           );
                         })}
-                        <a href="./demo/" onClick={viaTap} className="linkbtn rounded-full flex items-center justify-center gap-1.5" style={{ marginTop: 10, padding: "10px 12px", fontSize: 14, fontWeight: 600, color: INK, background: "rgba(30,26,29,.06)" }}><Barcode size={15} /> Seguir escaneando</a>
+                        <a href="./demo/" onClick={viaTap} className="linkbtn rounded-full flex items-center justify-center gap-1.5" style={{ marginTop: 10, padding: "10px 12px", fontSize: 14, fontWeight: 600, color: INK, background: "rgba(30,26,29,.06)" }}><Tally size={15} /> Seguir escaneando</a>
                       </div>
                     )}
                     <div className="flex items-center" style={{ gap: 16, marginTop: 8, marginLeft: 50 }}>
-                      <button onClick={() => setScanOpen((v) => !v)} aria-expanded={scanOpen} className="linkbtn flex items-center gap-1" style={{ fontSize: 13.5, fontWeight: 600, color: INK }}>{scanOpen ? "Ocultar" : "Ver escaneados"} <ChevronRight size={13} style={{ transform: scanOpen ? "rotate(-90deg)" : "rotate(90deg)" }} /></button>
+                      <button onClick={() => setScanOpen((v) => !v)} aria-expanded={scanOpen} className="linkbtn flex items-center gap-1" style={{ fontSize: 13.5, fontWeight: 600, color: INK }}>{scanOpen ? "Ocultar" : "Ver escaneados"} <CaretRight size={13} style={{ transform: scanOpen ? "rotate(-90deg)" : "rotate(90deg)" }} /></button>
                       <button onClick={() => setScanAsk("confirm")} className="linkbtn" style={{ fontSize: 13, color: MUTED, textDecoration: "underline", textUnderlineOffset: 3 }}>Descartar escaneos</button>
                     </div>
                   </>
@@ -2507,7 +2507,7 @@ export default function InventarioNespresso() {
         <div style={{ padding: "0 10px" }}>
         {freshFrom && grandTotal + extrasTotal === 0 && (
           <div role="status" className="flex items-center gap-3" style={{ marginTop: 14, padding: "12px 8px 12px 14px", background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
-            <span className="rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 30, height: 30, background: "var(--st-band)", color: INK }}><RotateCcw size={15} /></span>
+            <span className="rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 30, height: 30, background: "var(--st-band)", color: INK }}><Undo size={15} /></span>
             <span className="flex-1 min-w-0 flex flex-col">
               <span style={{ fontSize: 14.5, fontWeight: 650 }}>Conteo nuevo, empieza en 0</span>
               <span style={{ fontSize: 13, color: MUTED }}>El del {new Date(freshFrom.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} (<span className="st-num">{freshFrom.total}</span> máq.) está en {flow ? "el Historial" : HIST}.</span>
@@ -2537,7 +2537,7 @@ export default function InventarioNespresso() {
                       </span>
                       <span className="flex-1 truncate" style={{ fontSize: 16.5, fontWeight: isReviewed ? 500 : 600 }}>{model.name}</span>
                       <span className="st-num" style={{ fontSize: 19, fontWeight: 600, color: t ? INK : "var(--st-faint)" }}>{t}</span>
-                      <ChevronRight size={17} style={{ color: MUTED, flexShrink: 0 }} />
+                      <CaretRight size={17} style={{ color: MUTED, flexShrink: 0 }} />
                     </button>
                   );
                 })}
@@ -2556,7 +2556,7 @@ export default function InventarioNespresso() {
                     <button onClick={() => toggleCollapsed(cat.id, model.name)} aria-expanded={open}
                       aria-label={`${model.name}: ${t} máquinas. ${open ? "Plegar" : "Abrir"}`}
                       className="linkbtn flex-1 min-w-0 self-stretch flex items-center gap-2 text-left" style={{ background: "transparent", color: INK, paddingLeft: 10 }}>
-                      <ChevronRight size={14} style={{ color: MUTED, transform: open ? "rotate(90deg)" : "none", transition: "transform .15s ease", flexShrink: 0 }} />
+                      <CaretRight size={14} style={{ color: MUTED, transform: open ? "rotate(90deg)" : "none", transition: "transform .15s ease", flexShrink: 0 }} />
                       <span className="truncate" style={{ fontSize: open ? 16 : 15, fontWeight: 650, letterSpacing: "-0.01em" }}>{model.name}</span>
                     </button>
                     <span className="st-num" style={{ fontSize: 19, fontWeight: 600, color: t ? INK : "var(--st-faint)" }}>{t}</span>
@@ -2673,7 +2673,7 @@ export default function InventarioNespresso() {
           {/* escáner para todos; «Registrar modelo» dentro solo para Carlos y Yomer */}
           <a href="./demo/" data-splash-target="" aria-label="Escáner de cajas" className="linkbtn relative rounded-full flex items-center justify-center flex-shrink-0"
             style={{ width: 76, height: 76, marginTop: -24, background: ACCENT, color: "var(--st-on-accent)", boxShadow: "0 0 0 5px rgba(255,255,255,.85), 0 8px 20px rgba(94,39,80,.35)" }}>
-            <Barcode size={34} />
+            <Tally size={34} />
           </a>
           <div className="relative flex" style={{ flex: "1 1 0", minWidth: 0, gap: 6 }}>
             {visibleHistory.length > 0 && (
@@ -2727,7 +2727,7 @@ export default function InventarioNespresso() {
                 <Split size={22} />
                 <span className="flex-1 min-w-0 flex flex-col">
                   <span style={{ fontSize: 16, fontWeight: 600 }}>Separar mostrador y depósito</span>
-                  <span style={{ fontSize: 13, color: MUTED }}>{zonesOn ? "Cuentas cada zona por separado" : "Cuentas todo junto"}</span>
+                  {!flow && <span style={{ fontSize: 13, color: MUTED }}>{zonesOn ? "Cuentas cada zona por separado" : "Cuentas todo junto"}</span>}
                 </span>
                 <Toggle on={zonesOn} />
               </button>
@@ -2738,7 +2738,7 @@ export default function InventarioNespresso() {
                   <span style={{ fontSize: 16, fontWeight: 600 }}>Ocultar modelos</span>
                   <span className="truncate" style={{ fontSize: 13, color: MUTED }}>{hiddenCount ? `${hiddenCount} ${hiddenCount === 1 ? "oculto" : "ocultos"} al contar` : "Los que no tienes en tu tienda"}</span>
                 </span>
-                <ChevronRight size={16} style={{ color: MUTED }} />
+                <CaretRight size={16} style={{ color: MUTED }} />
               </button>}
             </div>
             {!flow && <p style={{ margin: "0 8px", fontSize: 13, color: MUTED }}>Se guardan en este móvil. El resumen de WhatsApp sale siempre con todos los modelos, como en GESIMO.</p>}
@@ -2749,9 +2749,9 @@ export default function InventarioNespresso() {
                   right: visibleHistory.length ? String(visibleHistory.length) : null,
                   onClick: () => { setShowMenu(false); setUndo(null); setShowHistory(true); syncNow(); track("historyOpens"); } },
                 !flow && { icon: <ListChecks size={22} />, title: "Revisión de modelos", right: `${reviewedCount}/${shownCount}`, onClick: () => { setShowMenu(false); setShowReview(true); } },
-                { icon: <User size={22} />, title: "Tu nombre", sub: nick || `Se pide al ${flow ? "registrar" : "guardar"} el primer conteo`, right: nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
-                flow && { icon: <Help size={22} />, title: "Ayuda", sub: "Cómo se cuenta y qué hacer si algo no va", onClick: () => setShowHelp(true) },
-                flow && problems && { icon: <Inbox size={22} />, title: "Problemas recibidos", sub: "Solo lo ves tú", right: String(problems.length), onClick: () => setShowProblems(true) },
+                { icon: <User size={22} />, title: "Tu nombre", sub: flow ? null : nick || "Se pide al guardar el primer conteo", right: flow && nick ? nick : nick ? "Cambiar" : "Poner", onClick: () => { setShowMenu(false); setNickDraft(nick); setShowNick(true); } },
+                flow && { icon: <Help size={22} />, title: "Ayuda", onClick: () => setShowHelp(true) },
+                flow && problems && { icon: <Inbox size={22} />, title: "Problemas recibidos", right: String(problems.length), onClick: () => setShowProblems(true) },
               ].filter(Boolean).map((it, i) => (
                 <button key={it.title} onClick={it.onClick} className="linkbtn flex items-center gap-3.5 text-left"
                   style={{ minHeight: 60, padding: "0 16px", color: INK, background: "transparent", borderTop: i ? "1px solid var(--st-row-line)" : "none" }}>
@@ -2760,15 +2760,15 @@ export default function InventarioNespresso() {
                     <span style={{ fontSize: 16, fontWeight: 600 }}>{it.title}</span>
                     {it.sub && <span className="flex items-center gap-1.5 truncate" style={{ fontSize: 13, color: MUTED }}>{it.sub}</span>}
                   </span>
-                  {it.right && <span className={/^[\d/]+$/.test(it.right) ? "st-num" : ""} style={{ fontSize: 14, fontWeight: 600, color: MUTED }}>{it.right}</span>}
-                  <ChevronRight size={16} style={{ color: MUTED }} />
+                  {it.right && <span className={`truncate${/^[\d/]+$/.test(it.right) ? " st-num" : ""}`} style={{ maxWidth: "45%", fontSize: flow ? 15 : 14, fontWeight: 600, color: MUTED }}>{it.right}</span>}
+                  <CaretRight size={16} style={{ color: MUTED }} />
                 </button>
               ))}
             </div>
             {(!flow || (left && !left.fix)) && <div className="flex flex-col overflow-hidden" style={{ background: SURFACE, borderRadius: 12, boxShadow: "var(--st-shadow)" }}>
               <button onClick={() => { setShowMenu(false); setShowReset(true); }} className="linkbtn w-full flex items-center gap-3.5 text-left"
                 style={{ minHeight: 56, padding: "0 16px", color: "var(--st-danger)", background: "transparent" }}>
-                {flow ? <Trash2 size={22} /> : <RotateCcw size={22} />}<span style={{ fontSize: 16, fontWeight: 600 }}>{flow ? "Descartar conteo sin registrar" : "Reiniciar conteo"}</span>
+                {flow ? <Trash size={22} /> : <Undo size={22} />}<span style={{ fontSize: 16, fontWeight: 600 }}>{flow ? "Descartar conteo sin registrar" : "Reiniciar conteo"}</span>
               </button>
             </div>}
           </SheetScroll>
@@ -2924,7 +2924,7 @@ export default function InventarioNespresso() {
                           <span className="truncate" style={{ fontSize: 16, fontWeight: 600 }}>{m.name}</span>
                           <span style={{ fontSize: 13, color: MUTED }}>{cat.name} · <span className="st-num">{modelTotal(cat.id, m)}</span> contadas</span>
                         </span>
-                        <span className="flex items-center gap-1 flex-shrink-0" style={{ fontSize: 14, fontWeight: 600 }}>Ir a contar <ChevronRight size={17} style={{ color: MUTED }} /></span>
+                        <span className="flex items-center gap-1 flex-shrink-0" style={{ fontSize: 14, fontWeight: 600 }}>Ir a contar <CaretRight size={17} style={{ color: MUTED }} /></span>
                       </button>
                     ))}
                   </div>
@@ -2940,7 +2940,7 @@ export default function InventarioNespresso() {
                         <span className="rounded-full flex items-center justify-center flex-shrink-0" style={{ width: 20, height: 20, ...DONE_DOT, color: SURFACE }}><Check size={12} strokeWidth={3.2} /></span>
                         <span className="flex-1 truncate" style={{ fontSize: 15 }}>{m.name}</span>
                         <span className="st-num" style={{ fontSize: 15, fontWeight: 600 }}>{modelTotal(cat.id, m)}</span>
-                        <ChevronRight size={17} style={{ color: MUTED, flexShrink: 0 }} />
+                        <CaretRight size={17} style={{ color: MUTED, flexShrink: 0 }} />
                       </button>
                     ))}
                   </div>
@@ -2979,7 +2979,7 @@ export default function InventarioNespresso() {
                   style={{ minHeight: 44, padding: "0 14px 0 16px", fontSize: 14, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}>
                   <span aria-hidden="true" className="rounded-full flex-shrink-0" style={{ width: 7, height: 7, background: "var(--st-warn)" }} />
                   <span className="flex-1 min-w-0 truncate">{missing === 1 ? "Falta 1" : `Faltan ${missing}`} {bothZones ? `en ${zoneName(zone)}` : "por revisar"}</span>
-                  <span className="flex items-center gap-1 flex-shrink-0" style={{ fontWeight: 700 }}>{missing === 1 ? "Ver cuál" : "Ver cuáles"} <ChevronRight size={15} style={{ color: MUTED }} /></span>
+                  <span className="flex items-center gap-1 flex-shrink-0" style={{ fontWeight: 700 }}>{missing === 1 ? "Ver cuál" : "Ver cuáles"} <CaretRight size={15} style={{ color: MUTED }} /></span>
                 </button>
               )}
               <div className="flex items-baseline gap-2.5">
@@ -3045,7 +3045,7 @@ export default function InventarioNespresso() {
                     <span style={{ fontSize: 17, fontWeight: 650, lineHeight: 1.2 }}>Conteo guardado</span>
                     <span className="st-num truncate" style={{ fontSize: 13, color: MUTED }}>Hoy, {fmtTime(lastEntry.at)} · Ver guardados</span>
                   </span>
-                  <ChevronRight size={17} style={{ color: MUTED, flexShrink: 0 }} />
+                  <CaretRight size={17} style={{ color: MUTED, flexShrink: 0 }} />
                 </button>
               ) : (
                 <button onClick={withName(() => saveToHistory("guardar"))} aria-label="Guardar conteo"
@@ -3094,7 +3094,7 @@ export default function InventarioNespresso() {
                 <div className="flex-shrink-0 flex flex-col gap-3" style={{ padding: "8px 16px 14px" }}>
                   <div className="flex items-center gap-2.5">
                     <button onClick={() => setOpenEntry(null)} aria-label={`Volver a ${HIST}`} className="linkbtn rounded-full flex items-center justify-center flex-shrink-0"
-                      style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><ChevronLeft size={20} /></button>
+                      style={{ width: 44, height: 44, border: `1px solid ${LINE}`, background: SURFACE, color: INK }}><CaretLeft size={20} /></button>
                     <div className="flex-1 min-w-0 flex flex-col">
                       <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", color: MUTED }}>CONTEO GUARDADO</span>
                       <span className="truncate" style={{ fontSize: 17, fontWeight: 650 }}>{fmtDateTime(entry.at)}</span>
@@ -3126,7 +3126,7 @@ export default function InventarioNespresso() {
                 <div className="flex-shrink-0 flex flex-col gap-2.5" style={{ padding: "12px 16px", paddingBottom: `calc(16px + ${SAFE_BOTTOM})`, borderTop: `1px solid ${LINE}` }}>
                   <button onClick={() => askOrDelete(entry.id, () => setOpenEntry(null))} className="linkbtn w-full flex items-center justify-center gap-2"
                     style={{ ...dangerBtn, height: 48, fontSize: 15, ...(confirmDel === entry.id ? { borderWidth: 2, fontWeight: 700 } : {}) }}>
-                    <Trash2 size={17} /> {confirmDel === entry.id ? "¿Seguro? Toca otra vez para eliminar" : "Eliminar este conteo"}
+                    <Trash size={17} /> {confirmDel === entry.id ? "¿Seguro? Toca otra vez para eliminar" : "Eliminar este conteo"}
                   </button>
                 </div>
               </>
@@ -3183,12 +3183,12 @@ export default function InventarioNespresso() {
                           <button aria-label={`Confirmar: eliminar el conteo del ${fmtDateTime(h.at)}`} onClick={() => askOrDelete(h.id)}
                             className="linkbtn rounded-full flex items-center gap-1.5 flex-shrink-0 self-center"
                             style={{ height: 38, padding: "0 12px", marginRight: 6, border: "1.5px solid var(--st-danger)", color: "var(--st-danger)", background: "transparent", fontSize: 13.5, fontWeight: 700 }}>
-                            <Trash2 size={15} /> ¿Eliminar?
+                            <Trash size={15} /> ¿Eliminar?
                           </button>
                         ) : (
                           <button aria-label={`Eliminar conteo del ${fmtDateTime(h.at)}`} onClick={() => askOrDelete(h.id)}
                             className="linkbtn flex items-center justify-center flex-shrink-0" style={{ width: 48, color: MUTED, background: "transparent" }}>
-                            <Trash2 size={18} />
+                            <Trash size={18} />
                           </button>
                         )}
                       </div>

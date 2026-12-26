@@ -2,7 +2,7 @@
 /* Ayuda (Yomer, 26 dic 2026): se abre desde Ajustes, solo en el flujo nuevo. El vídeo, los cuatro pasos y las dudas habituales.
    Si cambia un botón o un paso del flujo, hay que cambiar también lo que se dice aquí. */
 import { useState } from "react";
-import { CaretDown, ChatCircleText, CheckCircle, DeviceMobile, Play, ShareNetwork } from "@phosphor-icons/react";
+import { CaretDown, ChatText, CheckCircle, Phone, Play, Share } from "../icons";
 import { MAX_TEXT, infoLine } from "./avisos";
 import video from "./como-se-cuenta.mp4";
 import poster from "./portada.webp";
@@ -12,6 +12,8 @@ import chromeVideo from "./instalar-chrome.mp4";
 import chromePoster from "./portada-chrome.webp";
 
 const INK = "#1E1A1D", MUTED = "#625A60", ACCENT = "#5E2750", LINE = "1px solid rgba(30,26,29,.07)";
+// el subtítulo solo donde dice algo que el título no dice, y con cuerpo (Yomer, 26 dic 2026: fino y gris parecía el de cualquier app)
+const SUB = { fontSize: 14, lineHeight: 1.4, fontWeight: 500, color: "#453D43" };
 const CARD = { background: "#fff", borderRadius: 12, boxShadow: "var(--st-shadow)", overflow: "hidden" };
 
 const steps = (zones) => [
@@ -59,11 +61,11 @@ export function Video({ src, poster, title, sub, label }) {
     <button onClick={() => { setFailed(false); setOpen(true); }} className="linkbtn flex items-center text-left w-full" style={{ ...CARD, gap: 16, padding: 10, color: INK }}>
       <span className="relative flex-shrink-0 flex items-center justify-center" style={{ width: 84, height: 112, borderRadius: 8, overflow: "hidden", background: ACCENT }}>
         <img src={poster} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
-        <span className="flex items-center justify-center" style={{ position: "relative", width: 44, height: 44, borderRadius: 99, background: ACCENT, color: "#fff", boxShadow: "0 3px 10px rgba(20,12,18,.35)" }}><Play size={20} weight="fill" /></span>
+        <span className="flex items-center justify-center" style={{ position: "relative", width: 44, height: 44, borderRadius: 99, background: ACCENT, color: "#fff", boxShadow: "0 3px 10px rgba(20,12,18,.35)" }}><Play size={20} /></span>
       </span>
       <span className="flex flex-col min-w-0" style={{ gap: 3 }}>
         <span style={{ fontSize: 17, fontWeight: 650 }}>{title}</span>
-        <span role={failed ? "alert" : undefined} style={{ fontSize: 14, color: MUTED }}>{failed ? "No se pudo cargar. Mira si tienes conexión y toca otra vez." : sub}</span>
+        <span role={failed ? "alert" : undefined} style={SUB}>{failed ? "No se pudo cargar. Mira si tienes conexión y toca otra vez." : sub}</span>
       </span>
     </button>
   );
@@ -100,11 +102,11 @@ export function Compartir({ row = false }) {
     try { await navigator.clipboard.writeText(INSTALL_URL); setState("copied"); } catch (e) { setState("failed"); }
   };
   return (
-    <button onClick={share} className="linkbtn w-full flex items-center text-left" style={{ ...(row ? { background: "transparent", borderTop: LINE } : CARD), gap: 14, padding: "13px 16px", color: INK }}>
-      <ShareNetwork size={26} style={{ color: ACCENT, flexShrink: 0 }} />
+    <button onClick={share} className="linkbtn w-full flex items-center text-left" style={{ ...(row ? { background: "transparent", borderTop: LINE } : CARD), gap: 14, minHeight: 56, padding: "13px 16px", color: INK }}>
+      <Share size={26} style={{ color: ACCENT, flexShrink: 0 }} />
       <span className="flex flex-col flex-1 min-w-0" style={{ gap: 2 }}>
         <span style={{ fontSize: 16, fontWeight: 650 }}>Comparte Stockito</span>
-        <span role={state ? "status" : undefined} style={{ fontSize: 14, lineHeight: 1.4, color: MUTED, overflowWrap: "anywhere", userSelect: "text", WebkitUserSelect: "text" }}>{state === "copied" ? "Enlace copiado. Pégalo donde quieras." : state === "failed" ? INSTALL_URL : "Envía el enlace para instalarla"}</span>
+        {state && <span role="status" style={{ ...SUB, overflowWrap: "anywhere", userSelect: "text", WebkitUserSelect: "text" }}>{state === "copied" ? "Enlace copiado. Pégalo donde quieras." : INSTALL_URL}</span>}
       </span>
     </button>
   );
@@ -118,10 +120,10 @@ export function Instalar({ os, installed = false, open: start = false }) {
   return <>
     <div style={CARD}>
       <button onClick={() => setOpen(!open)} aria-expanded={open} className="linkbtn w-full flex items-center text-left" style={{ gap: 14, padding: "13px 16px", color: INK, background: "transparent" }}>
-        <DeviceMobile size={26} style={{ color: ACCENT, flexShrink: 0 }} />
+        <Phone size={26} style={{ color: ACCENT, flexShrink: 0 }} />
         <span className="flex flex-col flex-1 min-w-0" style={{ gap: 2 }}>
           <span style={{ fontSize: 16, fontWeight: 650 }}>Instala Stockito en el móvil</span>
-          <span style={{ fontSize: 14, lineHeight: 1.4, color: MUTED }}>{installed ? "Los pasos, para otro móvil" : os === "ios" ? "Mejor antes de contar" : "Se abre desde su icono, como una app"}</span>
+          <span style={SUB}>{installed ? "Los pasos, para otro móvil" : os === "ios" ? "Mejor antes de contar" : "Se abre desde su icono, como una app"}</span>
         </span>
         <CaretDown size={16} weight="bold" style={{ flexShrink: 0, color: MUTED, transform: open ? "rotate(180deg)" : "none", transition: "transform .15s ease" }} />
       </button>
@@ -159,8 +161,8 @@ function Problem({ info, nick, onSend }) {
     catch (e) { setState(e?.status === 429 ? "many" : "error"); }
   };
   if (!open) return <>
-    {state === "sent" && <p role="status" className="flex items-center" style={{ ...CARD, margin: 0, gap: 10, padding: "14px 16px", fontSize: 15, fontWeight: 600, color: INK }}><CheckCircle size={22} weight="fill" style={{ color: "#2E6B3C", flexShrink: 0 }} />Enviado. ¡Gracias por contarlo!</p>}
-    <button onClick={() => { setState(""); setOpen(true); }} className="linkbtn w-full flex items-center justify-center" style={{ ...CARD, minHeight: 52, gap: 10, fontSize: 16, fontWeight: 650, color: ACCENT }}><ChatCircleText size={22} />{state === "sent" ? "Contar otro problema" : "Cuéntanos un problema"}</button>
+    {state === "sent" && <p role="status" className="flex items-center" style={{ ...CARD, margin: 0, gap: 10, padding: "14px 16px", fontSize: 15, fontWeight: 600, color: INK }}><CheckCircle size={22} style={{ color: "#2E6B3C", flexShrink: 0 }} />Enviado. ¡Gracias por contarlo!</p>}
+    <button onClick={() => { setState(""); setOpen(true); }} className="linkbtn w-full flex items-center justify-center" style={{ ...CARD, minHeight: 52, gap: 10, fontSize: 16, fontWeight: 650, color: ACCENT }}><ChatText size={22} />{state === "sent" ? "Contar otro problema" : "Cuéntanos un problema"}</button>
   </>;
   return (
     <div className="flex flex-col" style={{ ...CARD, padding: 16, gap: 12 }}>

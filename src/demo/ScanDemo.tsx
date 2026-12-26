@@ -7,11 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 import zbarUrl from "@undecaf/zbar-wasm/dist/zbar.wasm?url";
-import {
-  Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, ArrowRight, Minus, CaretLeft, CaretRight, PencilSimple,
-  SpeakerHigh, SpeakerSlash, Plus, DotsThree,
-  ListNumbers,
-} from "@phosphor-icons/react";
+import { ArrowRight, Barcode, CaretDown, CaretLeft, CaretRight, Check, Copy, DotsThree, Flashlight, Keyboard, ListNumbers, Minus, Pencil, Plus, SpeakerHigh, SpeakerSlash, Tally, Trash, Undo, X } from "../icons";
 import { CATEGORIES, BRANDS, swatchFor, TallyMark, REGISTRAR_DEVICES, REGISTRAR_KEY, shortHash } from "../InventarioNespresso";
 import { MachineIcon, MACHINE_CSS, preloadMachines } from "../machines";
 import { setUpdateBusy, updateWhenFree } from "../autoUpdate";
@@ -1111,7 +1107,7 @@ export default function ScanDemo() {
               </div>
             </div>
             <div className="flex" style={{ gap: 8, marginTop: 12 }}>
-              <button onClick={() => { const { code } = known; setKnown(null); forget(code, true); setUnknown(code); }} className="flex items-center justify-center" style={{ flex: 1, gap: 6, height: 46, borderRadius: 999, fontSize: 15, fontWeight: 600, color: C.ink, ...WHITE_GLASS }}><PencilSimple size={16} weight="bold" /> Corregir</button>
+              <button onClick={() => { const { code } = known; setKnown(null); forget(code, true); setUnknown(code); }} className="flex items-center justify-center" style={{ flex: 1, gap: 6, height: 46, borderRadius: 999, fontSize: 15, fontWeight: 600, color: C.ink, ...WHITE_GLASS }}><Pencil size={16} weight="bold" /> Corregir</button>
               <button onClick={() => setKnown(null)} className="flex items-center justify-center" style={{ flex: 1, height: 46, borderRadius: 999, fontSize: 15, fontWeight: 600, color: "#fff", ...INK_GLASS }}>Listo</button>
             </div>
           </div>
@@ -1123,7 +1119,7 @@ export default function ScanDemo() {
           <div role="status" className="sd-in flex items-center" style={{ gap: 12, color: "#fff", borderRadius: 999, padding: "8px 8px 8px 18px", fontSize: 15, fontWeight: 500, ...INK_GLASS }}>
             <span>{toast.text}</span>
             {toast.action ? <button onClick={() => { const a = toast.action; setToast(null); a.run(); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}>{(() => { const I = toast.action.icon || PencilSimple; return <I size={14} weight="bold" />; })()} {toast.action.label}</button>
-              : toast.undo ? <button onClick={() => { toast.undo(); setToast(null); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}><ArrowCounterClockwise size={14} weight="bold" /> Deshacer</button> : <span style={{ width: 8 }} />}
+              : toast.undo ? <button onClick={() => { toast.undo(); setToast(null); }} className="flex items-center" style={{ gap: 5, background: "rgba(255,255,255,.92)", color: C.ink, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600 }}><Undo size={14} weight="bold" /> Deshacer</button> : <span style={{ width: 8 }} />}
           </div>
         </div>
       )}
@@ -1204,21 +1200,21 @@ export default function ScanDemo() {
                 <div className="absolute flex" style={{ top: 8, right: 10, gap: 6 }}>
                   {hasTorch && <button onClick={cycleTorch} aria-label={`Linterna: ${{ auto: "automática, se enciende si está oscuro", fija: "siempre encendida", no: "apagada" }[torchMode]}. Tocar para cambiar`} className="flex items-center"
                     style={{ height: 34, gap: 5, padding: "0 11px 0 9px", borderRadius: 999, fontSize: 13, fontWeight: 600, ...(torchMode === "fija" ? { color: C.ink, background: "#FFE9A8" } : { color: "#fff", ...DARK_GLASS }) }}>
-                    <Flashlight size={16} weight={torchMode === "fija" ? "fill" : "regular"} style={{ opacity: torchMode === "no" ? 0.5 : 1 }} /> {{ auto: "Auto", fija: "Siempre", no: "Apagada" }[torchMode]}</button>}
+                    <Flashlight size={16} weight={torchMode === "fija" ? "bold" : "regular"} style={{ opacity: torchMode === "no" ? 0.5 : 1 }} /> {{ auto: "Auto", fija: "Siempre", no: "Apagada" }[torchMode]}</button>}
                   <button onClick={toggleSound} aria-label={sound ? "Sonido activado, suena también en silencio. Tocar para quitarlo" : "Sonido quitado. Tocar para activarlo"} aria-pressed={sound} className={round} style={{ width: 34, height: 34, borderRadius: 999, color: "#fff", ...DARK_GLASS }}>
                     {sound ? <SpeakerHigh size={16} /> : <SpeakerSlash size={16} style={{ opacity: 0.6 }} />}</button>
                 </div>
                 {/* toda la franja de abajo lee al pulsar, no solo el círculo: llega igual el pulgar de un zurdo que el de un diestro */}
                 <div {...holdProps} className="absolute left-0 right-0 bottom-0 flex justify-center" style={{ height: camBox.cardBottom + 4, paddingTop: 12, touchAction: "none", cursor: "pointer", WebkitTouchCallout: "none" }}>
-                  <Lens plum size={camBox.d} pressed={armed} tabIndex={-1} aria-label="Mantén pulsado para leer" aria-pressed={armed}><Barcode size={42} weight={armed ? "bold" : "regular"} /></Lens>
+                  <Lens plum size={camBox.d} pressed={armed} tabIndex={-1} aria-label="Mantén pulsado para leer" aria-pressed={armed}><Tally size={42} weight={armed ? "bold" : undefined} /></Lens>
                   <span className="absolute left-0 right-0 text-center" style={{ bottom: camBox.bottom > 34 ? 14 : 8, fontSize: 13, fontWeight: 600, color: "#fff", textShadow: "0 1px 5px rgba(0,0,0,.6)" }}>{armed ? "Leyendo…" : "Mantén pulsado"}{zonal && !registering && ` · ${zoneLabel}`}</span>
                 </div>
                 <Lens dark size={54} onClick={() => (registering ? setTyping(true) : setAdding(true))} aria-label={registering ? "Escribir código" : "Añadir a mano"} style={{ position: "absolute", left: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><Keyboard size={23} /></Lens>
-                {!registering && <Lens dark size={54} onClick={undoLast} disabled={!last} aria-label={last?.n > 1 ? `Deshacer las últimas ${last.n} cajas` : "Deshacer la última caja"} style={{ position: "absolute", right: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><ArrowCounterClockwise size={23} style={{ opacity: last ? 1 : 0.45 }} /></Lens>}
+                {!registering && <Lens dark size={54} onClick={undoLast} disabled={!last} aria-label={last?.n > 1 ? `Deshacer las últimas ${last.n} cajas` : "Deshacer la última caja"} style={{ position: "absolute", right: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><Undo size={23} style={{ opacity: last ? 1 : 0.45 }} /></Lens>}
               </>}
               {cam !== "on" && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: 20, gap: 12 }}>
-                  <div className={round} style={{ width: 52, height: 52, borderRadius: 999, background: C.accentSoft, color: C.accent }}><Barcode size={28} /></div>
+                  <div className={round} style={{ width: 52, height: 52, borderRadius: 999, background: C.accentSoft, color: C.accent }}><Tally size={28} /></div>
                   <p style={{ fontSize: 14.5, maxWidth: 300, color: C.muted, lineHeight: 1.4 }}>{cam === "error" ? camErr : registering ? "Escanea una caja y elige qué modelo y color es. No suma nada al conteo." : "Escanea cada caja y suma una al modelo y color que toque."}</p>
                   <button onClick={startCam} disabled={cam === "starting"} style={{ background: C.accent, color: "#fff", borderRadius: 999, padding: "12px 24px", fontWeight: 600, fontSize: 15 }}>{cam === "starting" ? "Abriendo cámara…" : cam === "error" ? "Probar otra vez" : "Abrir cámara"}</button>
                   <button onClick={() => (registering ? setTyping(true) : setAdding(true))} className="flex items-center" style={{ gap: 6, fontSize: 14, color: C.muted, padding: 4 }}><Keyboard size={16} /> {registering ? "Escribir código" : "Añadir a mano"}</button>
@@ -1243,7 +1239,7 @@ export default function ScanDemo() {
             {total > 0 && <button className="flex items-center" style={item} onClick={copy}>{copied ? <Check size={20} /> : <Copy size={20} />} {copied ? "Copiado" : "Copiar la lista"}</button>}
             {total > 0 && <button className="flex items-center" style={{ ...item, color: C.danger }} onClick={() => { setMenu(false); setDiscarding("stay"); }}><Trash size={20} /> Descartar escaneos</button>}
             {hardOk && lensChoice && <button className="flex items-center" style={item} onClick={toggleLens}><Flashlight size={20} /> {lens === "auto" ? "Lente: automática" : "Lente: principal (1×)"}</button>}
-            {canSwitch && <button className="flex items-center" style={item} onClick={() => setScreen("antigua")}><ArrowCounterClockwise size={20} /> Volver a la pantalla anterior</button>}
+            {canSwitch && <button className="flex items-center" style={item} onClick={() => setScreen("antigua")}><Undo size={20} /> Volver a la pantalla anterior</button>}
             {adminSections}
           </BottomSheet>
         )}
@@ -1329,7 +1325,7 @@ export default function ScanDemo() {
                 {hasTorch && (
                   <button onClick={cycleTorch} aria-label={`Linterna: ${{ auto: "automática, se enciende si está oscuro", fija: "siempre encendida", no: "apagada" }[torchMode]}. Tocar para cambiar`} className="flex items-center justify-center"
                     style={{ height: 40, gap: 5, padding: "0 12px 0 10px", borderRadius: 999, fontSize: 13, fontWeight: 600, color: torchMode === "fija" ? C.ink : "#fff", ...(torchMode === "fija" ? { background: "#FFE9A8" } : DARK_GLASS) }}>
-                    <Flashlight size={18} weight={torchMode === "fija" ? "fill" : "regular"} style={{ opacity: torchMode === "no" ? 0.5 : 1 }} />
+                    <Flashlight size={18} weight={torchMode === "fija" ? "bold" : "regular"} style={{ opacity: torchMode === "no" ? 0.5 : 1 }} />
                     {{ auto: "Auto", fija: "Siempre", no: "Apagada" }[torchMode]}
                   </button>
                 )}
@@ -1353,7 +1349,7 @@ export default function ScanDemo() {
           )}
           {cam !== "on" && (
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: 20, gap: 12, color: C.ink }}>
-              <div className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, background: C.accentSoft, color: C.accent }}><Barcode size={28} /></div>
+              <div className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, background: C.accentSoft, color: C.accent }}><Tally size={28} /></div>
               {cam === "error" ? <p style={{ fontSize: 14, maxWidth: 300, color: C.muted }}>{camErr}</p>
                 : <p style={{ fontSize: 14.5, maxWidth: 280, color: C.muted, lineHeight: 1.4 }}>{registering ? "Escanea una caja y elige qué modelo y color es. No suma nada al conteo." : "Escanea cada caja y suma una al modelo y color que toque."}</p>}
               <button onClick={startCam} disabled={cam === "starting"} style={{ background: C.accent, color: "#fff", borderRadius: 999, padding: "12px 24px", fontWeight: 600, fontSize: 15, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.3)" }}>
@@ -1382,13 +1378,13 @@ export default function ScanDemo() {
                 className={`flex items-center justify-center ${armed ? "sd-ring" : ""}`}
                 style={{ width: 84, height: 84, borderRadius: 999, background: "#fff", padding: 5, boxShadow: "0 4px 16px rgba(30,26,29,.18)", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
                 <span className="flex items-center justify-center w-full h-full" style={{ borderRadius: 999, background: armed ? "#3F1A36" : C.accent, color: "#fff", transform: armed ? "scale(.9)" : "none", transition: "transform .1s, background .1s", boxShadow: "inset 0 1px 0 rgba(255,255,255,.25)" }}>
-                  <Barcode size={32} weight={armed ? "bold" : "regular"} />
+                  <Tally size={32} weight={armed ? "bold" : undefined} />
                 </span>
               </button>
               <span style={{ fontSize: 12.5, fontWeight: 600, color: armed ? C.accent : C.muted }}>{armed ? "Suelta para parar" : "Mantén pulsado"}</span>
             </div>
             <button onClick={undoLast} disabled={!last || registering} aria-label={last?.n > 1 ? `Deshacer las últimas ${last.n} cajas` : "Deshacer la última caja"}
-              className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: last && !registering ? C.ink : "#B8B0B5", visibility: registering ? "hidden" : "visible", ...WHITE_GLASS }}><ArrowCounterClockwise size={22} /></button>
+              className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, color: last && !registering ? C.ink : "#B8B0B5", visibility: registering ? "hidden" : "visible", ...WHITE_GLASS }}><Undo size={22} /></button>
           </div>
         )}
         {/* sin «Última: …» (Yomer, 22 dic): la última ya va la primera de la lista, resaltada */}
