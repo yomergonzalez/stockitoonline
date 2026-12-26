@@ -7,7 +7,7 @@ import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 import zbarUrl from "@undecaf/zbar-wasm/dist/zbar.wasm?url";
 import {
-  Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, Storefront, Package, ArrowRight, Minus, CaretLeft, CaretRight, PencilSimple,
+  Barcode, Flashlight, X, ArrowCounterClockwise, Keyboard, Copy, Check, CaretDown, Trash, ArrowRight, Minus, CaretLeft, CaretRight, PencilSimple,
   SpeakerHigh, SpeakerSlash, Plus, DotsThree,
   ListNumbers,
 } from "@phosphor-icons/react";
@@ -24,8 +24,9 @@ import { loadZbar, readZbar } from "./zbar";
 import { AddSheet } from "../flujoNuevo";
 import { BACK_TO_SCAN, backToScan, openZone } from "../stock";
 import { boxesToCount, bumpBox, catalogOf, fitBoxes, sameBoxes, splitBoxes } from "../boxColors";
+import { assignRest, bumpZone, fitScan, moveZone, noZones, otherZone, restOf, zonesToCount } from "./zonas";
 import { goHome, nav, useBack, useBackLayer } from "../atras";
-import { Lens, ScanList, setScreen, useCamLayout, useNewScreen } from "./pantallaNueva";
+import { Lens, ScanList, ZONES, setScreen, useCamLayout, useNewScreen } from "./pantallaNueva";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
 const ZX = { locateFile: (p, prefix) => (p.endsWith(".wasm") ? wasmUrl : prefix + p) };
@@ -37,6 +38,8 @@ setTimeout(warmReader, 300);
 
 const TALLY_KEY = "scan-demo-conteo";
 const BOXES_KEY = "scan-demo-colores"; // color de las cajas de Pixie escaneadas (ver boxColors.ts)
+const ZONES_KEY = "scan-demo-zonas"; // de esas cajas, cuántas son de cada zona (ver zonas.ts)
+const ZONE_KEY = "scan-demo-zona"; // zona que se está escaneando
 const CODES_KEY = "scan-demo-codigos"; // aprendidos en este móvil
 const SHARED_KEY = "scan-demo-compartidos"; // copia de la lista de todos (Cloudflare; sirve sin red)
 const MODE_KEY = "scan-demo-modo"; // "contar" | "registrar"
@@ -77,7 +80,6 @@ const GLASS_CARD = { background: "rgba(255,255,255,.62)", WebkitBackdropFilter: 
 const INK_GLASS = { background: "rgba(30,26,29,.88)", WebkitBackdropFilter: "blur(12px) saturate(180%)", backdropFilter: "blur(12px) saturate(180%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px rgba(30,26,29,.12)" };
 const DARK_GLASS = { background: "rgba(20,17,20,.45)", WebkitBackdropFilter: "blur(10px) saturate(160%)", backdropFilter: "blur(10px) saturate(160%)", border: "1px solid rgba(255,255,255,.18)" };
 const WHITE_GLASS = { background: "rgba(255,255,255,.86)", WebkitBackdropFilter: "blur(16px) saturate(180%)", backdropFilter: "blur(16px) saturate(180%)", border: "1px solid rgba(255,255,255,.9)", boxShadow: "inset 0 1px 0 #fff, 0 1px 4px rgba(30,26,29,.10)" };
-const ZONES = [["fuera", "Mostrador", "Fuera del POS", Storefront], ["dentro", "Depósito", "Dentro, almacén", Package]];
 
 // recuadro de lectura, en fracción del visor (solo se lee lo que hay dentro)
 // recuadro alargado como un código de barras y casi de lado a lado (Yomer, 21 dic: con el recuadro pequeño Carlos se
@@ -198,12 +200,23 @@ function Dot({ name, size = 14 }) {
 
 const brandLabel = (id) => BRANDS.find((b) => b.id === id)?.label || id;
 
+const readZones = () => fitScan(load(ZONES_KEY, null), load(TALLY_KEY, {}), load(BOXES_KEY, {}));
+const zonesSetting = () => (load("conteo-ajustes", {}) || {}).zones !== false;
+/* zona al abrir: con cajas en la lista, la que estaba puesta; si no, la del conteo a medias; en un conteo nuevo, Mostrador (quien
+   ayer acabó en Depósito no debe empezar hoy ahí sin darse cuenta) */
+const startZone = () => {
+  const stored = load("conteo-actual", null);
+  const z = tallyTotal(load(TALLY_KEY, {})) ? load(ZONE_KEY, "fuera") : countSoFar(stored, load("conteo-historial", [])) ? stored.zone : "fuera";
+  return z === "dentro" ? "dentro" : "fuera";
+};
+
 /* al volver del resumen sin registrar, sus máquinas vuelven a esta lista (ver backToScan) */
 const takeBack = () => {
   try {
     const stored = sessionStorage.getItem(BACK_TO_SCAN) && load("conteo-actual", null);
     sessionStorage.removeItem(BACK_TO_SCAN);
     if (!stored?.counts) return;
+    localStorage.setItem(ZONES_KEY, JSON.stringify(readZones())); // antes de sumar: lo que vuelve no trae zona
     const b = backToScan(stored, load(TALLY_KEY, {}), load("conteo-uso", {}), load(BOXES_KEY, {}));
     localStorage.setItem(TALLY_KEY, JSON.stringify(b.tally));
     localStorage.setItem(BOXES_KEY, JSON.stringify(b.boxes));
@@ -227,8 +240,12 @@ export default function ScanDemo() {
   const codes = mergeCodes({}, shared, local, removed, pending);
   const [tally, setTally] = useState(() => { takeBack(); return load(TALLY_KEY, {}); });
   const [boxes, setBoxes] = useState(() => load(BOXES_KEY, {}));
+  // con «Separar mostrador y depósito», la zona se elige antes de leer y va con cada caja (Yomer, 26 dic)
+  const zonesOn = zonesSetting(), zonal = nueva && zonesOn;
+  const [zones, setZones] = useState(readZones);
+  const [zone, setZone] = useState(startZone);
   useEffect(() => {
-    const f = (e) => { if (e.persisted) { takeBack(); setTally(load(TALLY_KEY, {})); setBoxes(load(BOXES_KEY, {})); setLast(null); } };
+    const f = (e) => { if (e.persisted) { takeBack(); setTally(load(TALLY_KEY, {})); setBoxes(load(BOXES_KEY, {})); setZones(readZones()); setZone(startZone()); setLast(null); } };
     window.addEventListener("pageshow", f);
     return () => window.removeEventListener("pageshow", f);
   }, []);
@@ -382,6 +399,8 @@ export default function ScanDemo() {
   useEffect(() => { localStorage.setItem(TALLY_KEY, JSON.stringify(tally)); }, [tally]);
   // las que se quitan sin decir el color, y lo descartado desde la app, dejan de contar también aquí
   useEffect(() => { const fit = fitBoxes(boxes, (k) => tally[k] || 0); if (!sameBoxes(fit, boxes)) setBoxes(fit); else localStorage.setItem(BOXES_KEY, JSON.stringify(boxes)); }, [tally, boxes]);
+  useEffect(() => { const fit = fitScan(zones, tally, boxes); if (JSON.stringify(fit) !== JSON.stringify(zones)) setZones(fit); else localStorage.setItem(ZONES_KEY, JSON.stringify(zones)); }, [zones, tally, boxes]);
+  useEffect(() => { localStorage.setItem(ZONE_KEY, JSON.stringify(zone)); }, [zone]);
   useEffect(() => { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); }, [order]);
   useEffect(() => { if (!Object.keys(tally).length && Object.keys(order).length) setOrder({}); }, [tally]);
   // la fila nueva o cambiada: si no se ve, llevarla a la vista (sin tapar el visor: solo lo justo)
@@ -423,7 +442,10 @@ export default function ScanDemo() {
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 2200); return () => clearTimeout(t); }, [flash]);
 
   /* suma o resta en la lista; `box` = color de la caja (solo Pixie) */
-  const change = (t, box, d) => { setTally((p) => bump(p, catalogOf({ ...t, box }), d)); setBoxes((p) => bumpBox(p, t, box, d)); };
+  const change = (t, box, d) => { setTally((p) => bump(p, catalogOf({ ...t, box }), d)); setBoxes((p) => bumpBox(p, t, box, d)); if (zonal) setZones((p) => bumpZone(p, zone, t, box, d)); };
+  // al cambiar de zona, ↺ y los avisos de la última caja se quitan: eran de la otra
+  const pickZone = (z) => { if (z === zone) return; arm(false); buzz(); setZone(z); setLast(null); setHl(null); setToast(null); setFlash(null); };
+  const moveRow = (r, n) => { buzz(); setZones((p) => moveZone(p, zone, r, n)); setLast(null); setHl(null); };
   const boxOf = (code, t) => (t.color ? "" : withBoxColor(code, t).color);
   const undoLast = () => { if (!last) return; change(last.t, last.box, -last.n); setLast(null); setHl(null); setToast(null); };
   const addOne = (t, text, isNew = false, n = 1, box = "") => {
@@ -713,31 +735,43 @@ export default function ScanDemo() {
   };
 
   /* «Sumar al conteo»: suma a la zona elegida del conteo de la app y la abre */
-  const zonesOn = (load("conteo-ajustes", {}) || {}).zones !== false;
-  const sendToCount = (zone) => {
-    const { next: sum, resetFrom } = applyToCount(load("conteo-actual", null), load("conteo-historial", []), tally, zone, zonesOn);
-    const next = boxesToCount(sum, zonesOn ? zone : sum.zone, fitBoxes(boxes, (k) => tally[k] || 0));
-    localStorage.setItem("conteo-actual", JSON.stringify(nueva && zonesOn ? openZone(next, zone) : next));
+  const sendToCount = (to) => { // to = zona de las que no la tienen
+    const stored = load("conteo-actual", null), history = load("conteo-historial", []);
+    const split = zonesOn && assignRest(zones, tally, boxes, to);
+    let sent;
+    if (split) sent = zonesToCount(stored, history, split);
+    else {
+      sent = applyToCount(stored, history, tally, to, false);
+      sent.next = boxesToCount(sent.next, sent.next.zone, fitBoxes(boxes, (k) => tally[k] || 0));
+    }
+    const { next, resetFrom } = sent;
+    localStorage.setItem("conteo-actual", JSON.stringify(zonal ? openZone(next, zone) : next));
     // cuántas cajas del escáner llegan al conteo (Yomer, 22 dic: no se sabía si Carlos las sumó o las contó a mano).
     // Va en tiempos (sumado: ms = cajas, code = zona) y en el uso del conteo, que viaja con el conteo guardado
     const n = tallyTotal(tally), { device } = who();
     leftRef.current = 0;
-    if (device) sendTimingLeaving({ device, mode: "contar", outcome: "sumado", ms: n, code: zone || "", ses: SES });
+    for (const [z, k] of split ? ZONES.map(([id]) => [id, tallyTotal(split[id].tally)]) : [[to, n]])
+      if (device && k) sendTimingLeaving({ device, mode: "contar", outcome: "sumado", ms: k, code: z, ses: SES });
     try {
       const u = resetFrom ? {} : load("conteo-uso", {}) || {};
       localStorage.setItem("conteo-uso", JSON.stringify({ ...u, scanned: (Number(u.scanned) || 0) + n, scannedTimes: (Number(u.scannedTimes) || 0) + 1 }));
     } catch {}
     if (resetFrom) localStorage.setItem("conteo-oferta-vista", resetFrom); // la app no ofrece «¿Seguir con el último?»
     localStorage.setItem(TALLY_KEY, "{}"); localStorage.setItem(BOXES_KEY, "{}");
-    setTally({}); setBoxes({});
+    localStorage.setItem(ZONES_KEY, JSON.stringify(noZones()));
+    setTally({}); setBoxes({}); setZones(noZones());
     stopCam();
     // pantalla nueva: la app enseña el resumen, y allí se corrige y se registra (Yomer, 26 dic)
     nav(nueva ? "../?revisar=1" : "../");
   };
 
   // la última sumada arriba (Yomer, 21 dic: abajo se perdía); las de antes de este cambio, en orden GESIMO detrás
-  const rows = (nueva ? splitBoxes(tallyRows(tally), boxes) : tallyRows(tally)).map((r, i) => ({ ...r, i, at: order[targetKey(r)] || 0 })).sort((a, b) => b.at - a.at || a.i - b.i);
+  const shown = zonal ? zones[zone] : { tally, boxes }; // con zonas, la lista es la de la zona elegida
+  const rows = (nueva ? splitBoxes(tallyRows(shown.tally), shown.boxes) : tallyRows(tally)).map((r, i) => ({ ...r, i, at: order[targetKey(r)] || 0 })).sort((a, b) => b.at - a.at || a.i - b.i);
   const total = tallyTotal(tally);
+  const [, zoneLabel, , ZoneIcon] = ZONES.find(([id]) => id === zone);
+  const zoneN = Object.fromEntries(ZONES.map(([id]) => [id, tallyTotal(zones[id].tally)]));
+  const noZone = zonal ? total - zoneN.fuera - zoneN.dentro : 0; // escaneadas antes de separar por zonas
   const leaveOkRef = useRef(false);
   const goBack = () => { leaveOkRef.current = true; document.querySelector('a[href="../"]')?.click(); };
   const onBack = (e) => {
@@ -761,10 +795,10 @@ export default function ScanDemo() {
   /* «Descartar escaneos» (Yomer, 22 dic): borra solo las cajas del escáner, nunca el conteo de la app. Desde la lista se
      puede deshacer; al salir no (ya se confirmó con el número de cajas) */
   const discard = (then) => {
-    const keep = { tally, boxes, order, last }, n = total;
-    setTally({}); setBoxes({}); setOrder({}); setLast(null); setDiscarding(null);
+    const keep = { tally, boxes, zones, order, last }, n = total;
+    setTally({}); setBoxes({}); setZones(noZones()); setOrder({}); setLast(null); setDiscarding(null);
     if (then === "leave") { goBack(); return; }
-    setToast({ text: `${n} ${cajas(n)} descartada${n === 1 ? "" : "s"}`, undo: () => { setTally(keep.tally); setBoxes(keep.boxes); setOrder(keep.order); setLast(keep.last); } });
+    setToast({ text: `${n} ${cajas(n)} descartada${n === 1 ? "" : "s"}`, undo: () => { setTally(keep.tally); setBoxes(keep.boxes); setZones(keep.zones); setOrder(keep.order); setLast(keep.last); } });
   };
   // desde el aviso de la app («Sumar»): abrir directamente la hoja de sumar
   useEffect(() => {
@@ -817,7 +851,7 @@ export default function ScanDemo() {
             modelo, marca y color, cada uno en su sitio, para pillar de un vistazo un color o una marca equivocados) */}
   // Pixie: el color de la caja no está en el catálogo. La pantalla nueva dice cuántas van de ese color, como su fila
   const flashKey = flash?.t && targetKey(flash.t.model === "Pixie" ? { ...flash.t, color: "" } : flash.t);
-  const flashCount = !flash?.t ? 0 : (nueva && boxes[flashKey]?.[flash.t.color]) || tally[flashKey] || 0;
+  const flashCount = !flash?.t ? 0 : (nueva && shown.boxes[flashKey]?.[flash.t.color]) || shown.tally[flashKey] || 0;
   const flashCard = (place) => {
           const sw = flash.ok ? swatchFor(flash.t?.color) : null;
           const light = !sw || /^#(f|e)/i.test(sw); // colores casi blancos: franja piedra para que se vea
@@ -834,8 +868,8 @@ export default function ScanDemo() {
                   <MachineIcon model={flash.ok ? flash.t?.model : "?"} color={flash.t?.color} tint={sw || "#E8E3DD"} size={82} draw={flash.ok} ink={flash.ok ? "#1E1A1D" : "#8A5F00"} />
                 </div>
                 <div style={{ minWidth: 0, flex: 1, paddingRight: nueva && flash.ok && !flash.text ? 76 : 0 }}>
-                  <div className="flex items-center" style={{ gap: 4, fontSize: 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", whiteSpace: "nowrap", color: flash.ok ? (nueva ? C.accent : "#2E6B3C") : "#8A5F00" }}>
-                    {flash.ok ? <><Check size={12} weight="bold" /> {flash.text || (nueva ? "Escaneada" : "Contada")}</> : "Código nuevo"}
+                  <div className="flex items-center" style={{ gap: 4, fontSize: zonal && flash.ok && !flash.text ? 14 : 11.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", whiteSpace: "nowrap", color: flash.ok ? (nueva ? C.accent : "#2E6B3C") : "#8A5F00" }}>
+                    {flash.ok && zonal && !flash.text ? <><ZoneIcon size={18} weight="bold" /> {zoneLabel}</> : flash.ok ? <><Check size={12} weight="bold" /> {flash.text || (nueva ? "Escaneada" : "Contada")}</> : "Código nuevo"}
                   </div>
                   <div style={{ fontFamily: SERIF, fontSize: !flash.ok || (nueva && flash.t?.model.length > 9) ? 26 : 36, fontWeight: 600, lineHeight: 1.08, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", marginTop: 2 }}>{flash.ok ? flash.t?.model : "¿Qué modelo es?"}</div>
                 </div>
@@ -859,7 +893,7 @@ export default function ScanDemo() {
               {flash.ok && !flash.text && (!nueva ? <span className="sd-stamp absolute" style={{ top: 28, right: 12, borderRadius: 999, padding: "5px 13px", background: "#2E8B57", color: "#fff", fontWeight: 800, fontSize: 20, boxShadow: "0 3px 10px rgba(0,0,0,.2)" }}>+1</span> 
                 : <span className="sd-pill absolute flex flex-col items-end" style={{ top: 40, right: 18 }}>
                     <span style={{ fontFamily: SERIF, fontSize: 50, fontWeight: 600, lineHeight: 0.9, letterSpacing: "-0.03em", fontVariationSettings: "'SOFT' 100", color: C.accent }}>+1</span>
-                    <span style={{ fontSize: 14, fontWeight: 600, color: C.muted, marginTop: 8, fontVariantNumeric: "tabular-nums" }}>{flashCount} en total</span>
+                    <span style={{ fontSize: 14, fontWeight: 600, color: C.muted, marginTop: 8, fontVariantNumeric: "tabular-nums" }}>{flashCount} {zonal ? "aquí" : "en total"}</span>
                   </span>)}
             </div>
           );
@@ -1113,7 +1147,8 @@ export default function ScanDemo() {
       {typing && <TypeSheet onClose={() => setTyping(false)} onCode={(c) => { setTyping(false); logTiming("tecleado", 0, c); handleCode(c); }} />}
       {adding && <AddSheet onClose={() => setAdding(false)} onCode={() => { setAdding(false); setTyping(true); }}
         onAdd={(t, n) => { setAdding(false); addOne(t, "", false, n); }} />}
-      {sending && <SendSheet verb={verb} total={total} zonesOn={zonesOn} onClose={() => setSending(false)} onSend={sendToCount} />}
+      {sending && (zonal ? <ZoneSheet n={noZone} onClose={() => setSending(false)} onPick={(z) => { if (sending === "send") sendToCount(z); else { setZones((p) => assignRest(p, tally, boxes, z)); setSending(false); } }} />
+        : <SendSheet verb={verb} total={total} zonesOn={zonesOn} onClose={() => setSending(false)} onSend={sendToCount} />)}
   </>);
 
   if (nueva) {
@@ -1141,7 +1176,8 @@ export default function ScanDemo() {
               </div>
               <RegisterCard cov={cov} recent={recent} hl={hl} />
             </div>
-          ) : <ScanList rows={rows} total={total} cajas={cajas} note={prevText.replace("Se sumarán", "Se añadirán")} hl={hl} card={GLASS_CARD} onChange={(r, d) => change(r, r.box, d)} />}
+          ) : <ScanList rows={rows} total={total} cajas={cajas} note={prevText.replace("Se sumarán", "Se añadirán")} hl={hl} card={GLASS_CARD} onChange={(r, d) => change(r, r.box, d)}
+            zones={zonal ? { zone, n: zoneN, onPick: pickZone, onMove: moveRow, other: ZONES.find(([id]) => id === otherZone(zone))[1], rest: noZone, onRest: () => { arm(false); setSending("assign"); } } : null} />}
 
           <div className="relative flex-shrink-0">
             <div className="relative overflow-hidden" style={{ height: camBox.h, borderRadius: 30, ...(cam === "on" ? { background: "#141114", boxShadow: "0 10px 30px rgba(30,26,29,.18)" } : { ...GLASS_CARD, borderRadius: 30 }) }}>
@@ -1170,7 +1206,7 @@ export default function ScanDemo() {
                 {/* toda la franja de abajo lee al pulsar, no solo el círculo: llega igual el pulgar de un zurdo que el de un diestro */}
                 <div {...holdProps} className="absolute left-0 right-0 bottom-0 flex justify-center" style={{ height: camBox.cardBottom + 4, paddingTop: 12, touchAction: "none", cursor: "pointer", WebkitTouchCallout: "none" }}>
                   <Lens plum size={camBox.d} pressed={armed} tabIndex={-1} aria-label="Mantén pulsado para leer" aria-pressed={armed}><Barcode size={42} weight={armed ? "bold" : "regular"} /></Lens>
-                  <span className="absolute left-0 right-0 text-center" style={{ bottom: camBox.bottom > 34 ? 14 : 8, fontSize: 13, fontWeight: 600, color: "#fff", textShadow: "0 1px 5px rgba(0,0,0,.6)" }}>{armed ? "Leyendo…" : "Mantén pulsado"}</span>
+                  <span className="absolute left-0 right-0 text-center" style={{ bottom: camBox.bottom > 34 ? 14 : 8, fontSize: 13, fontWeight: 600, color: "#fff", textShadow: "0 1px 5px rgba(0,0,0,.6)" }}>{armed ? "Leyendo…" : "Mantén pulsado"}{zonal && !registering && ` · ${zoneLabel}`}</span>
                 </div>
                 <Lens dark size={54} onClick={() => (registering ? setTyping(true) : setAdding(true))} aria-label={registering ? "Escribir código" : "Añadir a mano"} style={{ position: "absolute", left: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><Keyboard size={23} /></Lens>
                 {!registering && <Lens dark size={54} onClick={undoLast} disabled={!last} aria-label={last?.n > 1 ? `Deshacer las últimas ${last.n} cajas` : "Deshacer la última caja"} style={{ position: "absolute", right: 20, bottom: camBox.bottom + (camBox.d - 54) / 2 }}><ArrowCounterClockwise size={23} style={{ opacity: last ? 1 : 0.45 }} /></Lens>}
@@ -1190,7 +1226,7 @@ export default function ScanDemo() {
 
           {/* «Revisar» abre el resumen, que es donde se registra (Yomer, 26 dic). Sin cajas, el mismo sitio lleva a la lista de siempre,
               y así la cámara no se mueve al leer la primera */}
-          <button onClick={() => { arm(false); if (!total) { stopCam(); nav("../?mano=1", { replace: true }); } else if (zonesOn) setSending(true); else sendToCount("fuera"); }} className={`${round} flex-shrink-0`}
+          <button onClick={() => { arm(false); if (!total) { stopCam(); nav("../?mano=1", { replace: true }); } else if (noZone) setSending("send"); else sendToCount(zone); }} className={`${round} flex-shrink-0`}
             style={{ gap: 8, height: 52, borderRadius: 999, fontSize: 17, fontWeight: 650, color: total ? C.accent : C.ink, ...WHITE_GLASS, background: "rgba(255,255,255,.8)" }}>
             {total ? <>Revisar {total} {total === 1 ? "máquina" : "máquinas"} <ArrowRight size={18} weight="bold" /></> : <><ListNumbers size={20} /> Contar a mano</>}
           </button>
@@ -1451,23 +1487,38 @@ function BottomSheet({ children, onClose, label }) {
 }
 
 /* «Sumar al conteo»: ¿Mostrador o Depósito? (sin zonas en ajustes, un solo botón) */
+const ZoneChoice = ({ onPick }) => (
+  <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+    {ZONES.map(([id, name, sub, Icon]) => (
+      <button key={id} onClick={() => onPick(id)} className="flex flex-col items-start" style={{ gap: 18, padding: 16, textAlign: "left", ...GLASS_CARD, borderRadius: 18 }}>
+        <span className="flex items-center justify-center" style={{ width: 44, height: 44, borderRadius: 14, background: C.accentSoft, color: C.accent }}><Icon size={24} /></span>
+        <span>
+          <span className="block" style={{ fontSize: 17, fontWeight: 650 }}>{name}</span>
+          <span className="block" style={{ fontSize: 13, color: C.muted }}>{sub}</span>
+        </span>
+      </button>
+    ))}
+  </div>
+);
+
+/* cajas escaneadas antes de separar por zonas (o antes de que el escáner las separara): se pregunta de dónde son, nunca se reparten solas */
+function ZoneSheet({ n, onClose, onPick }) {
+  return (
+    <BottomSheet onClose={onClose} label="Cajas sin zona">
+      <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600, lineHeight: 1.15, marginBottom: 16 }}>{n === 1 ? "¿De dónde es la caja sin zona?" : `¿De dónde son las ${n} cajas sin zona?`}</h2>
+      <ZoneChoice onPick={onPick} />
+      <button onClick={onClose} style={{ marginTop: 14, width: "100%", padding: 10, fontSize: 14, color: C.muted }}>Seguir escaneando</button>
+    </BottomSheet>
+  );
+}
+
 function SendSheet({ verb, total, zonesOn, onClose, onSend }) {
   return (
     <BottomSheet onClose={onClose} label={`${verb} al conteo`}>
       <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 600 }}>{zonesOn ? "¿Dónde las has escaneado?" : `${verb} al conteo`}</h2>
       <p style={{ fontSize: 14, color: C.muted, margin: "4px 0 16px" }}>Se {verb === "Añadir" ? "añaden" : "suman"} {total} {total === 1 ? "caja" : "cajas"} a lo que ya tengas contado y se abre la app para revisar y enviar.</p>
       {zonesOn ? (
-        <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          {ZONES.map(([id, name, sub, Icon]) => (
-            <button key={id} onClick={() => onSend(id)} className="flex flex-col items-start" style={{ gap: 18, padding: 16, textAlign: "left", ...GLASS_CARD, borderRadius: 18 }}>
-              <span className="flex items-center justify-center" style={{ width: 44, height: 44, borderRadius: 14, background: C.accentSoft, color: C.accent }}><Icon size={24} /></span>
-              <span>
-                <span className="block" style={{ fontSize: 17, fontWeight: 650 }}>{name}</span>
-                <span className="block" style={{ fontSize: 13, color: C.muted }}>{sub}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <ZoneChoice onPick={onSend} />
       ) : (
         <button onClick={() => onSend("fuera")} className="w-full" style={{ borderRadius: 999, padding: "14px 16px", background: C.accent, color: "#fff", fontWeight: 650, fontSize: 16 }}>{verb} al conteo</button>
       )}
