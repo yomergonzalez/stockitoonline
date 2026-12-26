@@ -1,7 +1,7 @@
 // @ts-nocheck
 /* Lógica pura de la portada nueva (Yomer, 26 dic 2026): qué hay de cada máquina según el último conteo, y cómo se busca.
    Sin React, para poder probarla. */
-import { CATEGORIES, BRANDS, keysFor, isHiddenIn } from "./InventarioNespresso";
+import { CATEGORIES, BRANDS, buildCounts, keysFor, isHiddenIn } from "./InventarioNespresso";
 import { allTargets, targetKey } from "./demo/scanLogic";
 
 /* colores como los pide un cliente: «el amarillo» es la Pop Mango, «una negra» puede ser BLK o negro mate */
@@ -94,6 +94,19 @@ export const tallyOf = (counts, tally = {}) => {
   const out = { ...tally };
   for (const r of stockRows(counts)) if (r.n) out[r.key] = (Number(out[r.key]) || 0) + r.n;
   return out;
+};
+
+/* «Seguir escaneando», o atrás desde el resumen sin registrar: lo contado vuelve a la lista del escáner (si no, saldría vacía).
+   La app deja la marca BACK_TO_SCAN mientras ese resumen está a la vista y el escáner lo hace al abrirse: así da igual si se
+   vuelve con el botón o con el gesto */
+export const BACK_TO_SCAN = "st-vuelta";
+export const backToScan = (stored, tally, usage) => {
+  const n = stockRows(stored.counts).reduce((s, r) => s + r.n, 0);
+  return {
+    tally: tallyOf(stored.counts, tally || {}),
+    stored: { ...stored, counts: buildCounts(), reviewed: {}, zone: "fuera", other: null },
+    usage: { ...usage, scanned: Math.max(0, (Number(usage?.scanned) || 0) - n) },
+  };
 };
 
 /* «hoy, 10:26» · «ayer, 10:26» · «sáb 19 dic, 10:41» */

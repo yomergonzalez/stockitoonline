@@ -5,7 +5,7 @@ import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App, { CATEGORIES, buildCounts } from "../InventarioNespresso";
 import { AddSheet, Registered } from "../flujoNuevo";
-import { addTo, allRows, byModel, changesBetween, findStock, sameStock, stockRows, tallyOf, whenLabel } from "../stock";
+import { addTo, allRows, backToScan, byModel, changesBetween, findStock, sameStock, stockRows, tallyOf, whenLabel } from "../stock";
 import { applyToCount } from "../demo/scanLogic";
 import { store } from "./setup";
 
@@ -35,6 +35,12 @@ describe("consultar el último conteo", () => {
   });
   it("lo contado vuelve a la lista del escáner sin perder lo que hubiera", () => {
     expect(tallyOf(counts, { "vertuo/Pop/delonghi/Mango": 2 })).toEqual({ "vertuo/Pop/delonghi/Mango": 18, "vertuo/Pop/krups/Roja": 8, "vertuo/Vertuo Up/nespresso/BLK": 4, "original/Pixie/krups/": 6 });
+  });
+  it("al volver al escáner sin registrar, lo contado pasa a su lista y deja el contador a cero", () => {
+    const b = backToScan({ counts, extras: [{ name: "Tazas", qty: 2 }], entry: "" }, {}, { scanned: 40, edits: 3 });
+    expect(b.tally).toEqual(tallyOf(counts));
+    expect(b.stored).toMatchObject({ counts: buildCounts(), extras: [{ name: "Tazas", qty: 2 }], entry: "" });
+    expect(b.usage).toEqual({ scanned: 6, edits: 3 });
   });
   it("la vista GESIMO lleva todas las casillas, también las ocultas y las que están a 0", () => {
     const g = byModel(allRows(buildCounts()));
@@ -312,6 +318,70 @@ describe("flujo nuevo en la app", () => {
     await waitFor(() => expect(saved("conteo-actual").counts.vertuo.Pop.delonghi.Mango).toBe(5));
   });
 
+  const back = async () => { await new Promise((r) => setTimeout(r, 0)); window.history.back(); };
+  const main = (name) => screen.findByRole("main", { name });
+
+  it("atrás: conteo → Historial → portada, y desde el total directo a la portada", async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Historial" }));
+    fireEvent.click(btn(/34 máquinas/));
+    await main("Conteo registrado");
+    await back(); await main("Historial");
+    await back(); await main("Portada");
+    fireEvent.click(btn(/^34 máquinas\. Última/));
+    await main("Conteo registrado");
+    await back(); await main("Portada");
+  });
+
+  it("volver con el botón quita también la entrada: el siguiente atrás no repite pantalla", async () => {
+    render(<App />);
+    await main("Portada");
+    const st = () => window.history.state.st.d;
+    fireEvent.click(btn("Historial"));
+    fireEvent.click(btn(/34 máquinas/));
+    await waitFor(() => expect(st()).toBe(2));
+    fireEvent.click(btn("Historial"));
+    await waitFor(() => expect(st()).toBe(1));
+    fireEvent.click(btn("Inicio"));
+    await waitFor(() => expect(st()).toBe(0));
+  });
+
+  it("atrás cierra primero la hoja, y en la búsqueda vuelve a lo que se había buscado", async () => {
+    render(<App />);
+    await menu();
+    fireEvent.click(btn(/Ocultar modelos/));
+    await screen.findByRole("dialog", { name: "Ocultar modelos" });
+    await back(); await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ocultar modelos" })).toBeNull());
+    expect(screen.getByRole("dialog", { name: "Más opciones" })).toBeTruthy();
+    await back(); await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const box = screen.getByLabelText("Busca un modelo o un color");
+    fireEvent.change(box, { target: { value: "pop" } });
+    fireEvent.click(btn("Pop · De'Longhi · Mango: 16"));
+    expect(box.value).toBe("Pop Mango");
+    await back(); await waitFor(() => expect(box.value).toBe("pop"));
+    await back(); await waitFor(() => expect(box.value).toBe(""));
+    await main("Portada");
+  });
+
+  it("atrás desde el resumen no pierde lo contado sin registrar", async () => {
+    store.set("conteo-actual", JSON.stringify({ counts: addTo(buildCounts(), MANGO, 5), extras: [], reviewed: {}, entry: "" }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Revisar" }));
+    fireEvent.click(btn("Corregir")); fireEvent.click(btn("Añadir una Pop · De'Longhi · Mango"));
+    await back(); await main("Portada");
+    expect(screen.getByText("Conteo sin registrar")).toBeTruthy();
+    expect(saved("conteo-actual").counts.vertuo.Pop.delonghi.Mango).toBe(6);
+    expect(saved("conteo-historial")).toHaveLength(1);
+  });
+
+  it("la marca para volver al escáner solo está mientras se ve el resumen sin registrar", async () => {
+    await review();
+    await waitFor(() => expect(sessionStorage.getItem("st-vuelta")).toBe("1"));
+    fireEvent.click(btn("Registrar 3 máquinas"));
+    await screen.findByText("Conteo registrado");
+    expect(sessionStorage.getItem("st-vuelta")).toBeNull();
+  });
+
   it("quien no lo prueba no ve nada nuevo ni pierde las zonas", async () => {
     localStorage.clear();
     render(<App />);
@@ -319,6 +389,7 @@ describe("flujo nuevo en la app", () => {
     expect(screen.queryByLabelText("Portada")).toBeNull();
     expect(screen.getByRole("group", { name: "Zona que estás contando" })).toBeTruthy();
     expect(store.has("conteo-flujo")).toBe(false);
+    expect(window.history.state).toBeNull();
   });
 });
 
