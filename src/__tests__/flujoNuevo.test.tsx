@@ -146,6 +146,41 @@ describe("flujo nuevo en la app", () => {
     expect((await screen.findByRole("main", { name: "Historial" })).textContent).not.toMatch(/guardad|guardar/i);
   });
 
+  it("compartir desde la portada y desde un conteo del Historial: sale ese conteo, con su fecha y su nombre, y no se guarda nada", async () => {
+    const at = (d) => new Date(Date.now() - d * 864e5).toISOString();
+    const long = (iso) => new Date(iso).toLocaleDateString("es-ES", { day: "2-digit", month: "long", year: "numeric" });
+    const [a, b] = [at(1), at(8)];
+    store.set("conteo-historial", JSON.stringify([
+      { id: "2", at: a, nick: "Yomer", synced: true, counts: addTo(counts, MANGO, 3), extras: [{ name: "Tazas", qty: 5 }], total: 37, zoneTotals: { fuera: 30, dentro: 7 } },
+      { id: "1", at: b, synced: true, counts, extras: [], total: 34 }]));
+    const writeText = vi.fn(async () => {});
+    const had = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    try {
+      render(<App />);
+      await screen.findByLabelText("Portada");
+      const before = [store.get("conteo-historial"), store.get("conteo-actual")];
+      const waText = () => decodeURIComponent(within(screen.getByRole("dialog", { name: "Compartir" })).getByRole("link", { name: "Enviar por WhatsApp" }).getAttribute("href").split("?text=")[1]);
+
+      fireEvent.click(btn("Compartir este conteo"));
+      expect(waText()).toContain(`*INVENTARIO POS* — ${long(a)}\nContado por: Yomer\nMostrador 30 · Depósito 7 máquinas\n`);
+      expect(waText()).toContain("*Total máquinas: 37*\n\n*OTROS PRODUCTOS*\n• Tazas: 5");
+      fireEvent.click(btn("Copiar"));
+      expect(await screen.findByText("Copiado")).toBeTruthy();
+      expect(writeText.mock.calls[0][0]).toContain("TOTAL MÁQUINAS: 37");
+      fireEvent.click(btn("Cerrar"));
+
+      fireEvent.click(btn("Historial"));
+      fireEvent.click(btn(/: 34 máquinas$/));
+      fireEvent.click(btn("Compartir este conteo"));
+      expect(waText()).toContain(`— ${long(b)}\n`);
+      expect(waText()).toContain("*Total máquinas: 34*");
+      expect(waText()).toContain("• Lattissima Touch: De'Longhi 0");
+      expect(waText()).not.toContain("Depósito");
+      expect([store.get("conteo-historial"), store.get("conteo-actual")]).toEqual(before);
+    } finally { if (had) Object.defineProperty(navigator, "clipboard", had); else delete navigator.clipboard; }
+  });
+
   it("historial: qué cambió, el conteo en stock y en GESIMO, y borrar con dos toques", async () => {
     const day = (d) => new Date(Date.now() - d * 864e5).toISOString();
     store.set("conteo-historial", JSON.stringify([
