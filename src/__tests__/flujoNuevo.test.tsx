@@ -90,6 +90,22 @@ describe("flujo nuevo en la app", () => {
     await waitFor(() => expect(saved("conteo-ajustes").zones).toBe(false));
   });
 
+  it("la portada, la búsqueda por color y la ficha van en el orden de GESIMO, con cada marca junta, sin mirar cuántas hay", async () => {
+    // cantidades al revés del formulario: si se ordenara por cantidad, saldría otra cosa
+    const mixed = [[T("original", "CitiZ", "delonghi", ""), 1], [T("vertuo", "Pop", "krups", "Blanca"), 2], [T("vertuo", "Pop", "delonghi", "Negra"), 9], [T("vertuo", "Pop", "krups", "Roja"), 1],
+      [MANGO, 12], [T("vertuo", "Next", "krups", "Roja"), 20]].reduce((c, [t, n]) => addTo(c, t, n), buildCounts());
+    store.set("conteo-historial", JSON.stringify([{ id: "1", at: weekAgo(), nick: "Yomer", synced: true, counts: mixed, extras: [{ name: "Tazas", qty: 50 }], total: 95 }]));
+    render(<App />);
+    const home = await screen.findByLabelText("Portada");
+    const rows = (el) => within(el).getAllByRole("button", { name: /^[^,]+: \d+$/ }).map((b) => b.getAttribute("aria-label"));
+    expect(rows(home)).toEqual(["CitiZ · De'Longhi: 1", "Pop · Krups · Blanca: 2", "Pop · Krups · Roja: 1", "Pop · De'Longhi · Negra: 9", "Pop · De'Longhi · Mango: 12", "Next · Krups · Roja: 20", "Tazas: 50"]);
+    fireEvent.click(btn("Roja"));
+    expect(rows(home)).toEqual(["Pop · Krups · Roja: 1", "Next · Krups · Roja: 20"]);
+    fireEvent.click(btn("Roja"));
+    fireEvent.click(btn("Pop · De'Longhi · Mango: 12"));
+    expect(rows(screen.getByRole("dialog", { name: "Pop" })).map((r) => r.split(" · ")[1])).toEqual(["Krups", "Krups", "Krups", "De'Longhi", "De'Longhi"]);
+  });
+
   it("sin ningún conteo, la portada da la bienvenida y no abre el escáner; «Ver cómo funciona» abre la Ayuda", async () => {
     store.clear();
     const len = window.history.length;
@@ -417,6 +433,8 @@ describe("flujo nuevo en la app", () => {
 
   it("Ayuda: se abre desde Ajustes, el vídeo no se carga hasta tocarlo y al cerrar vuelve a Ajustes", async () => {
     render(<App />);
+    // las zonas se apagan justo después de cargar: sin esperarlo, la Ayuda aún las nombra y ese guardado cae en la prueba siguiente
+    await waitFor(() => expect(saved("conteo-ajustes").zones).toBe(false));
     fireEvent.click((await menu()).getByRole("button", { name: /^Ayuda/ }));
     const h = within(screen.getByRole("dialog", { name: "Ayuda" }));
     expect(h.getByRole("list", { name: "Cómo se cuenta" }).children).toHaveLength(4);

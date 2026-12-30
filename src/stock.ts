@@ -30,7 +30,8 @@ export const allRows = (counts, extras = []) => [
   ...(extras || []).filter((e) => e.name).map((e) => ({ cat: EXTRA_CAT, model: e.name, brand: "", color: "", key: `${EXTRA_CAT}/${e.name}`, n: Number(e.qty) || 0 })),
 ];
 
-/* un grupo por modelo, en el orden de GESIMO */
+/* un grupo por modelo y dentro por marca, en el orden de GESIMO. También en la portada (Carlos, 30 dic 2026): de más a menos
+   mezclaba los modelos y las marcas y no cuadraba con el formulario */
 export const byModel = (rows) => {
   const map = new Map();
   for (const r of rows) {
@@ -41,10 +42,6 @@ export const byModel = (rows) => {
   }
   return [...map.values()];
 };
-/* de más a menos; los otros productos siguen al final */
-export const byStock = (groups) => groups.map((g) => ({ ...g, rows: [...g.rows].sort((a, b) => b.n - a.n) }))
-  .sort((a, b) => (a.cat === EXTRA_CAT) - (b.cat === EXTRA_CAT) || b.n - a.n);
-
 /* qué modelos cambiaron de un conteo a otro, lo que más cambió primero: [{ model, d }] */
 export const changesBetween = (now, before) => {
   const totals = (e) => byModel(allRows(e.counts, e.extras));
