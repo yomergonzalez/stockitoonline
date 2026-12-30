@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, CaretLeft, CaretRight, Check, CheckCircle, Copy, DotsThree, History, Minus, Pencil, Picture, PlayCircle, Plus, Search, Settings, Share, Tally, Trash, User, WhatsApp, X } from "./icons";
 import { CATEGORIES, DEFAULT_HIDDEN, swatchFor } from "./InventarioNespresso";
 import { MachineIcon } from "./machines";
-import { COLOR_GROUPS, allRows, brandLabel, byModel, byStock, changesBetween, findStock, sameStock, variantsOf, whenLabel } from "./stock";
+import { COLOR_GROUPS, allRows, brandLabel, byModel, changesBetween, findStock, sameStock, variantsOf, whenLabel } from "./stock";
 import { targetKey } from "./demo/scanLogic";
 import { allBoxes, splitBoxes } from "./boxColors";
 import { useBackLayer } from "./atras";
@@ -297,7 +297,7 @@ function EntryPage({ entry, share, back, onBack, onFix, onDelete, asking, pendin
 /* la ficha de una máquina: foto, cuántas hay y sus otros colores. Al tocarla en la lista sale en una hoja (`sheet`, con el modelo ya en el
    título); si la búsqueda da una sola, ahí mismo como respuesta */
 function Ficha({ r: one, rows, when, onPick, sheet = false }) {
-  const siblings = rows.filter((r) => r.cat === one.cat && r.model === one.model && r.key !== one.key).sort((a, b) => b.n - a.n);
+  const siblings = rows.filter((r) => r.cat === one.cat && r.model === one.model && r.key !== one.key);
   const noColor = one.model === "Pixie" && !one.color && one.n > 0;
   return <>
     <section aria-label={fullName(one)} style={{ ...CARD, overflow: "hidden" }}>
@@ -446,7 +446,7 @@ export function Home({ entry, share, left, onLeft, onDrop, done, onDone, wa, onC
       {!entry ? (
         <Welcome left={left} onHelp={onHelp} />
       ) : gesimo ? <GesimoList counts={entry.counts} extras={entry.extras} />
-      : !asking ? <Models groups={byStock(byModel(rows.filter((r) => r.n > 0)))} onPick={choose} />
+      : !asking ? <Models groups={byModel(rows.filter((r) => r.n > 0))} onPick={choose} />
       : !found.length ? (
         <section style={{ ...CARD, padding: "20px 18px" }}>
           <p style={{ margin: 0, fontSize: 17, fontWeight: 650 }}>No encuentro esa máquina</p>
@@ -458,7 +458,7 @@ export function Home({ entry, share, left, onLeft, onDrop, done, onDone, wa, onC
           <span style={{ fontSize: 16, fontWeight: 600 }}>{foundTotal === 1 ? "disponible" : "disponibles"}</span>
           <span style={{ marginLeft: "auto", fontSize: 14, fontWeight: 600, ...num }}>{when}</span>
         </div>
-        <Models groups={byStock(byModel(found))} onPick={choose} />
+        <Models groups={byModel(found)} onPick={choose} />
       </>}
     </Page>
     {picked && (
