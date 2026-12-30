@@ -3,6 +3,7 @@
    Las pantallas (Page, en flujoNuevo.tsx) no lo usan desde el 30 dic: su lista empieza debajo de la cabecera, con `Edge`.
    El desenfoque va en una capa aparte, no en la cabecera: si no, los botones de cristal de dentro se quedarían sin el suyo */
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 const FILTER = "blur(8px) saturate(180%)";
 /* el velo solo está mientras hay algo debajo (Yomer, 26 dic: en reposo borraba «Diciembre» y el alto de las primeras tarjetas):
@@ -81,3 +82,8 @@ export const SheetScroll = ({ title, footer, children }) => (
     </GlassScroll>
   </div>
 );
+
+/* franja de la hora del iPhone con una hoja abierta (Yomer, 30 dic: el fondo se oscurecía y la franja se quedaba clara). Invisible: iOS
+   solo le lee el color (ver .st-strip en index.html). Va en body, porque dentro de la hoja quedaría debajo de la arena; al ir después de ella, gana (y la del arranque sigue por encima de las dos).
+   El color de serie es el del fondo con el velo de las hojas encima: rgba(30,26,29,.45) sobre #ECE8E3 */
+export const Strip = ({ color = "#8F8B8A" }) => createPortal(<div aria-hidden="true" className="st-strip" data-sheet-strip="" style={{ backgroundColor: color }} />, document.body);

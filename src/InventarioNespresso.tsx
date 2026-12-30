@@ -6,7 +6,7 @@ import { Home, HistoryPage, Registered, AgainSheet, ManualBar } from "./flujoNue
 import { BACK_TO_SCAN, addTo } from "./stock";
 import { allBoxes, boxSum, bumpBox, catalogOf, fitZones, sameBoxes } from "./boxColors";
 import { targetKey } from "./demo/scanLogic";
-import { GlassScroll, SheetScroll } from "./cristal";
+import { GlassScroll, SheetScroll, Strip } from "./cristal";
 import { Ayuda, Avisos } from "./ayuda/Ayuda";
 import { APP_VERSION, deviceInfo, newDeviceId } from "./telefono";
 import { closeProblem, listProblems, sendProblem } from "./ayuda/avisos";
@@ -534,6 +534,7 @@ function Splash({ ready, onDone }) {
 function Sheet({ onClose, children, label, full = false, z = 40 }) {
   return (
     <div className="fixed inset-0 flex items-end justify-center" style={{ background: "var(--st-scrim)", zIndex: z }} onClick={onClose}>
+      <Strip />
       <div role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()}
         className="st-sheet w-full max-w-md flex flex-col overflow-hidden"
         style={{ background: PAPER, color: INK, borderRadius: "24px 24px 0 0", maxHeight: full ? "94dvh" : "90dvh", height: full ? "94dvh" : "auto", boxShadow: "0 -8px 30px rgba(0,0,0,.18)" }}>

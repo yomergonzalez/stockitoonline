@@ -2,7 +2,7 @@
 /* Stockito · escáner de cajas (prototipo). Vive en /demo/. Lo escaneado se guarda aparte
    (scan-demo-*) hasta que se pulsa «Sumar al conteo», que lo suma a la zona elegida del conteo
    de la app (conteo-actual) y abre la app. */
-import { SheetHead } from "../cristal";
+import { SheetHead, Strip } from "../cristal";
 import { useEffect, useRef, useState } from "react";
 import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
@@ -1074,6 +1074,7 @@ export default function ScanDemo() {
         )}
         {bigImg && (
           <div onClick={() => setBigImg(null)} className="fixed inset-0 flex items-center justify-center" style={{ zIndex: 80, background: "rgba(0,0,0,.85)", padding: 12 }}>
+            <Strip color="#232322" />
             <img src={bigImg} alt="Recuadro del escáner, grande" style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 12 }} />
           </div>
         )}
@@ -1495,6 +1496,7 @@ function RegisterCard({ cov, recent, hl }) {
 function BottomSheet({ children, onClose, label }) {
   return (
     <div className="fixed inset-0 flex items-end justify-center" style={{ zIndex: 60, background: "rgba(30,26,29,.45)" }} onClick={onClose}>
+      <Strip />
       <div role="dialog" aria-label={label} className="sd-in" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, maxHeight: "85vh", overflow: "auto", background: C.bg, borderRadius: "22px 22px 0 0", padding: "10px 16px 28px" }}>
         <div aria-hidden="true" style={{ width: 38, height: 5, borderRadius: 3, background: "#CFC8C1", margin: "0 auto 14px" }} />
         {children}
