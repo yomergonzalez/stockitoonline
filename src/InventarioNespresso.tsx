@@ -511,6 +511,10 @@ function Splash({ ready, onDone }) {
   }, [ready]);
   const at = { position: "absolute", left: "50%", top: "calc(50% - 51px)" };
   return (
+    <>
+    {/* la franja de la hora, en ciruela solo mientras se ve el logo: esta va encima de la arena de index.html y, al quitarla,
+        iOS vuelve a mirar y encuentra la otra. Cambiar de color una sola no basta: solo mira cuando aparece o se va un elemento fijo */}
+    {!end && <div aria-hidden="true" className="st-strip" data-splash-strip="" style={{ backgroundColor: "#5E2750", zIndex: 2147483647 }} />}
     <div aria-hidden="true" className={`fixed inset-0 overflow-hidden${end ? " sp-end" : ""}`} style={{ zIndex: 100, ...end }}>
       <div className="sp-plum" style={{ ...at, width: size, height: size, margin: -size / 2, borderRadius: "50%", background: "#5E2750" }} />
       <div className="sp-logo" style={{ ...at, width: 0, height: 0 }}>
@@ -522,6 +526,7 @@ function Splash({ ready, onDone }) {
       </div>
       <div className="sp-word" style={{ position: "absolute", left: 0, right: 0, top: "calc(50% + 13px)", textAlign: "center", ...wordmark(30), color: "#fff", paddingLeft: "0.14em" }}>stockito</div>
     </div>
+    </>
   );
 }
 

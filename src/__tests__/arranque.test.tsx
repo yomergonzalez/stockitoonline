@@ -11,6 +11,7 @@ beforeEach(() => {
 afterEach(() => { window.matchMedia = reduce; sessionStorage.clear(); });
 
 const plum = () => document.querySelector(".sp-plum");
+const strip = () => document.querySelector("[data-splash-strip]"); // la franja de la hora, ciruela solo con el logo
 
 test("la pantalla de inicio sale una vez por sesión y se quita sola", async () => {
   vi.useFakeTimers();
@@ -18,8 +19,10 @@ test("la pantalla de inicio sale una vez por sesión y se quita sola", async () 
   expect(plum()).toBeTruthy();
   await act(async () => { await vi.advanceTimersByTimeAsync(700); });
   expect(plum()).toBeTruthy();
+  expect(strip()).toBeTruthy();
   await act(async () => { await vi.advanceTimersByTimeAsync(400); });
   expect(document.querySelector(".sp-end")).toBeTruthy();
+  expect(strip()).toBeNull();
   await act(async () => { await vi.advanceTimersByTimeAsync(600); });
   expect(plum()).toBeNull();
   app.unmount();
