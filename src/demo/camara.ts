@@ -59,15 +59,41 @@ export function opensAlone(): boolean {
   return idle < TAP_ONLY_MS || idle > FORGOTTEN_MS;
 }
 
-/** Qué hacer si no hay permiso, según el móvil. En Android el permiso es de la web, también con la app instalada: se cambia en Chrome
-    (nombres de la ayuda de Google, 2693767). En la app instalada del iPhone no hay barra de Safari: iOS vuelve a preguntar al tocar. */
-export function noCamText(): string {
-  const { os, installed } = deviceInfo() as { os?: string; installed?: boolean };
-  const how = os === "android"
-    ? (/SamsungBrowser|Firefox|EdgA|OPR\//.test(navigator.userAgent)
-      ? "En los ajustes de tu navegador, permite la cámara para stockito.online."
-      : "Abre Chrome: ⋮ › Configuración › Configuración de sitios › Cámara › stockito.online › Permitir.")
-    : os === "ios" && installed ? "Toca «Probar otra vez» y luego «Permitir»."
-    : "En Safari: «aA» › Ajustes del sitio web › Cámara › Permitir.";
-  return `No hay permiso para la cámara. ${how} O sigue contando a mano.`;
+/* Sin permiso. Tras tocar «No permitir», iOS rechaza la cámara sin preguntar hasta que la página se carga otra vez, aunque se pida
+   desde un toque (Leti, 29 dic 2026: 9 visitas al escáner y todos los intentos rechazados al momento; WebKit borra lo rechazado en
+   didChangeMainDocument). Por eso el botón recarga, y los pasos de Ajustes solo salen si después de recargar sigue bloqueada. */
+const RELOADED = "st-camara-recarga"; // esta pestaña ya recargó para volver a pedir la cámara
+
+export const camWorks = () => { try { sessionStorage.removeItem(RELOADED); } catch {} };
+
+/** Vuelve a pedir la cámara: en el iPhone, recargando (la lista del escáner está guardada). false = pedirla sin recargar. */
+export function askAgain(reload = () => window.location.reload()): boolean {
+  if (!isIOS()) return false;
+  try { sessionStorage.setItem(RELOADED, "1"); } catch {}
+  reload();
+  return true;
+}
+
+export type NoCam = { title: string; text?: string; steps?: string[]; button: string };
+
+/** Qué decir si no hay permiso, según el móvil. En Android el permiso es de la web, también con la app instalada: se cambia en Chrome
+    (nombres de la ayuda de Google, 2693767). Los de Safari son los de la guía del iPhone de Apple («Navegar en privado»). */
+export function noCamHelp(): NoCam {
+  const ua = navigator.userAgent, { installed } = deviceInfo() as { installed?: boolean };
+  const title = "La cámara está bloqueada", button = "Probar otra vez";
+  if (isIOS()) {
+    let reloaded = false;
+    try { reloaded = sessionStorage.getItem(RELOADED) === "1"; } catch {}
+    if (!reloaded) return { title, text: "Vuelve a pedirla y toca «Permitir».", button: "Pedir la cámara otra vez" };
+    if (installed) return { title, steps: ["Cierra Stockito del todo", "Ábrelo y toca «Contar»", "Toca «Permitir»"], button };
+    const settings = "Abre Ajustes del iPhone", back = "Vuelve aquí y prueba otra vez";
+    if (/CriOS/.test(ua)) return { title, steps: [settings, "Apps › Chrome", "Activa «Cámara»", back], button };
+    if (/FxiOS|EdgiOS|OPiOS|OPT\//.test(ua)) return { title, steps: [settings, "Apps › tu navegador", "Activa «Cámara»", back], button };
+    // hasta iOS 17, Safari está en la primera pantalla de Ajustes
+    return { title, steps: [settings, /OS 1[0-7]_/.test(ua) ? "Safari › Cámara" : "Apps › Safari › Cámara", "Elige «Preguntar»", back], button };
+  }
+  if (/Android/.test(ua)) return /SamsungBrowser|Firefox|EdgA|OPR\//.test(ua)
+    ? { title, steps: ["Abre los ajustes de tu navegador", "Permite la cámara para stockito.online", "Vuelve aquí y prueba otra vez"], button }
+    : { title, steps: ["Abre Chrome › ⋮ › Configuración", "Configuración de sitios › Cámara", "stockito.online › Permitir", "Vuelve aquí y prueba otra vez"], button };
+  return { title, text: "Permite la cámara para esta web en tu navegador.", button };
 }
