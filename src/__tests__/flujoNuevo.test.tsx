@@ -433,6 +433,8 @@ describe("flujo nuevo en la app", () => {
 
   it("Ayuda: se abre desde Ajustes, el vídeo no se carga hasta tocarlo y al cerrar vuelve a Ajustes", async () => {
     render(<App />);
+    // las zonas se apagan justo después de cargar: sin esperarlo, la Ayuda aún las nombra y ese guardado cae en la prueba siguiente
+    await waitFor(() => expect(saved("conteo-ajustes").zones).toBe(false));
     fireEvent.click((await menu()).getByRole("button", { name: /^Ayuda/ }));
     const h = within(screen.getByRole("dialog", { name: "Ayuda" }));
     expect(h.getByRole("list", { name: "Cómo se cuenta" }).children).toHaveLength(4);
