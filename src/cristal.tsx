@@ -1,7 +1,6 @@
 // @ts-nocheck
-/* Cristal bajo lo que se queda fijo mientras la lista se desliza (Yomer, 26 dic 2026: en el Historial la lista se cortaba en seco
-   bajo el título). La cabecera va ENCIMA de lo que se desliza, no dentro: con la cabecera dentro (PR 118) el iPhone lavaba
-   «STOCKITO» y el selector. Causa probable, sin confirmar: iOS 26 difumina el borde de lo que se desliza pegado al de la pantalla.
+/* Cristal bajo lo que se queda fijo mientras la lista se desliza, en las hojas y en la lista del escáner (Yomer, 26 dic 2026).
+   Las pantallas (Page, en flujoNuevo.tsx) no lo usan desde el 30 dic: su lista empieza debajo de la cabecera, con `Edge`.
    El desenfoque va en una capa aparte, no en la cabecera: si no, los botones de cristal de dentro se quedarían sin el suyo */
 import { useEffect, useLayoutEffect, useRef } from "react";
 
@@ -33,6 +32,14 @@ export const Veil = ({ up = false, drop = 6, tint = "rgba(236,232,227,.66)", lis
   const fade = `linear-gradient(to ${up ? "top" : "bottom"}, #000 calc(100% - ${EDGE + drop + 4}px), transparent calc(100% - ${EDGE}px))`; // el borde se deshace, sin línea
   return <span ref={ref} aria-hidden="true" className="st-veil" style={{ position: "absolute", left: 0, right: 0, [up ? "bottom" : "top"]: 0, [up ? "top" : "bottom"]: -drop - EDGE, zIndex: -1, pointerEvents: "none", opacity: 0,
     background: tint, WebkitBackdropFilter: FILTER, backdropFilter: FILTER, WebkitMaskImage: fade, maskImage: fade }} />;
+};
+
+/* borde sin cristal, para la lista que empieza debajo de su cabecera (las pantallas, ver Page): un degradado corto del color del
+   fondo, solo mientras hay algo deslizado, para que las tarjetas no se corten en seco. Aquí no hay desenfoque */
+export const Edge = ({ list }) => {
+  const ref = useRef(null);
+  useFade(ref, false, list);
+  return <span ref={ref} aria-hidden="true" className="st-edge" style={{ position: "absolute", left: 0, right: 0, top: 0, height: 12, zIndex: 5, pointerEvents: "none", opacity: 0, background: "linear-gradient(#ECE8E3, rgba(236,232,227,0))" }} />;
 };
 
 /* lo que se desliza (`children`) con una cabecera y, si hay, un pie de cristal encima. Su alto se mide y se deja libre arriba y
