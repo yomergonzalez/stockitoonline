@@ -269,7 +269,9 @@ To ship a change:
   - **The app and the scanner are one document** ([src/shell.tsx](src/shell.tsx), `startShell` in `atras.ts`): each visit is a «page» in `history.state.pg`, mounted from scratch as if loaded, and the URL never changes.
     Go through `nav()` / `goHome()`; never link to `./demo/` or load a page. Read and remove `?…` with `query()` / `dropQuery()`, not `location.search`. `/demo/` still works as a page of its own (old links, old screen).
   - **Whatever opens the scanner asks for the camera in the tap itself** (`openScanner` → `warmCam` in [src/demo/camara.ts](src/demo/camara.ts)). Reopening without a tap (back gesture) after 1–10 min waits for «Abrir cámara» instead of prompting (`opensAlone`).
-  - Without permission, the scanner explains the steps of that phone (`noCamText`; Yomer, 26 Dec: on Android it explained Safari).
+  - Without permission (`noCamHelp`; Yomer, 30 Dec 2026, after Leti got 9 visits of instant rejections): after «No permitir» iOS rejects every request, taps included, until the page loads again.
+    So on iPhone the button reloads («Pedir la cámara otra vez»; the scanner's list is stored, and it comes back to the scanner), and the short numbered steps of that browser only show if it is still blocked after that. Android shows its Chrome steps at once.
+    `noCamHelp` is not tried on a real iPhone.
   - Checked only with a model of those rules in Chromium, not with WebKit.
 - **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
   photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.
