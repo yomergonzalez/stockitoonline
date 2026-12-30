@@ -20,7 +20,7 @@ const steps = (zones) => [
   ["Escanea", `Toca «Contar»${zones ? ", elige arriba Mostrador o Depósito" : ""} y mantén pulsado el botón morado con el código dentro del recuadro. Cada caja suma una.`],
   ["Revisa", "Toca «Revisar» y mira si está todo. Con «Corregir» cambias cantidades y con «Añadir» pones lo que falte."],
   ["Registra", "Toca «Registrar», abajo del todo. Hasta entonces el conteo no está en el Historial."],
-  ["Pásalo a GESIMO", "En el inicio, toca «GESIMO», arriba. Salen todas las casillas en su orden, también los ceros."],
+  ["Pásalo a GESIMO", "En el inicio, toca «Formato GESIMO», arriba. Salen todas las casillas en su orden, también los ceros."],
 ];
 
 const questions = [
