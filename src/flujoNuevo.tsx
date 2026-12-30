@@ -10,7 +10,7 @@ import { COLOR_GROUPS, allRows, brandLabel, byModel, changesBetween, findStock, 
 import { targetKey } from "./demo/scanLogic";
 import { allBoxes, splitBoxes } from "./boxColors";
 import { useBackLayer } from "./atras";
-import { Edge, SheetHead } from "./cristal";
+import { Edge, SheetHead, Strip } from "./cristal";
 
 const C = { bg: "#ECE8E3", ink: "#1E1A1D", muted: "#625A60", faint: "#8C8389", accent: "#5E2750", green: "#2E6B3C", warn: "#B7791F" };
 const LINE = "1px solid rgba(30,26,29,.07)";
@@ -536,6 +536,7 @@ export function Registered({ counts, extras, boxes, total, zones = [], savedAt, 
 
 export const Bottom = ({ label, onClose, tall = "92dvh", children }) => (
   <div className="fixed inset-0 flex items-end justify-center" style={{ zIndex: 60, background: "rgba(30,26,29,.45)" }} onClick={onClose}>
+    <Strip />
     <div role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()} className="st-sheet sd-in flex flex-col" style={{ width: "100%", maxWidth: 480, maxHeight: tall, overflowY: "auto", overscrollBehavior: "contain", gap: 14, background: C.bg, color: C.ink, borderRadius: "26px 26px 0 0", padding: `10px 16px calc(20px + ${SAFE})` }}>
       <div aria-hidden="true" style={{ width: 38, height: 5, borderRadius: 3, background: "#CFC8C1", margin: "0 auto", flexShrink: 0 }} />
       {children}

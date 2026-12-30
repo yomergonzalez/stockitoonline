@@ -1,8 +1,8 @@
 // @ts-nocheck
 import { readFileSync } from "node:fs";
-import { expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
-import { Edge, GlassScroll, SheetHead } from "../cristal";
+import { Edge, GlassScroll, SheetHead, Strip } from "../cristal";
 
 /* jsdom no calcula alturas: se las ponemos a mano */
 const size = (el, scrollHeight, clientHeight) => {
@@ -50,4 +50,23 @@ test("las dos páginas llevan la franja que da color a la hora del iPhone, fuera
     expect(html.indexOf('class="st-strip"')).toBeLessThan(html.indexOf('id="root"'));
     expect(Number(html.match(/\.st-strip \{[^}]*height: (\d+)px/)[1])).toBeGreaterThan(10);
   }
+});
+
+describe("franja de la hora con una hoja abierta", () => {
+  const strips = () => [...document.body.querySelectorAll(":scope > [data-sheet-strip]")];
+  it("va en body mientras la hoja está abierta y se quita al cerrarla", () => {
+    const { unmount } = render(<div style={{ position: "fixed", zIndex: 60 }}><Strip /></div>);
+    expect(strips()).toHaveLength(1);
+    expect(strips()[0].className).toBe("st-strip");
+    unmount();
+    expect(strips()).toHaveLength(0);
+  });
+  it("toda hoja que oscurece el fondo la lleva", () => {
+    for (const f of ["InventarioNespresso.tsx", "flujoNuevo.tsx", "demo/ScanDemo.tsx"]) {
+      const src = readFileSync(`src/${f}`, "utf8");
+      const scrims = src.match(/className="fixed inset-0[^\n]*background: "(var\(--st-scrim\)|rgba\()[^\n]*>\n\s*(<Strip)?/g) || [];
+      expect(scrims.length).toBeGreaterThan(0);
+      for (const s of scrims) expect(s).toMatch(/<Strip$/);
+    }
+  });
 });
