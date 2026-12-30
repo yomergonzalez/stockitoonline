@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import { Edge, GlassScroll, SheetHead } from "../cristal";
@@ -40,4 +41,13 @@ test("el borde de las pantallas no lleva desenfoque y solo está al deslizar", (
   scrollTo(list.current, 40);
   expect(edge.style.opacity).toBe("1");
   expect(edge.getAttribute("style")).not.toMatch(/filter/);
+});
+
+test("las dos páginas llevan la franja que da color a la hora del iPhone, fuera de la app", () => {
+  for (const file of ["index.html", "demo/index.html"]) {
+    const html = readFileSync(file, "utf8");
+    expect(html.indexOf('class="st-strip"')).toBeGreaterThan(0);
+    expect(html.indexOf('class="st-strip"')).toBeLessThan(html.indexOf('id="root"'));
+    expect(Number(html.match(/\.st-strip \{[^}]*height: (\d+)px/)[1])).toBeGreaterThan(10);
+  }
 });

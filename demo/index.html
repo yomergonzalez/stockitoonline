@@ -6,11 +6,16 @@
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#ECE8E3" />
     <!-- el fondo, antes de que llegue el CSS: al volver con el gesto la página se carga de nuevo y se veía blanca -->
-    <style>html, body { background: #ECE8E3 }</style>
+    <style>html, body { background: #ECE8E3 }
+      /* app instalada en iOS 26: de aquí saca el color de la franja de la hora, y con él no desenfoca la cabecera (ver CLAUDE.md, «No blur»).
+         No pinta nada (background-clip: text sin texto), pero tiene que estar encima de todo, desde el principio y medir más de 10 px */
+      .st-strip { position: fixed; top: 0; left: 0; right: 0; height: 12px; z-index: 2147483647; pointer-events: none; background-color: #ECE8E3; -webkit-background-clip: text; background-clip: text }
+    </style>
     <link rel="icon" type="image/svg+xml" href="../icon.svg" />
     <title>Escáner (prueba) — Stockito</title>
   </head>
   <body>
+    <div class="st-strip" aria-hidden="true"></div>
     <div id="root"></div>
     <script type="module" src="/src/demo/main.tsx"></script>
   </body>
