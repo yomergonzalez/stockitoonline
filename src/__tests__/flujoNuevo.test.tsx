@@ -134,7 +134,7 @@ describe("flujo nuevo en la app", () => {
     render(<App />);
     await screen.findByLabelText("Portada");
     fireEvent.click(btn("Amarilla"));
-    fireEvent.click(btn("GESIMO"));
+    fireEvent.click(btn("Formato GESIMO"));
     expect(screen.getByText("CitiZ")).toBeTruthy();
     expect(screen.queryByLabelText("Busca un modelo o un color")).toBeNull();
     fireEvent.click(btn("En stock"));
@@ -234,7 +234,7 @@ describe("flujo nuevo en la app", () => {
     expect(screen.getByRole("region", { name: "Pop" })).toBeTruthy();
     expect(screen.queryByText("CitiZ")).toBeNull();
     expect(screen.queryByRole("button", { name: "Corregir" })).toBeNull(); // solo el de hoy
-    fireEvent.click(btn("GESIMO"));
+    fireEvent.click(btn("Formato GESIMO"));
     expect(screen.getByText("CitiZ")).toBeTruthy();
     expect(screen.getByText("Lattissima Touch")).toBeTruthy();
     fireEvent.click(btn("Eliminar este conteo"));
@@ -251,16 +251,16 @@ describe("flujo nuevo en la app", () => {
 
   it("la vista GESIMO del conteo de hoy está en el historial, no en el resumen; desde ahí se puede corregir", async () => {
     await review();
-    expect(screen.queryByRole("button", { name: "GESIMO" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Formato GESIMO" })).toBeNull();
     fireEvent.click(btn("Registrar 3 máquinas"));
     await screen.findByText("Conteo registrado");
     fireEvent.click(btn("Historial"));
     fireEvent.click(btn(/^Hoy, .*3 máquinas/));
-    fireEvent.click(btn("GESIMO"));
+    fireEvent.click(btn("Formato GESIMO"));
     expect(screen.getByText("CitiZ")).toBeTruthy();
     fireEvent.click(btn("Corregir"));
     expect(screen.getByLabelText("Resumen")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "GESIMO" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Formato GESIMO" })).toBeNull();
   });
 
   it("un conteo nuevo igual al de la semana pasada no se borra ni se da por registrado", async () => {
@@ -466,7 +466,7 @@ describe("flujo nuevo en la app", () => {
     for (const name of ALL) expect(wa).toContain(name);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "lattissima touch" } });
     expect(screen.getByRole("region", { name: "Lattissima Touch · De'Longhi" })).toBeTruthy();
-    fireEvent.click(btn("GESIMO"));
+    fireEvent.click(btn("Formato GESIMO"));
     for (const name of ALL) expect(screen.getAllByText(name).length).toBeGreaterThan(0);
     expect(saved("conteo-ajustes").hidden).toEqual(prefs.hidden);
   });
