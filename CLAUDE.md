@@ -224,10 +224,10 @@ To ship a change:
   - **«Registrar» a new count, «Guardar cambios» when correcting today's registered one** (Yomer, 26 Dec, evening; before it was «registrar» for both): the button itself says which of the two you are in.
     Notices match: «Conteo registrado» / «Cambios guardados», «Conteo sin registrar» / «Cambios sin guardar». The list of counts is «Historial» (`HIST`). Phones without the flow keep «guardar» / «Resúmenes guardados».
   - **«Historial» and a registered count** (26 Dec, Yomer; `HistoryPage` / `EntryPage`): full screens, not sheets. The list is grouped by month; each card says which models changed since the
-    previous count (`changesBetween`). A registered count has two tabs: «En stock» (only what there is, model cards in GESIMO order) and «GESIMO» (`GesimoList`, every box of the form with its zeros,
-    hidden models too, to copy by hand). The summary has no GESIMO tab, before or after registering (Yomer, 26 Dec): the point there is to confirm and register. **Home has the same small toggle** next to the wordmark: «GESIMO» shows the last count ready to copy into the form, without WhatsApp or «Historial». Deleting is only inside a count (two taps); «Corregir» only for today's.
+    previous count (`changesBetween`). A registered count has two tabs: «En stock» (only what there is, model cards in GESIMO order) and «Formato GESIMO» (`GesimoList`; Yomer, 30 Dec 2026, before just «GESIMO», which it still says under 350 px wide; every box of the form with its zeros,
+    hidden models too, to copy by hand). The summary has no GESIMO tab, before or after registering (Yomer, 26 Dec): the point there is to confirm and register. **Home has the same small toggle** next to the wordmark: «Formato GESIMO» shows the last count ready to copy into the form, without WhatsApp or «Historial». Deleting is only inside a count (two taps); «Corregir» only for today's.
     Phones without the flow keep the old sheet.
-  - **Share from the home and from any count in «Historial»** (Yomer, 26 Dec): a small icon next to «En stock / GESIMO» (`ShareButton`) opens a sheet with WhatsApp, Copiar and Imagen.
+  - **Share from the home and from any count in «Historial»** (Yomer, 26 Dec): a small icon next to «En stock / Formato GESIMO» (`ShareButton`) opens a sheet with WhatsApp, Copiar and Imagen.
     It sends that registered count (`entryDoc`: its data, date, name and zones), never the counter, and saves nothing. The text and image builders take what to send as `d`; without it, the counter (`liveDoc`).
   - Nothing asks on leaving: the home says «Conteo sin registrar» (or «Cambios sin guardar») with «Descartar» (asks first, `dropLeft`) and a button that names where it goes:
     «Seguir escaneando» (boxes still in the scanner) or «Revisar» (the summary). The «Conteo registrado» notice goes away by itself after 6 s (`DONE_MS`) or on leaving the home; afterwards WhatsApp is behind the total. «Seguir escaneando» in the summary moves the count back to the scanner's list (`backToScanner`), or it would look empty.
@@ -272,7 +272,9 @@ To ship a change:
   - **The app and the scanner are one document** ([src/shell.tsx](src/shell.tsx), `startShell` in `atras.ts`): each visit is a «page» in `history.state.pg`, mounted from scratch as if loaded, and the URL never changes.
     Go through `nav()` / `goHome()`; never link to `./demo/` or load a page. Read and remove `?…` with `query()` / `dropQuery()`, not `location.search`. `/demo/` still works as a page of its own (old links, old screen).
   - **Whatever opens the scanner asks for the camera in the tap itself** (`openScanner` → `warmCam` in [src/demo/camara.ts](src/demo/camara.ts)). Reopening without a tap (back gesture) after 1–10 min waits for «Abrir cámara» instead of prompting (`opensAlone`).
-  - Without permission, the scanner explains the steps of that phone (`noCamText`; Yomer, 26 Dec: on Android it explained Safari).
+  - Without permission (`noCamHelp`; Yomer, 30 Dec 2026, after Leti got 9 visits of instant rejections): after «No permitir» iOS rejects every request, taps included, until the page loads again.
+    So on iPhone the button reloads («Pedir la cámara otra vez»; the scanner's list is stored, and it comes back to the scanner), and the short numbered steps of that browser only show if it is still blocked after that. Android shows its Chrome steps at once.
+    `noCamHelp` is not tried on a real iPhone.
   - Checked only with a model of those rules in Chromium, not with WebKit.
 - **How a scan box is read** (which crops, in which order) lives in [src/demo/boxReader.ts](src/demo/boxReader.ts), without React or camera, so the
   photo tests go through the same path as the scanner. Change it there, not in `ScanDemo.tsx`.

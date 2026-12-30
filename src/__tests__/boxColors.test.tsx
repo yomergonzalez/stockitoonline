@@ -78,7 +78,7 @@ describe("colores de la Pixie en la app", () => {
     expect(wa()).toMatch(/Pixie/); expect(wa()).not.toMatch(/Plata/);
     fireEvent.change(screen.getByLabelText("Busca un modelo o un color"), { target: { value: "pixie azul" } });
     expect(within(screen.getByRole("region", { name: "Pixie · De'Longhi · Azul" })).getByText("3")).toBeTruthy();
-    fireEvent.click(btn("GESIMO"));
+    fireEvent.click(btn("Formato GESIMO"));
     expect(screen.queryByText("Plata")).toBeNull();
     fireEvent.click(btn("Historial")); fireEvent.click(btn(/: 6 máquinas$/));
     expect(screen.getByText("Plata")).toBeTruthy();

@@ -23,7 +23,7 @@ import { BACK_TO_SCAN, backToScan, openZone } from "../stock";
 import { boxesToCount, bumpBox, catalogOf, fitBoxes, sameBoxes, splitBoxes } from "../boxColors";
 import { assignRest, bumpZone, fitScan, moveZone, noZones, otherZone, restOf, zonesToCount } from "./zonas";
 import { dropQuery, goHome, nav, query, useBack, useBackLayer } from "../atras";
-import { CAM_SIZE, camClosed, closeCam, noCamText, openCam, opensAlone } from "./camara";
+import { askAgain, CAM_SIZE, camClosed, camWorks, closeCam, noCamHelp, openCam, opensAlone } from "./camara";
 import { Lens, ScanList, ZONES, setScreen, useCamLayout, useNewScreen } from "./pantallaNueva";
 
 // el lector (wasm) va dentro de la app, sin depender de un CDN
@@ -224,6 +224,17 @@ const takeBack = () => {
   } catch {}
 };
 
+/* cámara sin permiso o que no abre: qué pasa y, si hace falta, los pasos para arreglarlo (Yomer, 30 dic 2026: cortos) */
+const NoCamNote = ({ help }) => (
+  <div role="alert" style={{ maxWidth: 300 }}>
+    {help?.title && <p style={{ fontSize: 17, fontWeight: 650, color: C.ink }}>{help.title}</p>}
+    {help?.text && <p style={{ fontSize: 15, color: C.muted, lineHeight: 1.4, marginTop: help.title ? 4 : 0 }}>{help.text}</p>}
+    {help?.steps && <ol className="text-left" style={{ listStyle: "none", margin: "8px 0 0", padding: 0, fontSize: 15, lineHeight: 1.3, color: C.ink }}>
+      {help.steps.map((t, i) => <li key={t} className="flex" style={{ gap: 10, padding: "3px 0" }}><span aria-hidden="true" style={{ width: 12, fontWeight: 650, color: C.accent }}>{i + 1}</span>{t}</li>)}
+    </ol>}
+  </div>
+);
+
 export default function ScanDemo() {
   useState(() => { if (sesUsed) { SES = newSes(); reports = 0; } sesUsed = true; });
   const [nueva, canSwitch] = useNewScreen(); // pantalla nueva (26 dic): para todos, ver FOR_ALL
@@ -253,7 +264,7 @@ export default function ScanDemo() {
   const [hl, setHl] = useState(null); // { key, isNew, at, n } fila resaltada tras leer; n = cuántas se sumaron
   const hlRowRef = useRef(null);
   const [cam, setCam] = useState("off"); // off | starting | on | error
-  const [camErr, setCamErr] = useState("");
+  const [camErr, setCamErr] = useState(null); // { title, text, steps, button } (ver noCamHelp)
   const [hasTorch, setHasTorch] = useState(false); // el móvil deja encender la linterna desde la web
   const [torchMode, setTorchMode] = useState(() => { const v = load(TORCH_KEY, "auto"); return ["auto", "fija", "no"].includes(v) ? v : "auto"; });
   const [toast, setToast] = useState(null); // { text, undo }
@@ -518,7 +529,7 @@ export default function ScanDemo() {
     if (startingRef.current || streamRef.current) return; // nunca dos cámaras a la vez
     startingRef.current = true;
     unlockAudio();
-    setCam("starting"); setCamErr("");
+    setCam("starting"); setCamErr(null);
     try {
       let stream = await openCam();
       // con permiso ya hay nombres de cámaras: ¿hay más de una trasera? entonces se puede elegir la principal
@@ -544,12 +555,14 @@ export default function ScanDemo() {
       v.srcObject = stream;
       await v.play();
       setCam("on");
+      camWorks();
     } catch (e) {
       report("error", `camara ${e?.name || ""} ${e?.message || ""}`.trim());
       setCam("error");
-      setCamErr(e?.name === "NotAllowedError" ? noCamText() : "No se pudo abrir la cámara. Sigue contando a mano.");
+      setCamErr(e?.name === "NotAllowedError" ? { ...noCamHelp(), blocked: true } : { text: "No se pudo abrir la cámara. Sigue contando a mano." });
     } finally { startingRef.current = false; }
   };
+  const retryCam = () => { if (!(cam === "error" && camErr?.blocked && askAgain())) startCam(); };
 
   const [sound, setSound] = useState(soundOn);
   const toggleSound = () => {
@@ -1217,9 +1230,9 @@ export default function ScanDemo() {
               </>}
               {cam !== "on" && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: 20, gap: 12 }}>
-                  <div className={round} style={{ width: 52, height: 52, borderRadius: 999, background: C.accentSoft, color: C.accent }}><Tally size={28} /></div>
-                  <p style={{ fontSize: 14.5, maxWidth: 300, color: C.muted, lineHeight: 1.4 }}>{cam === "error" ? camErr : registering ? "Escanea una caja y elige qué modelo y color es. No suma nada al conteo." : "Escanea cada caja y suma una al modelo y color que toque."}</p>
-                  <button onClick={startCam} disabled={cam === "starting"} style={{ background: C.accent, color: "#fff", borderRadius: 999, padding: "12px 24px", fontWeight: 600, fontSize: 15 }}>{cam === "starting" ? "Abriendo cámara…" : cam === "error" ? "Probar otra vez" : "Abrir cámara"}</button>
+                  {!(cam === "error" && camErr?.steps) && <div className={round} style={{ width: 52, height: 52, borderRadius: 999, background: C.accentSoft, color: C.accent }}><Tally size={28} /></div>}
+                  {cam === "error" ? <NoCamNote help={camErr} /> : <p style={{ fontSize: 14.5, maxWidth: 300, color: C.muted, lineHeight: 1.4 }}>{registering ? "Escanea una caja y elige qué modelo y color es. No suma nada al conteo." : "Escanea cada caja y suma una al modelo y color que toque."}</p>}
+                  <button onClick={retryCam} disabled={cam === "starting"} style={{ background: C.accent, color: "#fff", borderRadius: 999, padding: "12px 24px", fontWeight: 600, fontSize: 15 }}>{cam === "starting" ? "Abriendo cámara…" : cam === "error" ? camErr?.button || "Probar otra vez" : "Abrir cámara"}</button>
                   <button onClick={() => (registering ? setTyping(true) : setAdding(true))} className="flex items-center" style={{ gap: 6, fontSize: 14, color: C.muted, padding: 4 }}><Keyboard size={16} /> {registering ? "Escribir código" : "Añadir a mano"}</button>
                 </div>
               )}
@@ -1353,10 +1366,10 @@ export default function ScanDemo() {
           {cam !== "on" && (
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: 20, gap: 12, color: C.ink }}>
               <div className="flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 999, background: C.accentSoft, color: C.accent }}><Tally size={28} /></div>
-              {cam === "error" ? <p style={{ fontSize: 14, maxWidth: 300, color: C.muted }}>{camErr}</p>
+              {cam === "error" ? <NoCamNote help={camErr} />
                 : <p style={{ fontSize: 14.5, maxWidth: 280, color: C.muted, lineHeight: 1.4 }}>{registering ? "Escanea una caja y elige qué modelo y color es. No suma nada al conteo." : "Escanea cada caja y suma una al modelo y color que toque."}</p>}
-              <button onClick={startCam} disabled={cam === "starting"} style={{ background: C.accent, color: "#fff", borderRadius: 999, padding: "12px 24px", fontWeight: 600, fontSize: 15, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.3)" }}>
-                {cam === "starting" ? "Abriendo cámara…" : cam === "error" ? "Probar otra vez" : registering ? "Abrir cámara" : "Escanear cajas"}
+              <button onClick={retryCam} disabled={cam === "starting"} style={{ background: C.accent, color: "#fff", borderRadius: 999, padding: "12px 24px", fontWeight: 600, fontSize: 15, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(94,39,80,.3)" }}>
+                {cam === "starting" ? "Abriendo cámara…" : cam === "error" ? camErr?.button || "Probar otra vez" : registering ? "Abrir cámara" : "Escanear cajas"}
               </button>
             </div>
           )}

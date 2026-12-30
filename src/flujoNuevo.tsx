@@ -121,14 +121,15 @@ function ModelCard({ g, onPick, onChange, hit }) {
 }
 const Models = ({ groups, ...rest }) => <div className="flex flex-col" style={{ gap: 10 }}>{groups.map((g) => <ModelCard key={g.id} g={g} {...rest} />)}</div>;
 
-/* ───────── Un conteo registrado se ve de dos formas (Yomer, 26 dic 2026): «En stock», solo lo que hay, y «GESIMO»,
+/* ───────── Un conteo registrado se ve de dos formas (Yomer, 26 dic 2026): «En stock», solo lo que hay, y «Formato GESIMO» (30 dic),
    todas las casillas del formulario en su orden, también los ceros, para copiarlas a mano ───────── */
-const VIEWS = [["stock", "En stock"], ["gesimo", "GESIMO"]];
+const VIEWS = [["stock", "En stock"], ["gesimo", "Formato GESIMO"]];
+// medidas justas: «Formato GESIMO» tiene que caber junto a STOCKITO y compartir en móviles de 360 px; por debajo de 350 (iPhone con zoom) se queda en «GESIMO»
 const ViewTabs = ({ view, onView }) => (
   <div role="group" aria-label="Qué mostrar" className="flex flex-shrink-0" style={{ padding: 2, borderRadius: 99, background: "rgba(30,26,29,.08)" }}>
     {VIEWS.map(([id, label]) => (
-      <button key={id} aria-pressed={view === id} onClick={() => onView(id)} className="linkbtn"
-        style={{ height: 32, padding: "0 13px", borderRadius: 99, fontSize: 13.5, fontWeight: 600, ...(view === id ? WHITE : { background: "transparent", color: C.muted, border: "1px solid transparent" }) }}>{label}</button>
+      <button key={id} aria-label={label} aria-pressed={view === id} onClick={() => onView(id)} className="linkbtn"
+        style={{ height: 32, padding: "0 clamp(6px, 13.3vw - 42px, 10px)", borderRadius: 99, fontSize: "clamp(12.5px, 3.4vw, 13.5px)", fontWeight: 600, whiteSpace: "nowrap", ...(view === id ? WHITE : { background: "transparent", color: C.muted, border: "1px solid transparent" }) }}>{id === "gesimo" ? <><span className="max-[350px]:hidden">Formato </span>GESIMO</> : label}</button>
     ))}
   </div>
 );
@@ -143,7 +144,7 @@ const ShareTiles = ({ wa, onCopy, copied, onImage, imaged }) => (
   </div>
 );
 
-/* Compartir un conteo registrado sin abrir el resumen (Yomer, 26 dic): un icono discreto junto a «En stock / GESIMO», en la portada
+/* Compartir un conteo registrado sin abrir el resumen (Yomer, 26 dic): un icono discreto junto a «En stock / Formato GESIMO», en la portada
    y en cada conteo del Historial. Envía ese conteo entero, con su fecha; no guarda nada. La hoja no se cierra sola al tocar
    WhatsApp: cerrarla mueve el historial del navegador y podría cortar la salida */
 function ShareButton({ entry, share, onOpen }) {
@@ -291,7 +292,7 @@ function EntryPage({ entry, share, back, onBack, onFix, onDelete, asking, pendin
         {z && z.dentro > 0 && z.fuera > 0 && <div style={{ marginTop: 8, fontSize: 14.5, ...num }}>Mostrador <b style={{ fontWeight: 650 }}>{z.fuera}</b> · Depósito <b style={{ fontWeight: 650 }}>{z.dentro}</b></div>}
         {pending && <div className="flex items-center" style={{ marginTop: 8, gap: 6, fontSize: 14 }}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 8, background: C.warn }} />Sin enviar a Sheets</div>}
       </div>
-      <div className="flex items-center justify-between" style={{ padding: "0 2px 0 4px" }}><b style={{ fontSize: 15.5, fontWeight: 650, ...num }}>{nModels(groups.length)}</b><span className="flex items-center" style={{ gap: 8 }}><ShareButton entry={entry} share={share} /><ViewTabs view={view} onView={setView} /></span></div>
+      <div className="flex items-center justify-between" style={{ padding: "0 2px 0 4px" }}><b style={{ fontSize: 15.5, fontWeight: 650, whiteSpace: "nowrap", ...num }}>{nModels(groups.length)}</b><span className="flex items-center" style={{ gap: 8 }}><ShareButton entry={entry} share={share} /><ViewTabs view={view} onView={setView} /></span></div>
     </>}>
       {view === "gesimo" ? <GesimoList counts={entry.counts} extras={entry.extras} /> : groups.length ? <Models groups={groups} /> : <p style={{ margin: 0, padding: "8px 6px", fontSize: 16 }}>Este conteo no tiene ninguna máquina.</p>}
     </Page>
@@ -353,7 +354,7 @@ const DONE_MS = 6000;
 export function Home({ entry, share, left, onLeft, onDrop, done, onDone, wa, onCount, onEntry, onHistory, onMenu, onHelp, news = 0, onSheet }) {
   const [text, setText] = useState("");
   const [color, setColor] = useState("");
-  const [view, setView] = useState("stock"); // «GESIMO»: el último conteo listo para copiar al formulario (Yomer, 26 dic)
+  const [view, setView] = useState("stock"); // «Formato GESIMO»: el último conteo listo para copiar al formulario (Yomer, 26 dic)
   const gesimo = !!entry && view === "gesimo";
   // el aviso de «registrado» se va solo (Yomer, 26 dic); enviarlo después: tocar el total → WhatsApp
   const closeDone = useRef(onDone);
