@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { expect, test } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
-import { GlassScroll, SheetHead } from "../cristal";
+import { Edge, GlassScroll, SheetHead } from "../cristal";
 
 /* jsdom no calcula alturas: se las ponemos a mano */
 const size = (el, scrollHeight, clientHeight) => {
@@ -29,4 +29,15 @@ test("el título de una hoja sigue al contenedor que se desliza", () => {
   expect(veil.style.opacity).toBe("0");
   scrollTo(box, 40);
   expect(veil.style.opacity).toBe("1");
+});
+
+/* iOS desenfoca la cabecera si la app no es un bloque fijo con color (no se ve en Chromium; ver .app-shell) */
+test("el borde de las pantallas no lleva desenfoque y solo está al deslizar", () => {
+  const list = { current: document.createElement("div") };
+  const { container } = render(<Edge list={list} />);
+  const edge = container.querySelector(".st-edge");
+  expect(edge.style.opacity).toBe("0");
+  scrollTo(list.current, 40);
+  expect(edge.style.opacity).toBe("1");
+  expect(edge.getAttribute("style")).not.toMatch(/filter/);
 });

@@ -1990,7 +1990,9 @@ export default function InventarioNespresso() {
     .row-hit { animation: rowhit 4s ease-out both; }
     .st-sheet { animation: sheetin .22s cubic-bezier(.22,1,.36,1); }
     .chips::-webkit-scrollbar { display: none; }
-    .app-shell { height: 100vh; height: 100dvh; }
+    /* fixed, a todo el ancho y con fondo liso, como el escáner: en la app instalada, iOS 26 desenfoca los primeros ~100 px de la página
+       (los botones de la cabecera incluidos) si arriba no hay un elemento fijo con color (LocalFrameView::fixedContainerEdges de WebKit) */
+    .app-shell { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100dvh; }
     /* con una hoja grande abierta, el cristal de detrás no se ve (queda bajo el velo): sin desenfoque, Safari pinta mucho menos */
     .st-covered .st-under, .st-covered .st-under * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
     .st-covered .st-under .st-veil { background: ${PAPER} !important; }
@@ -2368,7 +2370,7 @@ export default function InventarioNespresso() {
     <>
     <style>{SHELL_CSS}</style>
     {splash && <Splash ready onDone={() => setSplash(false)} />}
-    <div style={{ background: PAPER, color: INK, fontFamily: SANS, position: "relative", zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${showMenu || (showHistory && !flow) || showSummary || showHidden || showReview ? " st-covered" : ""}`}>
+    <div style={{ background: PAPER, color: INK, fontFamily: SANS, zIndex: 1 }} className={`app-shell flex flex-col overflow-hidden${showMenu || (showHistory && !flow) || showSummary || showHidden || showReview ? " st-covered" : ""}`}>
       {/* fondo para el cristal: dos manchas suaves de ciruela y arena */}
       <div aria-hidden="true" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
         <div style={{ position: "absolute", width: 520, height: 520, left: -220, top: 400, background: "radial-gradient(closest-side, rgba(201,163,188,0.55) 0%, rgba(201,163,188,0.55) 32%, rgba(201,163,188,0.275) 66%, rgba(201,163,188,0) 100%)" }} />
